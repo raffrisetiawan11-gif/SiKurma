@@ -48,6 +48,21 @@
     display: none !important;
   }
 
+  .app-shell {
+    display: block !important;
+  }
+
+  .print-unclip,
+  .gradebook-scroll {
+    overflow: visible !important;
+    border-radius: 0 !important;
+  }
+
+  th.sticky,
+  td.sticky {
+    position: static !important;
+  }
+
   main {
     margin: 0 !important;
     padding: 0 !important;
@@ -62,5 +77,15 @@
 
   table {
     font-size: 11px !important;
+  }
+
+  .rapor-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .rapor-page-break:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }

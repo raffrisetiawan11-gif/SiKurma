@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Printer, Search } from 'lucide-react';
 import type { DatabaseState } from '../types/curriculum.ts';
-import { calculateClassLeger, exportToCSV } from '../utils/calculations.ts';
+import {
+  calculateClassLeger,
+  exportToCSV,
+  formatNipLabel,
+  formatPrintDateDMY,
+} from '../utils/calculations.ts';
 
 interface LegerViewProps {
   db: DatabaseState;
@@ -10,13 +15,14 @@ interface LegerViewProps {
 }
 
 type SortMode = 'absen' | 'rata_desc' | 'nama_asc';
+type LegerScoreMode = 'akhir' | 'murni' | 'pts';
 
 export function LegerView({
   db,
   selectedClassId,
   onChangeClass,
 }: LegerViewProps) {
-  const [useKatrol, setUseKatrol] = useState(true);
+  const [scoreMode, setScoreMode] = useState<LegerScoreMode>('akhir');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('absen');
 
@@ -35,9 +41,9 @@ export function LegerView({
         db.assessments,
         db.grades,
         selectedClassId,
-        useKatrol,
+        scoreMode,
       ),
-    [classStudents, db.subjects, db.assessments, db.grades, selectedClassId, useKatrol],
+    [classStudents, db.subjects, db.assessments, db.grades, selectedClassId, scoreMode],
   );
 
   const filteredAndSortedRows = useMemo(() => {
@@ -144,8 +150,15 @@ export function LegerView({
       row.peringkat ?? '',
     ]);
 
+    const suffix =
+      scoreMode === 'pts'
+        ? 'Tengah_Semester_PTS'
+        : scoreMode === 'akhir'
+          ? 'Setelah_Katrol'
+          : 'Murni';
+
     exportToCSV(
-      `Leger_Nilai_Kelas_${currentClass.nama}_${useKatrol ? 'Setelah_Katrol' : 'Murni'}.csv`,
+      `Leger_Nilai_Kelas_${currentClass.nama}_${suffix}.csv`,
       headers,
       rows,
     );
@@ -164,7 +177,9 @@ export function LegerView({
       {/* Print-only Official School Header */}
       <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
         <h2 className="text-lg font-bold text-slate-900">
-          LEGER REKAPITULASI NILAI KURIKULUM MERDEKA
+          {scoreMode === 'pts'
+            ? 'LEGER REKAPITULASI NILAI TENGAH SEMESTER (PTS / STS)'
+            : 'LEGER REKAPITULASI NILAI KURIKULUM MERDEKA'}
         </h2>
         <p className="text-xs text-slate-700 mt-1">
           {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} ·
@@ -272,12 +287,12 @@ export function LegerView({
           <span className="text-xs font-medium text-slate-500">
             Sumber Skor Ditampilkan
           </span>
-          <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
             <button
               type="button"
-              onClick={() => setUseKatrol(true)}
+              onClick={() => setScoreMode('akhir')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                useKatrol
+                scoreMode === 'akhir'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -286,28 +301,39 @@ export function LegerView({
             </button>
             <button
               type="button"
-              onClick={() => setUseKatrol(false)}
+              onClick={() => setScoreMode('murni')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                !useKatrol
+                scoreMode === 'murni'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Nilai Murni Asli
             </button>
+            <button
+              type="button"
+              onClick={() => setScoreMode('pts')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                scoreMode === 'pts'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tengah Semester (PTS)
+            </button>
           </div>
         </div>
       </div>
 
       {/* Leger Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden print-unclip">
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <div>
             Kelas <strong className="text-slate-900">{currentClass.nama}</strong> · Wali Kelas{' '}
             <strong className="text-slate-900">{currentClass.waliKelas}</strong> ·{' '}
             <span className="tabular-nums">{classStudents.length} Siswa</span>
           </div>
-          {hasAnyKatrol && (
+          {scoreMode === 'akhir' && hasAnyKatrol && (
             <div className="text-teal-700 font-medium">
               * Angka bertanda bintang menandakan nilai telah disesuaikan dengan Katrol Nilai
             </div>
@@ -389,7 +415,7 @@ export function LegerView({
                       const cell = row.subjectScores[sub.id];
                       const val = cell?.nilaiDitampilkan ?? null;
                       const isKatrolled =
-                        useKatrol &&
+                        scoreMode === 'akhir' &&
                         cell?.katrolScore !== null &&
                         cell?.katrolScore !== cell?.nilaiMurni;
                       const belowKktp = cell?.tuntas === false;
@@ -482,18 +508,36 @@ export function LegerView({
       </div>
 
       {/* Print Footer Signature */}
-      <div className="hidden print:grid grid-cols-2 gap-12 pt-10 text-xs text-slate-800">
+      <div className="hidden print:grid grid-cols-3 gap-8 pt-10 text-xs text-slate-800">
         <div>
           <p>Mengetahui,</p>
           <p>Kepala Sekolah</p>
           <div className="h-16" />
           <p className="font-semibold underline">{db.config.kepalaSekolah}</p>
+          <p className="text-[11px] font-mono mt-0.5">
+            {formatNipLabel(db.config.nipKepalaSekolah)}
+          </p>
         </div>
         <div>
+          <p>Mengetahui,</p>
           <p>Waka Urusan Kurikulum</p>
-          <p>{db.config.namaSekolah}</p>
           <div className="h-16" />
           <p className="font-semibold underline">{db.config.wakaKurikulum}</p>
+          <p className="text-[11px] font-mono mt-0.5">
+            {formatNipLabel(db.config.nipWakaKurikulum)}
+          </p>
+        </div>
+        <div>
+          <p>
+            {db.config.kota ? `${db.config.kota}, ` : ''}
+            {formatPrintDateDMY()}
+          </p>
+          <p>Wali Kelas {currentClass.nama}</p>
+          <div className="h-16" />
+          <p className="font-semibold underline">{currentClass.waliKelas}</p>
+          <p className="text-[11px] font-mono mt-0.5">
+            {formatNipLabel(currentClass.nipWaliKelas)}
+          </p>
         </div>
       </div>
     </div>

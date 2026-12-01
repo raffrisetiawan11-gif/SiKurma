@@ -3,6 +3,10 @@ import fs from 'fs';
 import path from 'path';
 import { createInitialState } from './src/data/initialSeed.ts';
 import { validateAndNormalizeDatabase } from './src/utils/backupValidation.ts';
+import {
+  backfillEmptySubjectsAndClasses,
+  fillMissingAssessmentsForPairs,
+} from './src/utils/defaultAssessments.ts';
 import type {
   AssessmentColumn,
   Classroom,
@@ -57,6 +61,9 @@ function makeId(prefix: string): string {
 }
 
 let db: DatabaseState = loadDatabase();
+if (backfillEmptySubjectsAndClasses(db, makeId) > 0) {
+  saveDatabase(db);
+}
 
 const app = express();
 app.use(express.json({ limit: '5mb' }));
@@ -75,7 +82,23 @@ app.put('/api/config', (req, res) => {
     semester: payload.semester === 'Genap' ? 'Genap' : 'Ganjil',
     faseDefault: String(payload.faseDefault ?? db.config.faseDefault).trim().slice(0, 30),
     kepalaSekolah: String(payload.kepalaSekolah ?? db.config.kepalaSekolah).trim().slice(0, 120),
+    nipKepalaSekolah:
+      payload.nipKepalaSekolah !== undefined
+        ? String(payload.nipKepalaSekolah).trim().slice(0, 40)
+        : db.config.nipKepalaSekolah ?? '',
     wakaKurikulum: String(payload.wakaKurikulum ?? db.config.wakaKurikulum).trim().slice(0, 120),
+    nipWakaKurikulum:
+      payload.nipWakaKurikulum !== undefined
+        ? String(payload.nipWakaKurikulum).trim().slice(0, 40)
+        : db.config.nipWakaKurikulum ?? '',
+    kota:
+      payload.kota !== undefined
+        ? String(payload.kota).trim().slice(0, 80)
+        : db.config.kota,
+    tanggalRaporPts:
+      payload.tanggalRaporPts !== undefined
+        ? String(payload.tanggalRaporPts).trim().slice(0, 40)
+        : db.config.tanggalRaporPts,
   };
   saveDatabase(db);
   res.json(db.config);
@@ -83,7 +106,7 @@ app.put('/api/config', (req, res) => {
 
 // Classes CRUD
 app.post('/api/classes', (req, res) => {
-  const { nama, tingkat, fase, waliKelas } = req.body as Partial<Classroom>;
+  const { nama, tingkat, fase, waliKelas, nipWaliKelas } = req.body as Partial<Classroom>;
   if (!nama || !nama.trim()) {
     res.status(400).json({ error: 'Nama kelas wajib diisi.' });
     return;
@@ -94,8 +117,10 @@ app.post('/api/classes', (req, res) => {
     tingkat: String(tingkat ?? 'VII').trim().slice(0, 20),
     fase: String(fase ?? db.config.faseDefault).trim().slice(0, 30),
     waliKelas: String(waliKelas ?? '-').trim().slice(0, 100),
+    nipWaliKelas: String(nipWaliKelas ?? '').trim().slice(0, 40),
   };
   db.classes.push(item);
+  fillMissingAssessmentsForPairs(db, makeId, { classId: item.id });
   saveDatabase(db);
   res.status(201).json(item);
 });
@@ -107,13 +132,17 @@ app.put('/api/classes/:id', (req, res) => {
     res.status(404).json({ error: 'Kelas tidak ditemukan.' });
     return;
   }
-  const { nama, tingkat, fase, waliKelas } = req.body as Partial<Classroom>;
+  const { nama, tingkat, fase, waliKelas, nipWaliKelas } = req.body as Partial<Classroom>;
   db.classes[idx] = {
     ...db.classes[idx],
     nama: nama !== undefined ? nama.trim().slice(0, 40) : db.classes[idx].nama,
     tingkat: tingkat !== undefined ? tingkat.trim().slice(0, 20) : db.classes[idx].tingkat,
     fase: fase !== undefined ? fase.trim().slice(0, 30) : db.classes[idx].fase,
     waliKelas: waliKelas !== undefined ? waliKelas.trim().slice(0, 100) : db.classes[idx].waliKelas,
+    nipWaliKelas:
+      nipWaliKelas !== undefined
+        ? String(nipWaliKelas).trim().slice(0, 40)
+        : db.classes[idx].nipWaliKelas ?? '',
   };
   saveDatabase(db);
   res.json(db.classes[idx]);
@@ -256,6 +285,10 @@ app.post('/api/students/bulk', (req, res) => {
     created.push(stu);
   }
 
+  if (createdClassesCount > 0) {
+    fillMissingAssessmentsForPairs(db, makeId);
+  }
+
   saveDatabase(db);
   res.status(201).json({
     created,
@@ -309,10 +342,12 @@ app.post('/api/subjects', (req, res) => {
     kktp: Math.max(0, Math.min(100, Number(body.kktp ?? 75))),
     bobotFormatif: Math.max(0, Math.min(100, Number(body.bobotFormatif ?? 30))),
     bobotSumatifLM: Math.max(0, Math.min(100, Number(body.bobotSumatifLM ?? 40))),
+    bobotSumatifTengah: Math.max(0, Math.min(100, Number(body.bobotSumatifTengah ?? 0))),
     bobotSumatifAkhir: Math.max(0, Math.min(100, Number(body.bobotSumatifAkhir ?? 30))),
     submittedClassIds: [],
   };
   db.subjects.push(item);
+  fillMissingAssessmentsForPairs(db, makeId, { subjectId: item.id });
   saveDatabase(db);
   res.status(201).json(item);
 });
@@ -360,6 +395,7 @@ app.put('/api/subjects/:id', (req, res) => {
     kktp: body.kktp !== undefined ? Math.max(0, Math.min(100, Number(body.kktp))) : db.subjects[idx].kktp,
     bobotFormatif: body.bobotFormatif !== undefined ? Math.max(0, Math.min(100, Number(body.bobotFormatif))) : db.subjects[idx].bobotFormatif,
     bobotSumatifLM: body.bobotSumatifLM !== undefined ? Math.max(0, Math.min(100, Number(body.bobotSumatifLM))) : db.subjects[idx].bobotSumatifLM,
+    bobotSumatifTengah: body.bobotSumatifTengah !== undefined ? Math.max(0, Math.min(100, Number(body.bobotSumatifTengah))) : db.subjects[idx].bobotSumatifTengah,
     bobotSumatifAkhir: body.bobotSumatifAkhir !== undefined ? Math.max(0, Math.min(100, Number(body.bobotSumatifAkhir))) : db.subjects[idx].bobotSumatifAkhir,
   };
   saveDatabase(db);
@@ -395,29 +431,75 @@ app.post('/api/subjects/:id/submit', (req, res) => {
 });
 
 // Assessment Columns CRUD
+app.post('/api/assessments/apply-template', (req, res) => {
+  const { classId, subjectId, applyAllEmpty } = (req.body ?? {}) as {
+    classId?: string;
+    subjectId?: string;
+    applyAllEmpty?: boolean;
+  };
+  const createdCount = fillMissingAssessmentsForPairs(
+    db,
+    makeId,
+    applyAllEmpty ? undefined : { classId, subjectId },
+  );
+  if (createdCount > 0) {
+    saveDatabase(db);
+  }
+  res.json({ ok: true, createdCount });
+});
+
 app.post('/api/assessments', (req, res) => {
-  const body = req.body as Partial<AssessmentColumn>;
+  const body = req.body as Partial<AssessmentColumn> & {
+    applyToAllClasses?: boolean;
+  };
   if (!body.subjectId || !body.classId || !body.nama || !body.nama.trim()) {
     res.status(400).json({ error: 'Data komponen penilaian tidak lengkap.' });
     return;
   }
   const jenis =
-    body.jenis === 'formatif' || body.jenis === 'sumatif_lm' || body.jenis === 'sumatif_akhir'
+    body.jenis === 'formatif' ||
+    body.jenis === 'sumatif_lm' ||
+    body.jenis === 'sumatif_tengah' ||
+    body.jenis === 'sumatif_akhir'
       ? body.jenis
       : 'formatif';
 
-  const item: AssessmentColumn = {
-    id: makeId('as'),
-    subjectId: body.subjectId,
-    classId: body.classId,
-    jenis,
-    nama: body.nama.trim().slice(0, 60),
-    deskripsiTp: String(body.deskripsiTp ?? body.nama).trim().slice(0, 140),
-    tanggal: String(body.tanggal ?? new Date().toISOString().slice(0, 10)),
-  };
-  db.assessments.push(item);
+  const targetClassIds = body.applyToAllClasses
+    ? db.classes.map((c) => c.id)
+    : [body.classId];
+
+  const cleanNama = body.nama.trim().slice(0, 60);
+  const cleanDesc = String(body.deskripsiTp ?? body.nama).trim().slice(0, 140);
+  const cleanDate = String(body.tanggal ?? new Date().toISOString().slice(0, 10));
+
+  let firstItem: AssessmentColumn | null = null;
+  for (const cid of targetClassIds) {
+    const alreadyExists =
+      body.applyToAllClasses &&
+      db.assessments.some(
+        (a) =>
+          a.classId === cid &&
+          a.subjectId === body.subjectId &&
+          a.jenis === jenis &&
+          a.nama.trim().toLowerCase() === cleanNama.toLowerCase(),
+      );
+    if (alreadyExists) continue;
+
+    const item: AssessmentColumn = {
+      id: makeId('as'),
+      subjectId: body.subjectId,
+      classId: cid,
+      jenis,
+      nama: cleanNama,
+      deskripsiTp: cleanDesc,
+      tanggal: cleanDate,
+    };
+    db.assessments.push(item);
+    if (!firstItem) firstItem = item;
+  }
+
   saveDatabase(db);
-  res.status(201).json(item);
+  res.status(201).json(firstItem);
 });
 
 app.put('/api/assessments/:id', (req, res) => {
@@ -433,7 +515,10 @@ app.put('/api/assessments/:id', (req, res) => {
     nama: body.nama !== undefined ? body.nama.trim().slice(0, 60) : db.assessments[idx].nama,
     deskripsiTp: body.deskripsiTp !== undefined ? body.deskripsiTp.trim().slice(0, 140) : db.assessments[idx].deskripsiTp,
     jenis:
-      body.jenis === 'formatif' || body.jenis === 'sumatif_lm' || body.jenis === 'sumatif_akhir'
+      body.jenis === 'formatif' ||
+      body.jenis === 'sumatif_lm' ||
+      body.jenis === 'sumatif_tengah' ||
+      body.jenis === 'sumatif_akhir'
         ? body.jenis
         : db.assessments[idx].jenis,
     tanggal: body.tanggal !== undefined ? String(body.tanggal) : db.assessments[idx].tanggal,
@@ -604,6 +689,64 @@ app.post('/api/katrol/reset', (req, res) => {
   });
   saveDatabase(db);
   res.json({ ok: true });
+});
+
+app.put('/api/pts-meta/batch', (req, res) => {
+  const { records } = (req.body ?? {}) as {
+    records?: Array<{
+      studentId: string;
+      sakit?: number;
+      izin?: number;
+      alpha?: number;
+      catatanWali?: string;
+    }>;
+  };
+  if (!Array.isArray(records)) {
+    res.status(400).json({ error: 'Payload absensi tidak valid.' });
+    return;
+  }
+  if (!db.ptsMeta) {
+    db.ptsMeta = {};
+  }
+  let updatedCount = 0;
+  for (const item of records) {
+    if (!item || !item.studentId) continue;
+    db.ptsMeta[item.studentId] = {
+      sakit: Math.max(0, Math.min(365, Math.round(Number(item.sakit ?? 0)) || 0)),
+      izin: Math.max(0, Math.min(365, Math.round(Number(item.izin ?? 0)) || 0)),
+      alpha: Math.max(0, Math.min(365, Math.round(Number(item.alpha ?? 0)) || 0)),
+      catatanWali: String(item.catatanWali ?? '').trim().slice(0, 600),
+    };
+    updatedCount += 1;
+  }
+  saveDatabase(db);
+  res.json({ ok: true, updatedCount });
+});
+
+app.put('/api/pts-meta/:studentId', (req, res) => {
+  const { studentId } = req.params;
+  if (!studentId) {
+    res.status(400).json({ error: 'Siswa wajib dipilih.' });
+    return;
+  }
+  const body = req.body as {
+    sakit?: number;
+    izin?: number;
+    alpha?: number;
+    catatanWali?: string;
+  };
+  if (!db.ptsMeta) {
+    db.ptsMeta = {};
+  }
+  const entry = {
+    sakit: Math.max(0, Math.min(365, Math.round(Number(body.sakit ?? 0)) || 0)),
+    izin: Math.max(0, Math.min(365, Math.round(Number(body.izin ?? 0)) || 0)),
+    alpha: Math.max(0, Math.min(365, Math.round(Number(body.alpha ?? 0)) || 0)),
+    catatanWali: String(body.catatanWali ?? '').trim().slice(0, 600),
+  };
+  db.ptsMeta[studentId] = entry;
+  saveDatabase(db);
+  res.json(entry);
 });
 
 app.post('/api/restore', (req, res) => {

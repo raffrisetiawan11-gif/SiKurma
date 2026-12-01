@@ -12,11 +12,13 @@ import type {
   Student,
   Subject,
 } from './types/curriculum.ts';
+import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
 import { KatrolView } from './components/KatrolView.tsx';
 import { LegerView } from './components/LegerView.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
+import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
 import { executeLocalRequest, loadLocalDatabase } from './utils/localStore.ts';
@@ -199,12 +201,14 @@ export default function App() {
     dashboard: 'Beranda & Pemantauan',
     input_nilai: 'Input Nilai Guru Mapel',
     rekap_leger: 'Rekap & Leger Nilai',
+    absensi_wali: 'Absensi & Catatan Wali Kelas',
+    rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
     katrol_nilai: 'Katrol Nilai Siswa',
     master_data: 'Master Data',
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex bg-slate-50 text-slate-900 app-shell">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -274,12 +278,26 @@ export default function App() {
                   'Nilai siswa berhasil disimpan.',
                 )
               }
-              onAddAssessment={(payload: Omit<AssessmentColumn, 'id'>) =>
+              onAddAssessment={(
+                payload: Omit<AssessmentColumn, 'id'> & {
+                  applyToAllClasses?: boolean;
+                },
+              ) =>
                 apiCall(
                   '/api/assessments',
                   'POST',
                   payload,
-                  'Komponen penilaian ditambahkan.',
+                  payload.applyToAllClasses
+                    ? 'Komponen penilaian ditambahkan ke seluruh kelas.'
+                    : 'Komponen penilaian ditambahkan.',
+                )
+              }
+              onApplyDefaultAssessments={(payload) =>
+                apiCall(
+                  '/api/assessments/apply-template',
+                  'POST',
+                  payload,
+                  'Komponen penilaian standar (TP 1–2, LM 1–2, SAS) berhasil dibuat.',
                 )
               }
               onUpdateAssessment={(id, payload) =>
@@ -316,6 +334,48 @@ export default function App() {
               db={db}
               selectedClassId={selectedClassId}
               onChangeClass={setSelectedClassId}
+            />
+          )}
+
+          {activeTab === 'absensi_wali' && (
+            <AbsensiWaliView
+              db={db}
+              selectedClassId={selectedClassId}
+              onChangeClass={setSelectedClassId}
+              onBatchSavePtsMeta={(records) =>
+                apiCall(
+                  '/api/pts-meta/batch',
+                  'PUT',
+                  { records },
+                  'Seluruh data absensi & catatan wali kelas berhasil disimpan.',
+                )
+              }
+              onOpenRaporPts={() => setActiveTab('rapor_pts')}
+            />
+          )}
+
+          {activeTab === 'rapor_pts' && (
+            <RaporPtsView
+              db={db}
+              selectedClassId={selectedClassId}
+              onChangeClass={setSelectedClassId}
+              onSavePtsMeta={(studentId, meta) =>
+                apiCall(
+                  `/api/pts-meta/${studentId}`,
+                  'PUT',
+                  meta,
+                  'Absensi dan catatan wali kelas berhasil disimpan.',
+                )
+              }
+              onUpdateConfig={(cfg: SchoolConfig) =>
+                apiCall(
+                  '/api/config',
+                  'PUT',
+                  cfg,
+                  'Pengaturan kota & tanggal rapor berhasil disimpan.',
+                )
+              }
+              onOpenAbsensiWali={() => setActiveTab('absensi_wali')}
             />
           )}
 
@@ -463,7 +523,7 @@ export default function App() {
                   '/api/subjects',
                   'POST',
                   sub,
-                  'Mata pelajaran ditambahkan.',
+                  'Mata pelajaran & kolom penilaian standar berhasil ditambahkan.',
                 )
               }
               onUpdateSubject={(id, sub) =>
@@ -488,6 +548,14 @@ export default function App() {
                   'PUT',
                   { orderedIds },
                   toastMsg ?? 'Urutan mata pelajaran diperbarui.',
+                )
+              }
+              onSyncMissingAssessments={() =>
+                apiCall(
+                  '/api/assessments/apply-template',
+                  'POST',
+                  { applyAllEmpty: true },
+                  'Komponen penilaian standar berhasil dilengkapi untuk seluruh kelas & mapel.',
                 )
               }
               onRestoreDatabase={(restoredState) =>

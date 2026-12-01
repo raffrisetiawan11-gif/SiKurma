@@ -4,6 +4,7 @@ import type {
   DatabaseState,
   GradeRecord,
   KatrolLog,
+  PtsStudentMeta,
   SchoolConfig,
   Student,
   Subject,
@@ -42,7 +43,17 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
     semester: rawCfg.semester === 'Genap' ? 'Genap' : 'Ganjil',
     faseDefault: String(rawCfg.faseDefault ?? 'Fase D').trim().slice(0, 30),
     kepalaSekolah: String(rawCfg.kepalaSekolah ?? '-').trim().slice(0, 120),
+    nipKepalaSekolah: rawCfg.nipKepalaSekolah
+      ? String(rawCfg.nipKepalaSekolah).trim().slice(0, 40)
+      : '',
     wakaKurikulum: String(rawCfg.wakaKurikulum ?? '-').trim().slice(0, 120),
+    nipWakaKurikulum: rawCfg.nipWakaKurikulum
+      ? String(rawCfg.nipWakaKurikulum).trim().slice(0, 40)
+      : '',
+    kota: rawCfg.kota ? String(rawCfg.kota).trim().slice(0, 80) : undefined,
+    tanggalRaporPts: rawCfg.tanggalRaporPts
+      ? String(rawCfg.tanggalRaporPts).trim().slice(0, 40)
+      : undefined,
   };
 
   const classes: Classroom[] = raw.classes.map((item, idx) => {
@@ -55,6 +66,9 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
       tingkat: String(item.tingkat ?? 'VII').trim().slice(0, 20),
       fase: String(item.fase ?? config.faseDefault).trim().slice(0, 30),
       waliKelas: String(item.waliKelas ?? '-').trim().slice(0, 100),
+      nipWaliKelas: item.nipWaliKelas
+        ? String(item.nipWaliKelas).trim().slice(0, 40)
+        : '',
     };
   });
 
@@ -85,6 +99,10 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
       kktp: Math.max(0, Math.min(100, Number(item.kktp ?? 75))),
       bobotFormatif: Math.max(0, Math.min(100, Number(item.bobotFormatif ?? 30))),
       bobotSumatifLM: Math.max(0, Math.min(100, Number(item.bobotSumatifLM ?? 40))),
+      bobotSumatifTengah:
+        item.bobotSumatifTengah !== undefined
+          ? Math.max(0, Math.min(100, Number(item.bobotSumatifTengah)))
+          : 0,
       bobotSumatifAkhir: Math.max(0, Math.min(100, Number(item.bobotSumatifAkhir ?? 30))),
       submittedClassIds: Array.isArray(item.submittedClassIds)
         ? item.submittedClassIds.map((cid) => String(cid))
@@ -97,7 +115,10 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
       throw new Error(`Data komponen penilaian pada baris ${idx + 1} tidak valid.`);
     }
     const jenis =
-      item.jenis === 'formatif' || item.jenis === 'sumatif_lm' || item.jenis === 'sumatif_akhir'
+      item.jenis === 'formatif' ||
+      item.jenis === 'sumatif_lm' ||
+      item.jenis === 'sumatif_tengah' ||
+      item.jenis === 'sumatif_akhir'
         ? item.jenis
         : 'formatif';
     return {
@@ -175,6 +196,20 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
       })
     : [];
 
+  const ptsMeta: Record<string, PtsStudentMeta> = {};
+  if (isRecord(raw.ptsMeta)) {
+    for (const [stuId, val] of Object.entries(raw.ptsMeta)) {
+      if (isRecord(val)) {
+        ptsMeta[stuId] = {
+          sakit: Math.max(0, Math.min(365, Math.round(Number(val.sakit ?? 0)) || 0)),
+          izin: Math.max(0, Math.min(365, Math.round(Number(val.izin ?? 0)) || 0)),
+          alpha: Math.max(0, Math.min(365, Math.round(Number(val.alpha ?? 0)) || 0)),
+          catatanWali: String(val.catatanWali ?? '').trim().slice(0, 600),
+        };
+      }
+    }
+  }
+
   return {
     config,
     classes,
@@ -183,5 +218,6 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
     assessments,
     grades,
     katrolLogs,
+    ptsMeta,
   };
 }

@@ -1,0 +1,785 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
+import {
+  Download,
+  FileText,
+  Save,
+  Search,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import type { DatabaseState, PtsStudentMeta } from '../types/curriculum.ts';
+import { calculateStudentSubjectSummary } from '../utils/calculations.ts';
+
+interface AbsensiWaliViewProps {
+  db: DatabaseState;
+  selectedClassId: string;
+  onChangeClass: (classId: string) => void;
+  onBatchSavePtsMeta: (
+    records: Array<PtsStudentMeta & { studentId: string }>,
+  ) => Promise<void>;
+  onOpenRaporPts: () => void;
+}
+
+type DraftMap = Record<string, PtsStudentMeta>;
+
+function buildDefaultAutoNote(
+  nama: string,
+  hasScores: boolean,
+  belumTuntas: string[],
+): string {
+  const firstName = nama.split(' ')[0] || nama;
+  if (!hasScores) {
+    return `Terus tingkatkan semangat belajar ${firstName} pada seluruh mata pelajaran di paruh kedua semester ini.`;
+  }
+  if (belumTuntas.length === 0) {
+    return `Capaian tengah semester ${firstName} sangat baik dan seluruh mata pelajaran telah melampaui KKTP. Pertahankan kedisiplinan serta keaktifan belajar hingga akhir semester.`;
+  }
+  if (belumTuntas.length <= 2) {
+    return `Secara umum perkembangan belajar ${firstName} sudah baik. Perlu penguatan dan pendampingan tambahan pada mata pelajaran ${belumTuntas.join(' dan ')} agar tuntas sebelum akhir semester.`;
+  }
+  return `${firstName} perlu meningkatkan kedisiplinan belajar, mengerjakan tugas formatif secara rutin, dan mengikuti remedial pada ${belumTuntas.slice(0, 3).join(', ')}.`;
+}
+
+export function AbsensiWaliView({
+  db,
+  selectedClassId,
+  onChangeClass,
+  onBatchSavePtsMeta,
+  onOpenRaporPts,
+}: AbsensiWaliViewProps) {
+  const currentClass = db.classes.find((c) => c.id === selectedClassId);
+
+  const classStudents = useMemo(
+    () => db.students.filter((s) => s.classId === selectedClassId),
+    [db.students, selectedClassId],
+  );
+
+  const [drafts, setDrafts] = useState<DraftMap>({});
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [importNotice, setImportNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
+
+  // Sync draft state when class or saved ptsMeta changes
+  useEffect(() => {
+    const next: DraftMap = {};
+    for (const stu of classStudents) {
+      const existing = db.ptsMeta?.[stu.id];
+      next[stu.id] = {
+        sakit: existing?.sakit ?? 0,
+        izin: existing?.izin ?? 0,
+        alpha: existing?.alpha ?? 0,
+        catatanWali: existing?.catatanWali ?? '',
+      };
+    }
+    setDrafts(next);
+    setDirty(false);
+  }, [classStudents, db.ptsMeta, selectedClassId]);
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return classStudents;
+    return classStudents.filter(
+      (s) =>
+        s.nama.toLowerCase().includes(q) ||
+        s.nis.toLowerCase().includes(q) ||
+        s.nisn.toLowerCase().includes(q),
+    );
+  }, [classStudents, searchQuery]);
+
+  // Compute each student's PTS academic status for smart auto-notes
+  const autoNoteByStudent = useMemo(() => {
+    const gradeMap = new Map(
+      db.grades
+        .filter((g) => g.classId === selectedClassId)
+        .map((g) => [`${g.subjectId}__${g.studentId}`, g]),
+    );
+
+    const result: Record<string, string> = {};
+    for (const stu of classStudents) {
+      let hasScores = false;
+      const belumTuntas: string[] = [];
+      for (const sub of db.subjects) {
+        const subAssessments = db.assessments.filter(
+          (a) => a.classId === selectedClassId && a.subjectId === sub.id,
+        );
+        const rec = gradeMap.get(`${sub.id}__${stu.id}`);
+        const summary = calculateStudentSubjectSummary(
+          stu,
+          sub,
+          subAssessments,
+          rec,
+        );
+        if (summary.nilaiTengahSemester !== null) {
+          hasScores = true;
+          if (Math.round(summary.nilaiTengahSemester) < sub.kktp) {
+            belumTuntas.push(sub.nama);
+          }
+        }
+      }
+      result[stu.id] = buildDefaultAutoNote(stu.nama, hasScores, belumTuntas);
+    }
+    return result;
+  }, [classStudents, db.assessments, db.grades, db.subjects, selectedClassId]);
+
+  const stats = useMemo(() => {
+    let totalSakit = 0;
+    let totalIzin = 0;
+    let totalAlpha = 0;
+    let filledNotes = 0;
+    for (const stu of classStudents) {
+      const item = drafts[stu.id];
+      if (!item) continue;
+      totalSakit += item.sakit;
+      totalIzin += item.izin;
+      totalAlpha += item.alpha;
+      if (item.catatanWali.trim()) filledNotes += 1;
+    }
+    return {
+      totalStudents: classStudents.length,
+      totalSakit,
+      totalIzin,
+      totalAlpha,
+      filledNotes,
+    };
+  }, [classStudents, drafts]);
+
+  const updateRowField = <K extends keyof PtsStudentMeta>(
+    studentId: string,
+    field: K,
+    value: PtsStudentMeta[K],
+  ) => {
+    setDrafts((prev) => {
+      const current = prev[studentId] ?? {
+        sakit: 0,
+        izin: 0,
+        alpha: 0,
+        catatanWali: '',
+      };
+      return {
+        ...prev,
+        [studentId]: {
+          ...current,
+          [field]: value,
+        },
+      };
+    });
+    setDirty(true);
+  };
+
+  const handleNumberChange = (
+    studentId: string,
+    field: 'sakit' | 'izin' | 'alpha',
+    raw: string,
+  ) => {
+    if (raw === '') {
+      updateRowField(studentId, field, 0);
+      return;
+    }
+    const parsed = Math.max(0, Math.min(365, Math.round(Number(raw)) || 0));
+    updateRowField(studentId, field, parsed);
+  };
+
+  const handleKeyDownCell = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    rowIdx: number,
+    colKey: string,
+  ) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const nextInput = tableRef.current?.querySelector<HTMLInputElement>(
+      `input[data-row="${rowIdx + 1}"][data-col="${colKey}"]`,
+    );
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.select();
+    }
+  };
+
+  const handleFillEmptyAutoNotes = () => {
+    let filledCount = 0;
+    setDrafts((prev) => {
+      const next: DraftMap = { ...prev };
+      for (const stu of classStudents) {
+        const cur = next[stu.id] ?? {
+          sakit: 0,
+          izin: 0,
+          alpha: 0,
+          catatanWali: '',
+        };
+        if (!cur.catatanWali.trim()) {
+          next[stu.id] = {
+            ...cur,
+            catatanWali: autoNoteByStudent[stu.id] ?? '',
+          };
+          filledCount += 1;
+        }
+      }
+      return next;
+    });
+    if (filledCount > 0) {
+      setDirty(true);
+      setImportNotice({
+        type: 'success',
+        text: `${filledCount} catatan wali kelas yang masih kosong berhasil diisi otomatis. Klik "Simpan Semua" untuk menyimpan.`,
+      });
+    } else {
+      setImportNotice({
+        type: 'success',
+        text: 'Seluruh siswa di kelas ini sudah memiliki catatan wali kelas.',
+      });
+    }
+  };
+
+  const handleSaveAll = async () => {
+    if (classStudents.length === 0) return;
+    setSaving(true);
+    try {
+      const records = classStudents.map((stu) => {
+        const row = drafts[stu.id] ?? {
+          sakit: 0,
+          izin: 0,
+          alpha: 0,
+          catatanWali: '',
+        };
+        return {
+          studentId: stu.id,
+          sakit: row.sakit,
+          izin: row.izin,
+          alpha: row.alpha,
+          catatanWali: row.catatanWali.trim(),
+        };
+      });
+      await onBatchSavePtsMeta(records);
+      setDirty(false);
+      setImportNotice(null);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDownloadExcel = () => {
+    if (!currentClass) return;
+    const rows = classStudents.map((stu, idx) => {
+      const item = drafts[stu.id] ?? {
+        sakit: 0,
+        izin: 0,
+        alpha: 0,
+        catatanWali: '',
+      };
+      return {
+        No: idx + 1,
+        NIS: stu.nis || '',
+        NISN: stu.nisn || '',
+        'Nama Siswa': stu.nama,
+        Sakit: item.sakit,
+        Izin: item.izin,
+        Alpha: item.alpha,
+        'Catatan Wali Kelas': item.catatanWali,
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 5 },
+      { wch: 12 },
+      { wch: 14 },
+      { wch: 30 },
+      { wch: 8 },
+      { wch: 8 },
+      { wch: 8 },
+      { wch: 52 },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      `Absensi ${currentClass.nama}`.slice(0, 31),
+    );
+    XLSX.writeFile(
+      workbook,
+      `Absensi_Wali_Kelas_${currentClass.nama.replace(/\s+/g, '_')}.xlsx`,
+    );
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!firstSheet) {
+        throw new Error('Sheet Excel tidak ditemukan.');
+      }
+
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+        firstSheet,
+        { defval: '' },
+      );
+
+      if (rawRows.length === 0) {
+        throw new Error('File Excel/CSV kosong.');
+      }
+
+      const getVal = (
+        row: Record<string, unknown>,
+        candidates: string[],
+      ): unknown => {
+        const entries = Object.entries(row);
+        for (const cand of candidates) {
+          const hit = entries.find(
+            ([k]) => k.trim().toLowerCase() === cand.toLowerCase(),
+          );
+          if (hit !== undefined && String(hit[1]).trim() !== '') {
+            return hit[1];
+          }
+        }
+        return undefined;
+      };
+
+      const byNis = new Map<string, string>();
+      const byNisn = new Map<string, string>();
+      const byName = new Map<string, string>();
+      for (const stu of classStudents) {
+        if (stu.nis.trim()) byNis.set(stu.nis.trim().toLowerCase(), stu.id);
+        if (stu.nisn.trim()) byNisn.set(stu.nisn.trim().toLowerCase(), stu.id);
+        byName.set(stu.nama.trim().toLowerCase(), stu.id);
+      }
+
+      let matchedCount = 0;
+      const updates: DraftMap = { ...drafts };
+
+      for (const row of rawRows) {
+        const nisRaw = String(getVal(row, ['nis', 'no induk']) ?? '').trim().toLowerCase();
+        const nisnRaw = String(getVal(row, ['nisn']) ?? '').trim().toLowerCase();
+        const nameRaw = String(
+          getVal(row, ['nama siswa', 'nama', 'nama lengkap', 'peserta didik']) ?? '',
+        )
+          .trim()
+          .toLowerCase();
+
+        const studentId =
+          (nisRaw && byNis.get(nisRaw)) ||
+          (nisnRaw && byNisn.get(nisnRaw)) ||
+          (nameRaw && byName.get(nameRaw));
+
+        if (!studentId) continue;
+
+        const parseDay = (val: unknown, fallback: number): number => {
+          if (val === undefined || val === null || String(val).trim() === '') {
+            return fallback;
+          }
+          const n = Math.round(Number(val));
+          if (Number.isNaN(n)) return fallback;
+          return Math.max(0, Math.min(365, n));
+        };
+
+        const cur = updates[studentId] ?? {
+          sakit: 0,
+          izin: 0,
+          alpha: 0,
+          catatanWali: '',
+        };
+        const sakitVal = getVal(row, ['sakit', 's']);
+        const izinVal = getVal(row, ['izin', 'i']);
+        const alphaVal = getVal(row, ['alpha', 'alpa', 'tanpa keterangan', 'a']);
+        const catatanVal = getVal(row, ['catatan wali kelas', 'catatan wali', 'catatan']);
+
+        updates[studentId] = {
+          sakit: parseDay(sakitVal, cur.sakit),
+          izin: parseDay(izinVal, cur.izin),
+          alpha: parseDay(alphaVal, cur.alpha),
+          catatanWali:
+            catatanVal !== undefined
+              ? String(catatanVal).trim().slice(0, 600)
+              : cur.catatanWali,
+        };
+        matchedCount += 1;
+      }
+
+      if (matchedCount === 0) {
+        throw new Error(
+          'Tidak ada baris siswa yang cocok dengan daftar siswa kelas ini (cek kolom NIS / Nama Siswa).',
+        );
+      }
+
+      setDrafts(updates);
+      setDirty(true);
+      setImportNotice({
+        type: 'success',
+        text: `${matchedCount} siswa berhasil dimuat dari file. Periksa kembali lalu klik "Simpan Semua".`,
+      });
+    } catch (err) {
+      setImportNotice({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Gagal membaca file absensi.',
+      });
+    }
+  };
+
+  if (!currentClass) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+        Belum ada data kelas. Tambahkan kelas melalui menu Master Data.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            Absensi & Catatan Wali Kelas
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Isi rekap ketidakhadiran (Sakit, Izin, Alpha) dan catatan wali kelas untuk seluruh siswa sekaligus sebelum mencetak rapor.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleImportFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            disabled={classStudents.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Unduh Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={classStudents.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Impor Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleFillEmptyAutoNotes}
+            disabled={classStudents.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Isi Catatan Otomatis</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenRaporPts}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Buka Rapor PTS</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveAll}
+            disabled={!dirty || saving || classStudents.length === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'Menyimpan...' : 'Simpan Semua'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Controls & Summary */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div>
+            <label
+              htmlFor="absensi-class"
+              className="block text-xs font-medium text-slate-500 mb-1"
+            >
+              Pilih Kelas
+            </label>
+            <select
+              id="absensi-class"
+              value={selectedClassId}
+              onChange={(e) => onChangeClass(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+            >
+              {db.classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  Kelas {cls.nama} — {cls.waliKelas}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="absensi-search"
+              className="block text-xs font-medium text-slate-500 mb-1"
+            >
+              Cari Siswa
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="absensi-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Nama atau NIS..."
+                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5">
+              <p className="text-[11px] text-slate-500">Sakit</p>
+              <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                {stats.totalSakit}
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5">
+              <p className="text-[11px] text-slate-500">Izin</p>
+              <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                {stats.totalIzin}
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5">
+              <p className="text-[11px] text-slate-500">Alpha</p>
+              <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                {stats.totalAlpha}
+              </p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5">
+              <p className="text-[11px] text-slate-500">Catatan</p>
+              <p className="font-mono text-sm font-semibold text-teal-800 tabular-nums">
+                {stats.filledNotes}/{stats.totalStudents}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {dirty && (
+          <div className="px-3 py-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between gap-3">
+            <span>
+              Terdapat perubahan absensi atau catatan wali kelas yang belum disimpan.
+            </span>
+            <button
+              type="button"
+              onClick={handleSaveAll}
+              disabled={saving}
+              className="px-3 py-1 text-xs font-semibold text-white bg-amber-700 rounded-md hover:bg-amber-800 whitespace-nowrap"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan Sekarang'}
+            </button>
+          </div>
+        )}
+
+        {importNotice && (
+          <div
+            className={`px-3 py-2 text-xs rounded-lg border ${
+              importNotice.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-800'
+                : 'bg-teal-50 border-teal-200 text-teal-900'
+            }`}
+          >
+            {importNotice.text}
+          </div>
+        )}
+      </div>
+
+      {/* Batch Spreadsheet Table */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        {classStudents.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">
+            Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">
+            Tidak ada siswa yang sesuai dengan pencarian "{searchQuery}".
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table
+              ref={tableRef}
+              className="w-full text-left border-collapse text-sm"
+            >
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <th className="py-2.5 px-3 w-12 text-center border-r border-slate-200">
+                    No
+                  </th>
+                  <th className="py-2.5 px-3 w-28 border-r border-slate-200">
+                    NIS
+                  </th>
+                  <th className="py-2.5 px-3 min-w-[200px] border-r border-slate-200">
+                    Nama Siswa
+                  </th>
+                  <th className="py-2.5 px-2 w-24 text-center border-r border-slate-200">
+                    Sakit (hr)
+                  </th>
+                  <th className="py-2.5 px-2 w-24 text-center border-r border-slate-200">
+                    Izin (hr)
+                  </th>
+                  <th className="py-2.5 px-2 w-24 text-center border-r border-slate-200">
+                    Alpha (hr)
+                  </th>
+                  <th className="py-2.5 px-2 w-20 text-center border-r border-slate-200 bg-slate-100/70">
+                    Total
+                  </th>
+                  <th className="py-2.5 px-3 min-w-[320px]">
+                    Catatan Wali Kelas
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filteredStudents.map((stu, idx) => {
+                  const row = drafts[stu.id] ?? {
+                    sakit: 0,
+                    izin: 0,
+                    alpha: 0,
+                    catatanWali: '',
+                  };
+                  const totalAbsent = row.sakit + row.izin + row.alpha;
+
+                  return (
+                    <tr key={stu.id} className="hover:bg-slate-50/70">
+                      <td className="py-2 px-3 text-center font-mono text-xs text-slate-500 border-r border-slate-200 tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-xs text-slate-600 border-r border-slate-200 tabular-nums">
+                        {stu.nis || '-'}
+                      </td>
+                      <td className="py-2 px-3 font-medium text-slate-900 border-r border-slate-200">
+                        {stu.nama}
+                      </td>
+                      <td className="py-1.5 px-2 border-r border-slate-200">
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          data-row={idx}
+                          data-col="sakit"
+                          value={row.sakit}
+                          onFocus={(e) => e.target.select()}
+                          onKeyDown={(e) => handleKeyDownCell(e, idx, 'sakit')}
+                          onChange={(e) =>
+                            handleNumberChange(stu.id, 'sakit', e.target.value)
+                          }
+                          aria-label={`Sakit ${stu.nama}`}
+                          className="w-full px-2 py-1 text-center font-mono text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600 tabular-nums"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2 border-r border-slate-200">
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          data-row={idx}
+                          data-col="izin"
+                          value={row.izin}
+                          onFocus={(e) => e.target.select()}
+                          onKeyDown={(e) => handleKeyDownCell(e, idx, 'izin')}
+                          onChange={(e) =>
+                            handleNumberChange(stu.id, 'izin', e.target.value)
+                          }
+                          aria-label={`Izin ${stu.nama}`}
+                          className="w-full px-2 py-1 text-center font-mono text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600 tabular-nums"
+                        />
+                      </td>
+                      <td className="py-1.5 px-2 border-r border-slate-200">
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          data-row={idx}
+                          data-col="alpha"
+                          value={row.alpha}
+                          onFocus={(e) => e.target.select()}
+                          onKeyDown={(e) => handleKeyDownCell(e, idx, 'alpha')}
+                          onChange={(e) =>
+                            handleNumberChange(stu.id, 'alpha', e.target.value)
+                          }
+                          aria-label={`Alpha ${stu.nama}`}
+                          className="w-full px-2 py-1 text-center font-mono text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600 tabular-nums"
+                        />
+                      </td>
+                      <td
+                        className={`py-2 px-2 text-center font-mono text-xs font-semibold border-r border-slate-200 tabular-nums ${
+                          totalAbsent > 0
+                            ? 'text-amber-800 bg-amber-50/50'
+                            : 'text-slate-500 bg-slate-50/50'
+                        }`}
+                      >
+                        {totalAbsent} hr
+                      </td>
+                      <td className="py-1.5 px-3">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            data-row={idx}
+                            data-col="catatan"
+                            value={row.catatanWali}
+                            onKeyDown={(e) =>
+                              handleKeyDownCell(e, idx, 'catatan')
+                            }
+                            onChange={(e) =>
+                              updateRowField(
+                                stu.id,
+                                'catatanWali',
+                                e.target.value,
+                              )
+                            }
+                            placeholder="Catatan perkembangan siswa..."
+                            className="w-full px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRowField(
+                                stu.id,
+                                'catatanWali',
+                                autoNoteByStudent[stu.id] ?? '',
+                              )
+                            }
+                            title="Buat catatan otomatis berdasarkan nilai PTS siswa"
+                            className="p-1.5 text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 shrink-0"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <p className="text-xs text-slate-500">
+        Tips: Tekan tombol <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px]">Enter</kbd> untuk langsung turun ke siswa berikutnya pada kolom yang sama, atau gunakan tombol <strong>Unduh Excel</strong> &amp; <strong>Impor Excel</strong> untuk mengisi absensi satu kelas dari file spreadsheet wali kelas.
+      </p>
+    </div>
+  );
+}

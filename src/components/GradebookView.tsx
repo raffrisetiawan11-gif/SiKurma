@@ -3,9 +3,11 @@ import {
   CheckCircle2,
   ClipboardPaste,
   Download,
+  FileDown,
   Lock,
   Pencil,
   Plus,
+  Printer,
   Save,
   Trash2,
   Unlock,
@@ -18,7 +20,10 @@ import type {
 import {
   calculateStudentSubjectSummary,
   exportToCSV,
+  formatNipLabel,
+  formatPrintDateDMY,
 } from '../utils/calculations.ts';
+import { exportGradebookPDF } from '../utils/gradebookPrintPdf.ts';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
 interface GradebookViewProps {
@@ -36,7 +41,14 @@ interface GradebookViewProps {
       catatanGuru?: string;
     }>,
   ) => Promise<void>;
-  onAddAssessment: (payload: Omit<AssessmentColumn, 'id'>) => Promise<void>;
+  onAddAssessment: (
+    payload: Omit<AssessmentColumn, 'id'> & { applyToAllClasses?: boolean },
+  ) => Promise<void>;
+  onApplyDefaultAssessments: (payload: {
+    classId?: string;
+    subjectId?: string;
+    applyAllEmpty?: boolean;
+  }) => Promise<void>;
   onUpdateAssessment: (
     id: string,
     payload: Partial<AssessmentColumn>,
@@ -52,6 +64,7 @@ interface GradebookViewProps {
 const JENIS_LABEL: Record<AssessmentType, string> = {
   formatif: 'Formatif (TP)',
   sumatif_lm: 'Sumatif LM',
+  sumatif_tengah: 'PTS / STS',
   sumatif_akhir: 'Sumatif Akhir',
 };
 
@@ -63,6 +76,7 @@ export function GradebookView({
   onChangeSubject,
   onSaveGrades,
   onAddAssessment,
+  onApplyDefaultAssessments,
   onUpdateAssessment,
   onDeleteAssessment,
   onToggleSubmit,
@@ -79,7 +93,8 @@ export function GradebookView({
     const order: Record<AssessmentType, number> = {
       formatif: 1,
       sumatif_lm: 2,
-      sumatif_akhir: 3,
+      sumatif_tengah: 3,
+      sumatif_akhir: 4,
     };
     return db.assessments
       .filter(
@@ -92,6 +107,9 @@ export function GradebookView({
   const formatifCols = classAssessments.filter((a) => a.jenis === 'formatif');
   const sumatifLmCols = classAssessments.filter(
     (a) => a.jenis === 'sumatif_lm',
+  );
+  const sumatifTengahCols = classAssessments.filter(
+    (a) => a.jenis === 'sumatif_tengah',
   );
   const sumatifAkhirCols = classAssessments.filter(
     (a) => a.jenis === 'sumatif_akhir',
@@ -147,6 +165,8 @@ export function GradebookView({
   const [formTanggal, setFormTanggal] = useState(
     new Date().toISOString().slice(0, 10),
   );
+  const [formApplyAllClasses, setFormApplyAllClasses] = useState(false);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
 
   // Delete Assessment confirmation
   const [deleteTarget, setDeleteTarget] = useState<AssessmentColumn | null>(
@@ -244,6 +264,7 @@ export function GradebookView({
     setFormNama('');
     setFormDeskripsiTp('');
     setFormTanggal(new Date().toISOString().slice(0, 10));
+    setFormApplyAllClasses(false);
     setAssessmentModalOpen(true);
   };
 
@@ -274,6 +295,7 @@ export function GradebookView({
         nama: formNama.trim(),
         deskripsiTp: formDeskripsiTp.trim() || formNama.trim(),
         tanggal: formTanggal,
+        applyToAllClasses: formApplyAllClasses,
       });
     }
     setAssessmentModalOpen(false);
@@ -441,12 +463,61 @@ export function GradebookView({
     );
   }
 
-  const orderedCols = [...formatifCols, ...sumatifLmCols, ...sumatifAkhirCols];
+  const orderedCols = [
+    ...formatifCols,
+    ...sumatifLmCols,
+    ...sumatifTengahCols,
+    ...sumatifAkhirCols,
+  ];
+
+  const handleExportPDF = () => {
+    if (!currentClass || !currentSubject) return;
+    exportGradebookPDF({
+      config: db.config,
+      classroom: currentClass,
+      subject: currentSubject,
+      orderedCols,
+      rows: liveSummaries.map(({ student, summary }) => ({
+        student,
+        summary,
+        draftRow: draftScores[student.id] ?? {},
+      })),
+      hasKatrol: classStats.hasKatrol,
+      showDeskripsi,
+    });
+  };
+
+  const handlePrintGradebook = () => {
+    let didPrint = false;
+    const onBeforePrint = () => {
+      didPrint = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+    window.print();
+    window.setTimeout(() => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      if (!didPrint && window.self !== window.top) {
+        handleExportPDF();
+      }
+    }, 350);
+  };
 
   return (
     <div className="space-y-6">
+      {/* Print-only Header */}
+      <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4">
+        <h2 className="text-base font-bold text-slate-900">
+          DAFTAR NILAI FORMATIF &amp; SUMATIF KURIKULUM MERDEKA
+        </h2>
+        <p className="text-xs text-slate-700 mt-1">
+          {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester{' '}
+          {db.config.semester} · Kelas {currentClass.nama} · Mata Pelajaran:{' '}
+          {currentSubject.nama}
+        </p>
+      </div>
+
       {/* Header & Actions */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 no-print">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
             Input Nilai Formatif & Sumatif
@@ -479,6 +550,24 @@ export function GradebookView({
               <span>Tempel Excel</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handlePrintGradebook}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+          >
+            <FileDown className="w-4 h-4" />
+            <span>Unduh PDF</span>
+          </button>
 
           <button
             type="button"
@@ -537,7 +626,7 @@ export function GradebookView({
       </div>
 
       {/* Selector Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           <div className="sm:w-48">
             <label
@@ -615,8 +704,8 @@ export function GradebookView({
         </div>
       </div>
 
-      {/* Spreadsheet Gradebook */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      {/* Spreadsheet Gradebook (Interactive Screen) */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden print:hidden">
         {classStudents.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
@@ -647,6 +736,14 @@ export function GradebookView({
                       className="py-2 px-3 text-center border-r border-slate-200 text-slate-800 bg-slate-100"
                     >
                       Sumatif Lingkup Materi ({currentSubject.bobotSumatifLM}%)
+                    </th>
+                  )}
+                  {sumatifTengahCols.length > 0 && (
+                    <th
+                      colSpan={sumatifTengahCols.length}
+                      className="py-2 px-3 text-center border-r border-slate-200 text-amber-900 bg-amber-50/70"
+                    >
+                      Tengah Semester (PTS / STS)
                     </th>
                   )}
                   {sumatifAkhirCols.length > 0 && (
@@ -722,14 +819,36 @@ export function GradebookView({
                   ))}
 
                   {orderedCols.length === 0 && (
-                    <th className="py-2.5 px-4 text-center border-r border-slate-200">
-                      <button
-                        type="button"
-                        onClick={handleOpenNewAssessment}
-                        className="text-xs font-medium text-teal-700 hover:underline"
-                      >
-                        + Tambah Kolom Formatif / Sumatif
-                      </button>
+                    <th className="py-2.5 px-4 text-center border-r border-slate-200 min-w-[230px]">
+                      <div className="flex flex-col items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={applyingTemplate}
+                          onClick={async () => {
+                            setApplyingTemplate(true);
+                            try {
+                              await onApplyDefaultAssessments({
+                                classId: selectedClassId,
+                                subjectId: selectedSubjectId,
+                              });
+                            } finally {
+                              setApplyingTemplate(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {applyingTemplate
+                            ? 'Membuat Kolom...'
+                            : 'Buat Penilaian Standar (TP, LM, PTS, SAS)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenNewAssessment}
+                          className="text-[11px] font-medium text-slate-600 hover:text-teal-700 hover:underline"
+                        >
+                          + Tambah Kolom Manual
+                        </button>
+                      </div>
                     </th>
                   )}
 
@@ -890,6 +1009,159 @@ export function GradebookView({
         )}
       </div>
 
+      {/* Print-only Clean Table (no inputs, no sticky clipping) */}
+      {classStudents.length > 0 && (
+        <div className="hidden print:block">
+          <table className="w-full border-collapse border border-slate-400 text-[10px] text-slate-900">
+            <thead>
+              <tr className="bg-slate-100 font-semibold">
+                <th className="border border-slate-400 py-1.5 px-1.5 text-center w-7">
+                  No
+                </th>
+                <th className="border border-slate-400 py-1.5 px-1.5 text-center w-14">
+                  NIS
+                </th>
+                <th className="border border-slate-400 py-1.5 px-2 text-left">
+                  Nama Siswa
+                </th>
+                {orderedCols.map((col) => (
+                  <th
+                    key={col.id}
+                    className="border border-slate-400 py-1.5 px-1.5 text-center"
+                  >
+                    {col.nama}
+                  </th>
+                ))}
+                <th className="border border-slate-400 py-1.5 px-1.5 text-right">
+                  Rata F
+                </th>
+                <th className="border border-slate-400 py-1.5 px-1.5 text-right">
+                  Rata S
+                </th>
+                <th className="border border-slate-400 py-1.5 px-1.5 text-right">
+                  Murni
+                </th>
+                {classStats.hasKatrol && (
+                  <th className="border border-slate-400 py-1.5 px-1.5 text-right">
+                    Katrol
+                  </th>
+                )}
+                <th className="border border-slate-400 py-1.5 px-1.5 text-right font-bold">
+                  Akhir
+                </th>
+                <th className="border border-slate-400 py-1.5 px-1.5 text-center">
+                  KKTP
+                </th>
+                {showDeskripsi && (
+                  <th className="border border-slate-400 py-1.5 px-2 text-left">
+                    Deskripsi Capaian
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {liveSummaries.map(({ student, summary }, rowIdx) => {
+                const stuDraft = draftScores[student.id] ?? {};
+                const avgSumatifCombined =
+                  summary.avgSumatifLM !== null &&
+                  summary.avgSumatifAkhir !== null
+                    ? Math.round(
+                        ((summary.avgSumatifLM + summary.avgSumatifAkhir) / 2) *
+                          10,
+                      ) / 10
+                    : summary.avgSumatifLM ?? summary.avgSumatifAkhir;
+
+                return (
+                  <tr key={student.id}>
+                    <td className="border border-slate-400 py-1 px-1.5 text-center font-mono tabular-nums">
+                      {rowIdx + 1}
+                    </td>
+                    <td className="border border-slate-400 py-1 px-1.5 text-center font-mono tabular-nums">
+                      {student.nis || '-'}
+                    </td>
+                    <td className="border border-slate-400 py-1 px-2 font-medium">
+                      {student.nama}
+                    </td>
+                    {orderedCols.map((col) => (
+                      <td
+                        key={col.id}
+                        className="border border-slate-400 py-1 px-1.5 text-right font-mono tabular-nums"
+                      >
+                        {stuDraft[col.id] || '—'}
+                      </td>
+                    ))}
+                    <td className="border border-slate-400 py-1 px-1.5 text-right font-mono tabular-nums">
+                      {summary.avgFormatif !== null
+                        ? summary.avgFormatif.toFixed(1)
+                        : '—'}
+                    </td>
+                    <td className="border border-slate-400 py-1 px-1.5 text-right font-mono tabular-nums">
+                      {avgSumatifCombined !== null
+                        ? avgSumatifCombined.toFixed(1)
+                        : '—'}
+                    </td>
+                    <td className="border border-slate-400 py-1 px-1.5 text-right font-mono tabular-nums">
+                      {summary.nilaiMurni !== null
+                        ? summary.nilaiMurni.toFixed(1)
+                        : '—'}
+                    </td>
+                    {classStats.hasKatrol && (
+                      <td className="border border-slate-400 py-1 px-1.5 text-right font-mono tabular-nums">
+                        {summary.katrolScore !== null
+                          ? summary.katrolScore.toFixed(1)
+                          : '—'}
+                      </td>
+                    )}
+                    <td className="border border-slate-400 py-1 px-1.5 text-right font-mono font-bold tabular-nums">
+                      {summary.nilaiAkhir !== null
+                        ? summary.nilaiAkhir.toFixed(1)
+                        : '—'}
+                    </td>
+                    <td className="border border-slate-400 py-1 px-1.5 text-center">
+                      {summary.tuntasKKTP === null
+                        ? 'Belum'
+                        : summary.tuntasKKTP
+                          ? 'Tuntas'
+                          : 'Bimbingan'}
+                    </td>
+                    {showDeskripsi && (
+                      <td className="border border-slate-400 py-1 px-2 leading-snug">
+                        {summary.deskripsiCapaian || '—'}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Print-only Signature Footer */}
+      <div className="hidden print:grid grid-cols-2 gap-12 pt-8 text-xs text-slate-800">
+        <div>
+          <p>Mengetahui,</p>
+          <p>Kepala Sekolah</p>
+          <div className="h-16" />
+          <p className="font-semibold underline">{db.config.kepalaSekolah}</p>
+          <p className="text-[11px] font-mono mt-0.5">
+            {formatNipLabel(db.config.nipKepalaSekolah)}
+          </p>
+        </div>
+        <div>
+          <p>
+            {db.config.kota ? `${db.config.kota}, ` : ''}
+            {formatPrintDateDMY()}
+          </p>
+          <p>Guru Mata Pelajaran {currentSubject.nama}</p>
+          <div className="h-16" />
+          <p className="font-semibold underline">{currentSubject.guruPengampu}</p>
+          <p className="text-[11px] font-mono mt-0.5">
+            {formatNipLabel(currentSubject.nipGuru)}
+          </p>
+        </div>
+      </div>
+
       {/* Add / Edit Assessment Modal */}
       <Modal
         open={assessmentModalOpen}
@@ -916,6 +1188,9 @@ export function GradebookView({
               </option>
               <option value="sumatif_lm">
                 Sumatif Lingkup Materi (LM / Ulangan Bab)
+              </option>
+              <option value="sumatif_tengah">
+                Penilaian Tengah Semester (PTS / STS)
               </option>
               <option value="sumatif_akhir">
                 Sumatif Akhir Semester (SAS / ASAS)
@@ -961,6 +1236,20 @@ export function GradebookView({
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
             />
           </div>
+
+          {!editingAssessment && db.classes.length > 1 && (
+            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formApplyAllClasses}
+                onChange={(e) => setFormApplyAllClasses(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+              />
+              <span>
+                Terapkan komponen penilaian ini ke seluruh kelas ({db.classes.length} kelas) pada mata pelajaran <strong>{currentSubject.nama}</strong>.
+              </span>
+            </label>
+          )}
 
           <div className="pt-2 flex items-center justify-end gap-3">
             <button

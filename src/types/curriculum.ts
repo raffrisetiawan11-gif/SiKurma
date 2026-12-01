@@ -1,4 +1,8 @@
-export type AssessmentType = 'formatif' | 'sumatif_lm' | 'sumatif_akhir';
+export type AssessmentType =
+  | 'formatif'
+  | 'sumatif_lm'
+  | 'sumatif_tengah'
+  | 'sumatif_akhir';
 
 export type KatrolMethod = 'linear' | 'offset' | 'kktp_floor';
 
@@ -8,6 +12,8 @@ export type ActiveTab =
   | 'dashboard'
   | 'input_nilai'
   | 'rekap_leger'
+  | 'absensi_wali'
+  | 'rapor_pts'
   | 'katrol_nilai'
   | 'master_data';
 
@@ -18,7 +24,11 @@ export interface SchoolConfig {
   semester: 'Ganjil' | 'Genap';
   faseDefault: string;
   kepalaSekolah: string;
+  nipKepalaSekolah?: string;
   wakaKurikulum: string;
+  nipWakaKurikulum?: string;
+  kota?: string;
+  tanggalRaporPts?: string;
 }
 
 export interface Classroom {
@@ -27,6 +37,7 @@ export interface Classroom {
   tingkat: string;
   fase: string;
   waliKelas: string;
+  nipWaliKelas?: string;
 }
 
 export interface Student {
@@ -47,6 +58,7 @@ export interface Subject {
   kktp: number;
   bobotFormatif: number;
   bobotSumatifLM: number;
+  bobotSumatifTengah?: number;
   bobotSumatifAkhir: number;
   submittedClassIds: string[];
 }
@@ -70,6 +82,13 @@ export interface GradeRecord {
   katrolScore: number | null;
   catatanGuru: string;
   updatedAt: string;
+}
+
+export interface PtsStudentMeta {
+  sakit: number;
+  izin: number;
+  alpha: number;
+  catatanWali: string;
 }
 
 export interface KatrolParams {
@@ -100,4 +119,5 @@ export interface DatabaseState {
   assessments: AssessmentColumn[];
   grades: GradeRecord[];
   katrolLogs: KatrolLog[];
+  ptsMeta?: Record<string, PtsStudentMeta>;
 }

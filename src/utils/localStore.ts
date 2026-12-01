@@ -1,5 +1,9 @@
 import { createInitialState } from '../data/initialSeed.ts';
 import { validateAndNormalizeDatabase } from './backupValidation.ts';
+import {
+  backfillEmptySubjectsAndClasses,
+  fillMissingAssessmentsForPairs,
+} from './defaultAssessments.ts';
 import type {
   AssessmentColumn,
   Classroom,
@@ -36,6 +40,9 @@ export function loadLocalDatabase(): DatabaseState {
       !Array.isArray(parsed.subjects)
     ) {
       throw new Error('Invalid local state');
+    }
+    if (backfillEmptySubjectsAndClasses(parsed, makeId) > 0) {
+      saveLocalDatabase(parsed);
     }
     memoryFallbackDb = parsed;
     return parsed;
@@ -77,14 +84,30 @@ export function executeLocalRequest(
       semester: payload.semester === 'Genap' ? 'Genap' : 'Ganjil',
       faseDefault: String(payload.faseDefault ?? db.config.faseDefault).trim().slice(0, 30),
       kepalaSekolah: String(payload.kepalaSekolah ?? db.config.kepalaSekolah).trim().slice(0, 120),
+      nipKepalaSekolah:
+        payload.nipKepalaSekolah !== undefined
+          ? String(payload.nipKepalaSekolah).trim().slice(0, 40)
+          : db.config.nipKepalaSekolah ?? '',
       wakaKurikulum: String(payload.wakaKurikulum ?? db.config.wakaKurikulum).trim().slice(0, 120),
+      nipWakaKurikulum:
+        payload.nipWakaKurikulum !== undefined
+          ? String(payload.nipWakaKurikulum).trim().slice(0, 40)
+          : db.config.nipWakaKurikulum ?? '',
+      kota:
+        payload.kota !== undefined
+          ? String(payload.kota).trim().slice(0, 80)
+          : db.config.kota,
+      tanggalRaporPts:
+        payload.tanggalRaporPts !== undefined
+          ? String(payload.tanggalRaporPts).trim().slice(0, 40)
+          : db.config.tanggalRaporPts,
     };
     saveLocalDatabase(db);
     return db.config;
   }
 
   if (url === '/api/classes' && method === 'POST') {
-    const { nama, tingkat, fase, waliKelas } = (body ?? {}) as Partial<Classroom>;
+    const { nama, tingkat, fase, waliKelas, nipWaliKelas } = (body ?? {}) as Partial<Classroom>;
     if (!nama || !nama.trim()) throw new Error('Nama kelas wajib diisi.');
     const item: Classroom = {
       id: makeId('cls'),
@@ -92,8 +115,10 @@ export function executeLocalRequest(
       tingkat: String(tingkat ?? 'VII').trim().slice(0, 20),
       fase: String(fase ?? db.config.faseDefault).trim().slice(0, 30),
       waliKelas: String(waliKelas ?? '-').trim().slice(0, 100),
+      nipWaliKelas: String(nipWaliKelas ?? '').trim().slice(0, 40),
     };
     db.classes.push(item);
+    fillMissingAssessmentsForPairs(db, makeId, { classId: item.id });
     saveLocalDatabase(db);
     return item;
   }
@@ -102,13 +127,17 @@ export function executeLocalRequest(
     const id = url.replace('/api/classes/', '');
     const idx = db.classes.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error('Kelas tidak ditemukan.');
-    const { nama, tingkat, fase, waliKelas } = (body ?? {}) as Partial<Classroom>;
+    const { nama, tingkat, fase, waliKelas, nipWaliKelas } = (body ?? {}) as Partial<Classroom>;
     db.classes[idx] = {
       ...db.classes[idx],
       nama: nama !== undefined ? nama.trim().slice(0, 40) : db.classes[idx].nama,
       tingkat: tingkat !== undefined ? tingkat.trim().slice(0, 20) : db.classes[idx].tingkat,
       fase: fase !== undefined ? fase.trim().slice(0, 30) : db.classes[idx].fase,
       waliKelas: waliKelas !== undefined ? waliKelas.trim().slice(0, 100) : db.classes[idx].waliKelas,
+      nipWaliKelas:
+        nipWaliKelas !== undefined
+          ? String(nipWaliKelas).trim().slice(0, 40)
+          : db.classes[idx].nipWaliKelas ?? '',
     };
     saveLocalDatabase(db);
     return db.classes[idx];
@@ -233,6 +262,10 @@ export function executeLocalRequest(
       created.push(stu);
     }
 
+    if (createdClassesCount > 0) {
+      fillMissingAssessmentsForPairs(db, makeId);
+    }
+
     saveLocalDatabase(db);
     return {
       created,
@@ -281,10 +314,12 @@ export function executeLocalRequest(
       kktp: Math.max(0, Math.min(100, Number(payload.kktp ?? 75))),
       bobotFormatif: Math.max(0, Math.min(100, Number(payload.bobotFormatif ?? 30))),
       bobotSumatifLM: Math.max(0, Math.min(100, Number(payload.bobotSumatifLM ?? 40))),
+      bobotSumatifTengah: Math.max(0, Math.min(100, Number(payload.bobotSumatifTengah ?? 0))),
       bobotSumatifAkhir: Math.max(0, Math.min(100, Number(payload.bobotSumatifAkhir ?? 30))),
       submittedClassIds: [],
     };
     db.subjects.push(item);
+    fillMissingAssessmentsForPairs(db, makeId, { subjectId: item.id });
     saveLocalDatabase(db);
     return item;
   }
@@ -341,6 +376,7 @@ export function executeLocalRequest(
       kktp: payload.kktp !== undefined ? Math.max(0, Math.min(100, Number(payload.kktp))) : db.subjects[idx].kktp,
       bobotFormatif: payload.bobotFormatif !== undefined ? Math.max(0, Math.min(100, Number(payload.bobotFormatif))) : db.subjects[idx].bobotFormatif,
       bobotSumatifLM: payload.bobotSumatifLM !== undefined ? Math.max(0, Math.min(100, Number(payload.bobotSumatifLM))) : db.subjects[idx].bobotSumatifLM,
+      bobotSumatifTengah: payload.bobotSumatifTengah !== undefined ? Math.max(0, Math.min(100, Number(payload.bobotSumatifTengah))) : db.subjects[idx].bobotSumatifTengah,
       bobotSumatifAkhir: payload.bobotSumatifAkhir !== undefined ? Math.max(0, Math.min(100, Number(payload.bobotSumatifAkhir))) : db.subjects[idx].bobotSumatifAkhir,
     };
     saveLocalDatabase(db);
@@ -356,27 +392,74 @@ export function executeLocalRequest(
     return { ok: true };
   }
 
+  if (url === '/api/assessments/apply-template' && method === 'POST') {
+    const { classId, subjectId, applyAllEmpty } = (body ?? {}) as {
+      classId?: string;
+      subjectId?: string;
+      applyAllEmpty?: boolean;
+    };
+    const createdCount = fillMissingAssessmentsForPairs(
+      db,
+      makeId,
+      applyAllEmpty ? undefined : { classId, subjectId },
+    );
+    if (createdCount > 0) {
+      saveLocalDatabase(db);
+    }
+    return { ok: true, createdCount };
+  }
+
   if (url === '/api/assessments' && method === 'POST') {
-    const payload = (body ?? {}) as Partial<AssessmentColumn>;
+    const payload = (body ?? {}) as Partial<AssessmentColumn> & {
+      applyToAllClasses?: boolean;
+    };
     if (!payload.subjectId || !payload.classId || !payload.nama || !payload.nama.trim()) {
       throw new Error('Data komponen penilaian tidak lengkap.');
     }
     const jenis =
-      payload.jenis === 'formatif' || payload.jenis === 'sumatif_lm' || payload.jenis === 'sumatif_akhir'
+      payload.jenis === 'formatif' ||
+      payload.jenis === 'sumatif_lm' ||
+      payload.jenis === 'sumatif_tengah' ||
+      payload.jenis === 'sumatif_akhir'
         ? payload.jenis
         : 'formatif';
-    const item: AssessmentColumn = {
-      id: makeId('as'),
-      subjectId: payload.subjectId,
-      classId: payload.classId,
-      jenis,
-      nama: payload.nama.trim().slice(0, 60),
-      deskripsiTp: String(payload.deskripsiTp ?? payload.nama).trim().slice(0, 140),
-      tanggal: String(payload.tanggal ?? new Date().toISOString().slice(0, 10)),
-    };
-    db.assessments.push(item);
+
+    const targetClassIds = payload.applyToAllClasses
+      ? db.classes.map((c) => c.id)
+      : [payload.classId];
+
+    const cleanNama = payload.nama.trim().slice(0, 60);
+    const cleanDesc = String(payload.deskripsiTp ?? payload.nama).trim().slice(0, 140);
+    const cleanDate = String(payload.tanggal ?? new Date().toISOString().slice(0, 10));
+
+    let firstItem: AssessmentColumn | null = null;
+    for (const cid of targetClassIds) {
+      const alreadyExists =
+        payload.applyToAllClasses &&
+        db.assessments.some(
+          (a) =>
+            a.classId === cid &&
+            a.subjectId === payload.subjectId &&
+            a.jenis === jenis &&
+            a.nama.trim().toLowerCase() === cleanNama.toLowerCase(),
+        );
+      if (alreadyExists) continue;
+
+      const item: AssessmentColumn = {
+        id: makeId('as'),
+        subjectId: payload.subjectId,
+        classId: cid,
+        jenis,
+        nama: cleanNama,
+        deskripsiTp: cleanDesc,
+        tanggal: cleanDate,
+      };
+      db.assessments.push(item);
+      if (!firstItem) firstItem = item;
+    }
+
     saveLocalDatabase(db);
-    return item;
+    return firstItem;
   }
 
   if (url.startsWith('/api/assessments/') && method === 'PUT') {
@@ -389,7 +472,10 @@ export function executeLocalRequest(
       nama: payload.nama !== undefined ? payload.nama.trim().slice(0, 60) : db.assessments[idx].nama,
       deskripsiTp: payload.deskripsiTp !== undefined ? payload.deskripsiTp.trim().slice(0, 140) : db.assessments[idx].deskripsiTp,
       jenis:
-        payload.jenis === 'formatif' || payload.jenis === 'sumatif_lm' || payload.jenis === 'sumatif_akhir'
+        payload.jenis === 'formatif' ||
+        payload.jenis === 'sumatif_lm' ||
+        payload.jenis === 'sumatif_tengah' ||
+        payload.jenis === 'sumatif_akhir'
           ? payload.jenis
           : db.assessments[idx].jenis,
       tanggal: payload.tanggal !== undefined ? String(payload.tanggal) : db.assessments[idx].tanggal,
@@ -541,6 +627,56 @@ export function executeLocalRequest(
     });
     saveLocalDatabase(db);
     return { ok: true };
+  }
+
+  if (url === '/api/pts-meta/batch' && method === 'PUT') {
+    const { records } = (body ?? {}) as {
+      records?: Array<{
+        studentId: string;
+        sakit?: number;
+        izin?: number;
+        alpha?: number;
+        catatanWali?: string;
+      }>;
+    };
+    if (!Array.isArray(records)) {
+      throw new Error('Payload absensi tidak valid.');
+    }
+    if (!db.ptsMeta) db.ptsMeta = {};
+    let updatedCount = 0;
+    for (const item of records) {
+      if (!item || !item.studentId) continue;
+      db.ptsMeta[item.studentId] = {
+        sakit: Math.max(0, Math.min(365, Math.round(Number(item.sakit ?? 0)) || 0)),
+        izin: Math.max(0, Math.min(365, Math.round(Number(item.izin ?? 0)) || 0)),
+        alpha: Math.max(0, Math.min(365, Math.round(Number(item.alpha ?? 0)) || 0)),
+        catatanWali: String(item.catatanWali ?? '').trim().slice(0, 600),
+      };
+      updatedCount += 1;
+    }
+    saveLocalDatabase(db);
+    return { ok: true, updatedCount };
+  }
+
+  if (url.startsWith('/api/pts-meta/') && method === 'PUT') {
+    const studentId = url.replace('/api/pts-meta/', '');
+    if (!studentId) throw new Error('Siswa wajib dipilih.');
+    const payload = (body ?? {}) as {
+      sakit?: number;
+      izin?: number;
+      alpha?: number;
+      catatanWali?: string;
+    };
+    if (!db.ptsMeta) db.ptsMeta = {};
+    const entry = {
+      sakit: Math.max(0, Math.min(365, Math.round(Number(payload.sakit ?? 0)) || 0)),
+      izin: Math.max(0, Math.min(365, Math.round(Number(payload.izin ?? 0)) || 0)),
+      alpha: Math.max(0, Math.min(365, Math.round(Number(payload.alpha ?? 0)) || 0)),
+      catatanWali: String(payload.catatanWali ?? '').trim().slice(0, 600),
+    };
+    db.ptsMeta[studentId] = entry;
+    saveLocalDatabase(db);
+    return entry;
   }
 
   if (url === '/api/restore' && method === 'POST') {

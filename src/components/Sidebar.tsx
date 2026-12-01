@@ -2,8 +2,10 @@ import React from 'react';
 import {
   BarChart3,
   BookOpenCheck,
+  CalendarCheck2,
   Database,
   FileSpreadsheet,
+  FileText,
   LayoutDashboard,
   SlidersHorizontal,
   X,
@@ -29,6 +31,8 @@ const NAV_ITEMS: Array<{
   { id: 'dashboard', label: 'Beranda & Pantau', icon: LayoutDashboard },
   { id: 'input_nilai', label: 'Input Nilai Guru', icon: BookOpenCheck },
   { id: 'rekap_leger', label: 'Rekap & Leger', icon: FileSpreadsheet },
+  { id: 'absensi_wali', label: 'Absensi & Wali Kelas', icon: CalendarCheck2 },
+  { id: 'rapor_pts', label: 'Rapor Tengah Sem.', icon: FileText },
   { id: 'katrol_nilai', label: 'Katrol Nilai', icon: SlidersHorizontal },
   { id: 'master_data', label: 'Master Data', icon: Database, kurikulumOnly: true },
 ];

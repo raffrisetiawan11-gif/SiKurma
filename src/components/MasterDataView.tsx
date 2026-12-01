@@ -58,6 +58,7 @@ interface MasterDataViewProps {
   onUpdateSubject: (id: string, sub: Partial<Subject>) => Promise<void>;
   onDeleteSubject: (id: string) => Promise<void>;
   onReorderSubjects: (orderedIds: string[], toastMsg?: string) => Promise<void>;
+  onSyncMissingAssessments: () => Promise<void>;
   onRestoreDatabase: (state: DatabaseState) => Promise<void>;
 }
 
@@ -77,6 +78,7 @@ export function MasterDataView({
   onUpdateSubject,
   onDeleteSubject,
   onReorderSubjects,
+  onSyncMissingAssessments,
   onRestoreDatabase,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
@@ -120,6 +122,7 @@ export function MasterDataView({
   const [clsTingkat, setClsTingkat] = useState('VII');
   const [clsFase, setClsFase] = useState(db.config.faseDefault);
   const [clsWali, setClsWali] = useState('');
+  const [clsNipWali, setClsNipWali] = useState('');
 
   // Subject Modal
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
@@ -218,6 +221,21 @@ export function MasterDataView({
 
   const classMap = new Map(db.classes.map((c) => [c.id, c]));
 
+  const missingAssessmentPairs = useMemo(() => {
+    const existingKeys = new Set(
+      db.assessments.map((a) => `${a.classId}__${a.subjectId}`),
+    );
+    let missing = 0;
+    for (const cls of db.classes) {
+      for (const sub of db.subjects) {
+        if (!existingKeys.has(`${cls.id}__${sub.id}`)) {
+          missing += 1;
+        }
+      }
+    }
+    return missing;
+  }, [db.assessments, db.classes, db.subjects]);
+
   const filteredStudents = useMemo(() => {
     const q = searchStudent.trim().toLowerCase();
     return db.students.filter((s) => {
@@ -284,6 +302,7 @@ export function MasterDataView({
     setClsTingkat('VII');
     setClsFase(db.config.faseDefault);
     setClsWali('');
+    setClsNipWali('');
     setClassModalOpen(true);
   };
 
@@ -293,6 +312,7 @@ export function MasterDataView({
     setClsTingkat(c.tingkat);
     setClsFase(c.fase);
     setClsWali(c.waliKelas);
+    setClsNipWali(c.nipWaliKelas ?? '');
     setClassModalOpen(true);
   };
 
@@ -305,6 +325,7 @@ export function MasterDataView({
         tingkat: clsTingkat.trim(),
         fase: clsFase.trim(),
         waliKelas: clsWali.trim() || '-',
+        nipWaliKelas: clsNipWali.trim(),
       });
     } else {
       await onAddClass({
@@ -312,6 +333,7 @@ export function MasterDataView({
         tingkat: clsTingkat.trim(),
         fase: clsFase.trim(),
         waliKelas: clsWali.trim() || '-',
+        nipWaliKelas: clsNipWali.trim(),
       });
     }
     setClassModalOpen(false);
@@ -683,7 +705,12 @@ export function MasterDataView({
                       <td className="py-3 px-4 text-slate-600">{cls.tingkat}</td>
                       <td className="py-3 px-4 text-slate-600">{cls.fase}</td>
                       <td className="py-3 px-4 text-slate-700">
-                        {cls.waliKelas}
+                        <div>{cls.waliKelas}</div>
+                        {cls.nipWaliKelas && (
+                          <div className="text-[11px] font-mono text-slate-400">
+                            NIP {cls.nipWaliKelas}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-900">
                         {count}
@@ -729,6 +756,23 @@ export function MasterDataView({
               Urutan mata pelajaran di tabel ini otomatis berlaku pada Beranda, Input Nilai, Katrol Nilai, dan kolom Leger Nilai.
             </p>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {missingAssessmentPairs > 0 && (
+                <button
+                  type="button"
+                  disabled={reorderingSubjects}
+                  onClick={async () => {
+                    setReorderingSubjects(true);
+                    try {
+                      await onSyncMissingAssessments();
+                    } finally {
+                      setReorderingSubjects(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap shrink-0 tabular-nums"
+                >
+                  <span>Lengkapi Penilaian Kosong ({missingAssessmentPairs})</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={reorderingSubjects || db.subjects.length < 2}
@@ -1044,6 +1088,21 @@ export function MasterDataView({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
+                NIP Kepala Sekolah
+              </label>
+              <input
+                type="text"
+                value={cfgForm.nipKepalaSekolah ?? ''}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, nipKepalaSekolah: e.target.value })
+                }
+                placeholder="196905141994121002"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
                 Waka Urusan Kurikulum
               </label>
               <input
@@ -1053,6 +1112,21 @@ export function MasterDataView({
                   setCfgForm({ ...cfgForm, wakaKurikulum: e.target.value })
                 }
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                NIP Waka Kurikulum
+              </label>
+              <input
+                type="text"
+                value={cfgForm.nipWakaKurikulum ?? ''}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, nipWakaKurikulum: e.target.value })
+                }
+                placeholder="198904122019031004"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
           </div>
@@ -1432,6 +1506,19 @@ export function MasterDataView({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              NIP Wali Kelas
+            </label>
+            <input
+              type="text"
+              value={clsNipWali}
+              onChange={(e) => setClsNipWali(e.target.value)}
+              placeholder="198607152014022003 (opsional)"
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
           </div>
 
           <div className="pt-2 flex justify-end gap-3">

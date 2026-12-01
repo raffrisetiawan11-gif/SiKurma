@@ -18,7 +18,9 @@ export function createInitialState(): DatabaseState {
     semester: 'Ganjil',
     faseDefault: 'Fase D',
     kepalaSekolah: 'Drs. Hendra Wijaya, M.Pd.',
+    nipKepalaSekolah: '196905141994121002',
     wakaKurikulum: 'Raffri Setiawan, S.Pd., M.Pd.',
+    nipWakaKurikulum: '198904122019031004',
   };
 
   const classes: Classroom[] = [
@@ -28,6 +30,7 @@ export function createInitialState(): DatabaseState {
       tingkat: 'VII',
       fase: 'Fase D',
       waliKelas: 'Siti Aminah, S.Pd.',
+      nipWaliKelas: '198607152014022003',
     },
     {
       id: 'cls-7b',
@@ -35,6 +38,7 @@ export function createInitialState(): DatabaseState {
       tingkat: 'VII',
       fase: 'Fase D',
       waliKelas: 'Budi Santoso, S.Pd.',
+      nipWaliKelas: '198208172009021005',
     },
     {
       id: 'cls-8a',
@@ -42,6 +46,7 @@ export function createInitialState(): DatabaseState {
       tingkat: 'VIII',
       fase: 'Fase D',
       waliKelas: 'Dewi Lestari, M.Pd.',
+      nipWaliKelas: '198503212011012007',
     },
   ];
 

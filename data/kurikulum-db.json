@@ -6,7 +6,11 @@
     "semester": "Ganjil",
     "faseDefault": "Fase D",
     "kepalaSekolah": "DWI RATNA PURWITASARI, M.Pd",
-    "wakaKurikulum": "Raffri Setiawan, SS"
+    "wakaKurikulum": "Raffri Setiawan, SS",
+    "kota": "Bandung",
+    "tanggalRaporPts": "2025-10-18",
+    "nipKepalaSekolah": "196905141994121002",
+    "nipWakaKurikulum": "198904122019031004"
   },
   "classes": [
     {
@@ -14,7 +18,8 @@
       "nama": "VII-A",
       "tingkat": "VII",
       "fase": "Fase D",
-      "waliKelas": "Raffri Setiawan, S.S"
+      "waliKelas": "Raffri Setiawan, S.S",
+      "nipWaliKelas": "198607152014022003"
     },
     {
       "id": "cls-7b",
@@ -53,70 +58,6 @@
     }
   ],
   "students": [
-    {
-      "id": "stu-7b-01",
-      "nis": "26013",
-      "nisn": "0134501301",
-      "nama": "Muhammad Rizky",
-      "jenisKelamin": "L",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-02",
-      "nis": "26014",
-      "nisn": "0134501302",
-      "nama": "Nadia Safitri",
-      "jenisKelamin": "P",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-03",
-      "nis": "26015",
-      "nisn": "0134501303",
-      "nama": "Oktavian Putra",
-      "jenisKelamin": "L",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-04",
-      "nis": "26016",
-      "nisn": "0134501304",
-      "nama": "Putri Wulandari",
-      "jenisKelamin": "P",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-05",
-      "nis": "26017",
-      "nisn": "0134501305",
-      "nama": "Rafi Akbar",
-      "jenisKelamin": "L",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-06",
-      "nis": "26018",
-      "nisn": "0134501306",
-      "nama": "Salsa Bila Azzahra",
-      "jenisKelamin": "P",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-07",
-      "nis": "26019",
-      "nisn": "0134501307",
-      "nama": "Teguh Prasetyo",
-      "jenisKelamin": "L",
-      "classId": "cls-7b"
-    },
-    {
-      "id": "stu-7b-08",
-      "nis": "26020",
-      "nisn": "0134501308",
-      "nama": "Zahra Khairunnisa",
-      "jenisKelamin": "P",
-      "classId": "cls-7b"
-    },
     {
       "id": "stu-mx4poaad-0h9mz",
       "nis": "865",
@@ -1325,121 +1266,3640 @@
       "nama": "SAS Ganjil",
       "deskripsiTp": "capaian sumatif akhir semester",
       "tanggal": "2026-11-26"
+    },
+    {
+      "id": "as-mx4vqc75-8j2tx",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0wcsb",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-a8vav",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-lmzw1",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-8s95g",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rsyj0",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6gyw3",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rk0yp",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nrgzb",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3dmov",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-cpvev",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-uw7wv",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-53lch",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nkprv",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3comx",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-z7dbt",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-vq0ep",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6rvei",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-m95vy",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-f4cbf",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-d2ln0",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-wntfw",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ak4w1",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0nqkt",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-2jxrn",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nned9",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-h6qye",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-edsft",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-izfda",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-7guok",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nlacu",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-gm2s0",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-zfgje",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-o4as8",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0reiq",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-7yo95",
+      "subjectId": "sub-mat",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-upcsp",
+      "subjectId": "sub-mat",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-yygt5",
+      "subjectId": "sub-mat",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-swajm",
+      "subjectId": "sub-mat",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nblbd",
+      "subjectId": "sub-mat",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-m4423",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-54dkb",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-wgft7",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-daoa0",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0gina",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-abpd5",
+      "subjectId": "sub-bing",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-7onch",
+      "subjectId": "sub-bing",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-cypl8",
+      "subjectId": "sub-bing",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-hqqbg",
+      "subjectId": "sub-bing",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-yzhqt",
+      "subjectId": "sub-bing",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-iwzy8",
+      "subjectId": "sub-pp",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-n6txg",
+      "subjectId": "sub-pp",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-i4lr9",
+      "subjectId": "sub-pp",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-l38dx",
+      "subjectId": "sub-pp",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3hmt9",
+      "subjectId": "sub-pp",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-80yb4",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-jqt9j",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-epu59",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6que4",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-qsl9y",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-g9r97",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ooi1m",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-m4zb7",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-vyu8z",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ayn6d",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-w2y38",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rvw4a",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-t1j62",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-58xks",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-oa3dx",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-isieh",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-4zk49",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-cti5e",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nb95x",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nj9r5",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6z6ve",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-p44mf",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-di1x9",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-v1vo1",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-wvsa1",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rsgx7",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-pjpdv",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ich88",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-09x8y",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nl98t",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-d7ksr",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-q195n",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-12qxm",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-7x9ta",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-5qqy1",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0kx9l",
+      "subjectId": "sub-mat",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-txl0b",
+      "subjectId": "sub-mat",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-bgydj",
+      "subjectId": "sub-mat",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-bxue2",
+      "subjectId": "sub-mat",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-l8f0a",
+      "subjectId": "sub-mat",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-frw58",
+      "subjectId": "sub-bind",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6nqed",
+      "subjectId": "sub-bind",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-uoz9v",
+      "subjectId": "sub-bind",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-qrcwm",
+      "subjectId": "sub-bind",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3nsrr",
+      "subjectId": "sub-bind",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6nebu",
+      "subjectId": "sub-ipa",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0o8cn",
+      "subjectId": "sub-ipa",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0ny51",
+      "subjectId": "sub-ipa",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-277ds",
+      "subjectId": "sub-ipa",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-y0elc",
+      "subjectId": "sub-ipa",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-0hbvb",
+      "subjectId": "sub-bing",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ei2jf",
+      "subjectId": "sub-bing",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-acym0",
+      "subjectId": "sub-bing",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-pa0gp",
+      "subjectId": "sub-bing",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3p51e",
+      "subjectId": "sub-bing",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-18coy",
+      "subjectId": "sub-pp",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-hmupo",
+      "subjectId": "sub-pp",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-zvm3p",
+      "subjectId": "sub-pp",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-vlxm0",
+      "subjectId": "sub-pp",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-vdfra",
+      "subjectId": "sub-pp",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-kgxhq",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-b3goi",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-kjrne",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-9huw8",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-kbmdh",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ys2z1",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nmos8",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-fehnr",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-27s2r",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-lx0qq",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-4cesx",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-h86uy",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-4a9ve",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-1r251",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-a7sql",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-64mcd",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-4tmqn",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-mmf7s",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-djq6a",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-svuls",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rq9wo",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-4e0ps",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-21sgf",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-vswkq",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-wdrb1",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-lt1c8",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-v6rui",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-lfq6f",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-9gycl",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-h7jwc",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-fnmoc",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-48s1j",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-8a",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6x5u2",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-25a2d",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-8a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-yv7b4",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-8a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-z5bey",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-mp1d0",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-epbi5",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-h7evy",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-qy0x8",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rvqjl",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3mav5",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-cxd55",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-soqww",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-h7rap",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6e5ex",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-1zgmx",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-zwgxm",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-m28rn",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-jtmei",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3448a",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-vv5sx",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-souad",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-wv2d2",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-apf2g",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-kbaoe",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-gpz9g",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-1lr67",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-e1qto",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-rk5kz",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-z9e4z",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-kc6ar",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-j5qf6",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-yjtqb",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3bm4i",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-jsl93",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-gvy5f",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3nf9a",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-7adus",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6mb1q",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ctawr",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-mg4mn",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-1xayn",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-a9t2j",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-fnc22",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-dp419",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-psqcw",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-kf698",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ngasv",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-q1j0b",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-zvtag",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6bcg0",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-xcq6d",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-5qmtf",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6qkqr",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-9b6he",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ys9z0",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-e1jlj",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-x1w2l",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-nhfgf",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-mktaw",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-a1sup",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-giw6h",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-4jzlp",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-1i8wr",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-ylir6",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-idgid",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-g77kp",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-cze9j",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-zy05n",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-alppc",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-f6350",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-3nued",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-hfary",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-6dfz1",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-mdl4p",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-g2e80",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc75-7hwrw",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-o8sus",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-cg0lf",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-kxmmo",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-yvf54",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-zlvpa",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-wgf13",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-tyvye",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-3o7v3",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ce0hg",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-cp1zi",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-p9lnx",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-fbwlf",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-7ub61",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-aso4y",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-4dqo1",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-7re02",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-c20xq",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ijays",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-eobqf",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-og9ar",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-nitqw",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ck6yn",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-649xy",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-bf5pf",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-vd36r",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-6jo00",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-z9u6r",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-54v8t",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-9qrjn",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-jcwmv",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-kfwuz",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-revmb",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-m1tpx",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-4q6kh",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-4vlfd",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-vu8f9",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-1ybaj",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-nu1va",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-f04io",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-unlhz",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-0hvi9",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-jlizc",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ixgmi",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-vysvc",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-827no",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-n7021",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-qw8a4",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-mlg0k",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-p5uqg",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-p3qpj",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-xm5zb",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-4oey9",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-zqaig",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-if48r",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-i5izo",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-pjyb2",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-spfy0",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-r6qq7",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-d4rvq",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-dnmd7",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ezkxe",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-etre3",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-akfbq",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-0c0cd",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-5esu1",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-sfkac",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-i0l1q",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-nqipn",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-999jm",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-b999x",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-f89ba",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ovu2s",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-is158",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-v45d4",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-gkbd3",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-3h63a",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-98rin",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-0rxaw",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-civph",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-q5pcw",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-e4d06",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-jxtsx",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-rue1u",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-292rl",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-wxerz",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-dnhfj",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ls243",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-zokih",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-a0dhz",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-jy1pm",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-j2psg",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ufodj",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-6lp2q",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-qxlwy",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-cnedt",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-1uq94",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-jhms6",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-jqzqv",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-ccvsi",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-eh881",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-na30d",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-r5x4n",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-kh3lt",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 1",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-xjbox",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "formatif",
+      "nama": "TP 2",
+      "deskripsiTp": "penguasaan materi tujuan pembelajaran 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-add2z",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1",
+      "deskripsiTp": "capaian sumatif lingkup materi 1",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-odk7y",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2",
+      "deskripsiTp": "capaian sumatif lingkup materi 2",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vqc76-k1aot",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-zbryc",
+      "subjectId": "sub-mat",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-qc4x3",
+      "subjectId": "sub-bind",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-9eosh",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-g8l77",
+      "subjectId": "sub-bing",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-h0z8n",
+      "subjectId": "sub-pp",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-iel1m",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-seb5d",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-zhb90",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-hgq4o",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-8xo9r",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-c2ah1",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-3tjx5",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-e3vs7",
+      "subjectId": "sub-mat",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-589ag",
+      "subjectId": "sub-bind",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-iet60",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-1tun6",
+      "subjectId": "sub-bing",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-ltytv",
+      "subjectId": "sub-pp",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-1re6l",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-bdmbi",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-sjsav",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-0dkxr",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-tumr1",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-qstqe",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-lntk2",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-7b",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-adz2c",
+      "subjectId": "sub-mat",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-ck4dl",
+      "subjectId": "sub-bind",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-mz4fk",
+      "subjectId": "sub-ipa",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-fpxy6",
+      "subjectId": "sub-bing",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-42lkn",
+      "subjectId": "sub-pp",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-2sea8",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-arfkr",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-he9a8",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-jhqkw",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-lfk3o",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-3gzvp",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-ml7rb",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-8a",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-jnfl4",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-mop0h",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-9utu5",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-45cao",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-cxsyv",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-96z0s",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-z0i5h",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-lie4d",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-mm6in",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-maqmp",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-30p0p",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-jdkfu",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p0sz4-es26o",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-p5yzi",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-fvwmf",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-36y3z",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-74y49",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-yri9q",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-ot37j",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-h6iaj",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-xa8yq",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-uy0qu",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-c4gmv",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-hj41i",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-060uu",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1euc-lniyv",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-mu56b",
+      "subjectId": "sub-mat",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-td6es",
+      "subjectId": "sub-bind",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-x6fj1",
+      "subjectId": "sub-ipa",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-ud2dr",
+      "subjectId": "sub-bing",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-hc644",
+      "subjectId": "sub-pp",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-gseac",
+      "subjectId": "sub-mx4p69yb-brck0",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-ltxpj",
+      "subjectId": "sub-mx4p70ve-smxjv",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-mk2ph",
+      "subjectId": "sub-mx4p7v5j-lkzpc",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-3a4ka",
+      "subjectId": "sub-mx4p8jg7-mh9d2",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-7lk1d",
+      "subjectId": "sub-mx4p9mdv-93rh5",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-253lc",
+      "subjectId": "sub-mx4par5x-7agzg",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
+    },
+    {
+      "id": "as-mx4vvhau-tmwe3",
+      "subjectId": "sub-mx4pbet9-j4fgo",
+      "classId": "cls-mx4p1ve7-7qgoe",
+      "jenis": "sumatif_tengah",
+      "nama": "PTS Ganjil",
+      "deskripsiTp": "capaian penilaian tengah semester",
+      "tanggal": "2026-12-01"
     }
   ],
-  "grades": [
-    {
-      "id": "cls-7b__sub-bind__stu-7b-01",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-01",
-      "scores": {
-        "as-ind-7b-f1": 84,
-        "as-ind-7b-s1": 82,
-        "as-ind-7b-sas": 80
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
+  "grades": [],
+  "katrolLogs": [],
+  "ptsMeta": {
+    "stu-mx4poaad-0h9mz": {
+      "sakit": 0,
+      "izin": 0,
+      "alpha": 0,
+      "catatanWali": ""
     },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-02",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-02",
-      "scores": {
-        "as-ind-7b-f1": 88,
-        "as-ind-7b-s1": 86,
-        "as-ind-7b-sas": 85
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
-    },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-03",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-03",
-      "scores": {
-        "as-ind-7b-f1": 76,
-        "as-ind-7b-s1": 75,
-        "as-ind-7b-sas": 74
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
-    },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-04",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-04",
-      "scores": {
-        "as-ind-7b-f1": 90,
-        "as-ind-7b-s1": 89,
-        "as-ind-7b-sas": 88
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
-    },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-05",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-05",
-      "scores": {
-        "as-ind-7b-f1": 79,
-        "as-ind-7b-s1": 77,
-        "as-ind-7b-sas": 78
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
-    },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-06",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-06",
-      "scores": {
-        "as-ind-7b-f1": 87,
-        "as-ind-7b-s1": 85,
-        "as-ind-7b-sas": 86
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
-    },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-07",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-07",
-      "scores": {
-        "as-ind-7b-f1": 74,
-        "as-ind-7b-s1": 72,
-        "as-ind-7b-sas": 73
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
-    },
-    {
-      "id": "cls-7b__sub-bind__stu-7b-08",
-      "classId": "cls-7b",
-      "subjectId": "sub-bind",
-      "studentId": "stu-7b-08",
-      "scores": {
-        "as-ind-7b-f1": 91,
-        "as-ind-7b-s1": 90,
-        "as-ind-7b-sas": 89
-      },
-      "katrolScore": null,
-      "catatanGuru": "",
-      "updatedAt": "2026-12-01T12:32:21.840Z"
+    "stu-mx4poaad-hid7t": {
+      "sakit": 0,
+      "izin": 0,
+      "alpha": 0,
+      "catatanWali": ""
     }
-  ],
-  "katrolLogs": []
+  }
 }

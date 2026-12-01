@@ -11,7 +11,9 @@ export interface StudentSubjectSummary {
   studentId: string;
   avgFormatif: number | null;
   avgSumatifLM: number | null;
+  avgSumatifTengah: number | null;
   avgSumatifAkhir: number | null;
+  nilaiTengahSemester: number | null;
   nilaiMurni: number | null;
   katrolScore: number | null;
   nilaiAkhir: number | null;
@@ -19,6 +21,7 @@ export interface StudentSubjectSummary {
   filledCount: number;
   totalAssessments: number;
   deskripsiCapaian: string;
+  deskripsiPts: string;
 }
 
 function average(nums: number[]): number | null {
@@ -45,19 +48,27 @@ export function calculateStudentSubjectSummary(
 
   const formatifCols = assessments.filter((a) => a.jenis === 'formatif');
   const sumatifLmCols = assessments.filter((a) => a.jenis === 'sumatif_lm');
-  const sumatifAkhirCols = assessments.filter((a) => a.jenis === 'sumatif_akhir');
+  const sumatifTengahCols = assessments.filter(
+    (a) => a.jenis === 'sumatif_tengah',
+  );
+  const sumatifAkhirCols = assessments.filter(
+    (a) => a.jenis === 'sumatif_akhir',
+  );
 
   const formatifVals: number[] = [];
   const sumatifLmVals: number[] = [];
+  const sumatifTengahVals: number[] = [];
   const sumatifAkhirVals: number[] = [];
 
   const scoredAssessments: { col: AssessmentColumn; val: number }[] = [];
+  const scoredPtsAssessments: { col: AssessmentColumn; val: number }[] = [];
 
   for (const col of formatifCols) {
     const val = scores[col.id];
     if (typeof val === 'number' && !Number.isNaN(val)) {
       formatifVals.push(val);
       scoredAssessments.push({ col, val });
+      scoredPtsAssessments.push({ col, val });
     }
   }
   for (const col of sumatifLmCols) {
@@ -65,6 +76,15 @@ export function calculateStudentSubjectSummary(
     if (typeof val === 'number' && !Number.isNaN(val)) {
       sumatifLmVals.push(val);
       scoredAssessments.push({ col, val });
+      scoredPtsAssessments.push({ col, val });
+    }
+  }
+  for (const col of sumatifTengahCols) {
+    const val = scores[col.id];
+    if (typeof val === 'number' && !Number.isNaN(val)) {
+      sumatifTengahVals.push(val);
+      scoredAssessments.push({ col, val });
+      scoredPtsAssessments.push({ col, val });
     }
   }
   for (const col of sumatifAkhirCols) {
@@ -77,7 +97,10 @@ export function calculateStudentSubjectSummary(
 
   const avgFormatif = average(formatifVals);
   const avgSumatifLM = average(sumatifLmVals);
+  const avgSumatifTengah = average(sumatifTengahVals);
   const avgSumatifAkhir = average(sumatifAkhirVals);
+
+  const bobotTengahForFinal = subject.bobotSumatifTengah ?? 0;
 
   let weightedSum = 0;
   let activeWeight = 0;
@@ -90,6 +113,10 @@ export function calculateStudentSubjectSummary(
     weightedSum += avgSumatifLM * subject.bobotSumatifLM;
     activeWeight += subject.bobotSumatifLM;
   }
+  if (avgSumatifTengah !== null && bobotTengahForFinal > 0) {
+    weightedSum += avgSumatifTengah * bobotTengahForFinal;
+    activeWeight += bobotTengahForFinal;
+  }
   if (avgSumatifAkhir !== null && subject.bobotSumatifAkhir > 0) {
     weightedSum += avgSumatifAkhir * subject.bobotSumatifAkhir;
     activeWeight += subject.bobotSumatifAkhir;
@@ -98,6 +125,33 @@ export function calculateStudentSubjectSummary(
   const nilaiMurni =
     activeWeight > 0 ? Math.round((weightedSum / activeWeight) * 10) / 10 : null;
 
+  // Mid-semester score uses Formatif + Sumatif LM + PTS/STS (using bobotSumatifTengah if configured, else bobotSumatifAkhir)
+  const bobotPtsMid =
+    bobotTengahForFinal > 0
+      ? bobotTengahForFinal
+      : subject.bobotSumatifAkhir > 0
+        ? subject.bobotSumatifAkhir
+        : 30;
+  let ptsWeightedSum = 0;
+  let ptsActiveWeight = 0;
+  if (avgFormatif !== null && subject.bobotFormatif > 0) {
+    ptsWeightedSum += avgFormatif * subject.bobotFormatif;
+    ptsActiveWeight += subject.bobotFormatif;
+  }
+  if (avgSumatifLM !== null && subject.bobotSumatifLM > 0) {
+    ptsWeightedSum += avgSumatifLM * subject.bobotSumatifLM;
+    ptsActiveWeight += subject.bobotSumatifLM;
+  }
+  if (avgSumatifTengah !== null && bobotPtsMid > 0) {
+    ptsWeightedSum += avgSumatifTengah * bobotPtsMid;
+    ptsActiveWeight += bobotPtsMid;
+  }
+
+  const nilaiTengahSemester =
+    ptsActiveWeight > 0
+      ? Math.round((ptsWeightedSum / ptsActiveWeight) * 10) / 10
+      : null;
+
   const katrolScore =
     typeof record?.katrolScore === 'number' ? record.katrolScore : null;
 
@@ -105,9 +159,11 @@ export function calculateStudentSubjectSummary(
   const tuntasKKTP =
     nilaiAkhir !== null ? Math.round(nilaiAkhir) >= subject.kktp : null;
 
-  let deskripsiCapaian = '';
-  if (scoredAssessments.length > 0) {
-    const sorted = [...scoredAssessments].sort((a, b) => b.val - a.val);
+  const buildDeskripsi = (
+    items: { col: AssessmentColumn; val: number }[],
+  ): string => {
+    if (items.length === 0) return '';
+    const sorted = [...items].sort((a, b) => b.val - a.val);
     const highest = sorted[0];
     const lowest = sorted[sorted.length - 1];
     const firstName = student.nama.split(' ')[0];
@@ -116,22 +172,26 @@ export function calculateStudentSubjectSummary(
 
     if (highest.val >= subject.kktp && lowest.val >= subject.kktp) {
       if (sorted.length > 1 && highest.col.id !== lowest.col.id) {
-        deskripsiCapaian = `Menunjukkan penguasaan sangat baik pada ${highTopic}, dan baik pada ${lowTopic}.`;
-      } else {
-        deskripsiCapaian = `Menunjukkan penguasaan yang baik pada ${highTopic}.`;
+        return `Menunjukkan penguasaan sangat baik pada ${highTopic}, dan baik pada ${lowTopic}.`;
       }
-    } else if (highest.val >= subject.kktp && lowest.val < subject.kktp) {
-      deskripsiCapaian = `Menunjukkan penguasaan baik pada ${highTopic}, namun ${firstName} masih perlu bimbingan pada ${lowTopic}.`;
-    } else {
-      deskripsiCapaian = `Perlu bimbingan dan pendampingan lebih lanjut terutama pada ${lowTopic}.`;
+      return `Menunjukkan penguasaan yang baik pada ${highTopic}.`;
     }
-  }
+    if (highest.val >= subject.kktp && lowest.val < subject.kktp) {
+      return `Menunjukkan penguasaan baik pada ${highTopic}, namun ${firstName} masih perlu bimbingan pada ${lowTopic}.`;
+    }
+    return `Perlu bimbingan dan pendampingan lebih lanjut terutama pada ${lowTopic}.`;
+  };
+
+  const deskripsiCapaian = buildDeskripsi(scoredAssessments);
+  const deskripsiPts = buildDeskripsi(scoredPtsAssessments);
 
   return {
     studentId: student.id,
     avgFormatif,
     avgSumatifLM,
+    avgSumatifTengah,
     avgSumatifAkhir,
+    nilaiTengahSemester,
     nilaiMurni,
     katrolScore,
     nilaiAkhir,
@@ -139,6 +199,7 @@ export function calculateStudentSubjectSummary(
     filledCount: scoredAssessments.length,
     totalAssessments: assessments.length,
     deskripsiCapaian,
+    deskripsiPts,
   };
 }
 
@@ -252,7 +313,7 @@ export function calculateClassLeger(
   assessments: AssessmentColumn[],
   grades: GradeRecord[],
   classId: string,
-  useKatrol: boolean,
+  mode: boolean | 'akhir' | 'murni' | 'pts',
 ): LegerStudentRow[] {
   const gradeMap = new Map<string, GradeRecord>();
   for (const g of grades) {
@@ -260,6 +321,9 @@ export function calculateClassLeger(
       gradeMap.set(`${g.subjectId}__${g.studentId}`, g);
     }
   }
+
+  const resolvedMode: 'akhir' | 'murni' | 'pts' =
+    typeof mode === 'boolean' ? (mode ? 'akhir' : 'murni') : mode;
 
   const rows: LegerStudentRow[] = students.map((student) => {
     const subjectScores: LegerStudentRow['subjectScores'] = {};
@@ -279,9 +343,12 @@ export function calculateClassLeger(
         record,
       );
 
-      const nilaiDitampilkan = useKatrol
-        ? summary.nilaiAkhir
-        : summary.nilaiMurni;
+      const nilaiDitampilkan =
+        resolvedMode === 'pts'
+          ? summary.nilaiTengahSemester
+          : resolvedMode === 'akhir'
+            ? summary.nilaiAkhir
+            : summary.nilaiMurni;
 
       const tuntas =
         nilaiDitampilkan !== null
@@ -382,4 +449,60 @@ export function exportToCSV(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export function formatNipLabel(nip?: string): string {
+  const cleaned = String(nip ?? '')
+    .trim()
+    .replace(/^nip\.?\s*:?\s*/i, '');
+  return cleaned ? `NIP. ${cleaned}` : 'NIP. -';
+}
+
+const ID_MONTHS: Record<string, string> = {
+  januari: '01',
+  februari: '02',
+  maret: '03',
+  april: '04',
+  mei: '05',
+  juni: '06',
+  juli: '07',
+  agustus: '08',
+  september: '09',
+  oktober: '10',
+  november: '11',
+  nopember: '11',
+  desember: '12',
+};
+
+export function formatPrintDateDMY(input?: string | Date): string {
+  if (!input || input instanceof Date) {
+    const d = input instanceof Date ? input : new Date();
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+  }
+
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+
+  const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmyMatch) {
+    return `${dmyMatch[1].padStart(2, '0')}/${dmyMatch[2].padStart(2, '0')}/${dmyMatch[3]}`;
+  }
+
+  const ymdMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (ymdMatch) {
+    return `${ymdMatch[3].padStart(2, '0')}/${ymdMatch[2].padStart(2, '0')}/${ymdMatch[1]}`;
+  }
+
+  const idMatch = trimmed.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/);
+  if (idMatch) {
+    const monthNum = ID_MONTHS[idMatch[2].toLowerCase()];
+    if (monthNum) {
+      return `${idMatch[1].padStart(2, '0')}/${monthNum}/${idMatch[3]}`;
+    }
+  }
+
+  return trimmed;
 }
