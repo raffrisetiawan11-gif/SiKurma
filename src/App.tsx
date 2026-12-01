@@ -19,11 +19,13 @@ import { LegerView } from './components/LegerView.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
+import { executeLocalRequest, loadLocalDatabase } from './utils/localStore.ts';
 
 export default function App() {
   const [db, setDb] = useState<DatabaseState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [useLocalMode, setUseLocalMode] = useState(false);
 
   const [roleMode, setRoleMode] = useState<RoleMode>('kurikulum');
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -49,31 +51,46 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const applyLoadedState = useCallback((data: DatabaseState) => {
+    setDb(data);
+    setSelectedClassId((prev) =>
+      data.classes.some((c) => c.id === prev)
+        ? prev
+        : data.classes[0]?.id ?? '',
+    );
+    setSelectedSubjectId((prev) =>
+      data.subjects.some((s) => s.id === prev)
+        ? prev
+        : data.subjects[0]?.id ?? '',
+    );
+    setError(null);
+  }, []);
+
   const fetchState = useCallback(async () => {
+    if (useLocalMode) {
+      applyLoadedState(loadLocalDatabase());
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch('/api/state');
-      if (!res.ok) throw new Error('Gagal memuat data kurikulum.');
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        // Static hosting (e.g., Vercel) does not run server.ts: switch seamlessly to browser localStorage
+        setUseLocalMode(true);
+        applyLoadedState(loadLocalDatabase());
+        return;
+      }
       const data = (await res.json()) as DatabaseState;
-      setDb(data);
-      setSelectedClassId((prev) =>
-        data.classes.some((c) => c.id === prev)
-          ? prev
-          : data.classes[0]?.id ?? '',
-      );
-      setSelectedSubjectId((prev) =>
-        data.subjects.some((s) => s.id === prev)
-          ? prev
-          : data.subjects[0]?.id ?? '',
-      );
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Terjadi kesalahan saat memuat.',
-      );
+      applyLoadedState(data);
+    } catch {
+      setUseLocalMode(true);
+      applyLoadedState(loadLocalDatabase());
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [useLocalMode, applyLoadedState]);
 
   useEffect(() => {
     fetchState();
@@ -86,11 +103,26 @@ export default function App() {
     successMsg?: string,
   ) => {
     try {
+      if (useLocalMode) {
+        executeLocalRequest(url, method, body);
+        applyLoadedState(loadLocalDatabase());
+        if (successMsg) pushToast('success', successMsg);
+        return;
+      }
+
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json') && (res.status === 404 || res.ok)) {
+        setUseLocalMode(true);
+        executeLocalRequest(url, method, body);
+        applyLoadedState(loadLocalDatabase());
+        if (successMsg) pushToast('success', successMsg);
+        return;
+      }
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as {
           error?: string;
@@ -344,23 +376,43 @@ export default function App() {
               }
               onBulkAddStudents={async (payload) => {
                 try {
-                  const res = await fetch('/api/students/bulk', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
-                  });
-                  if (!res.ok) {
-                    const errData = (await res.json().catch(() => ({}))) as {
-                      error?: string;
-                    };
-                    throw new Error(errData.error ?? 'Gagal mengimpor siswa.');
-                  }
-                  const summary = (await res.json()) as {
+                  let summary: {
                     createdCount: number;
                     skippedCount: number;
                     createdClassesCount: number;
                   };
-                  await fetchState();
+                  if (useLocalMode) {
+                    summary = executeLocalRequest(
+                      '/api/students/bulk',
+                      'POST',
+                      payload,
+                    ) as typeof summary;
+                    applyLoadedState(loadLocalDatabase());
+                  } else {
+                    const res = await fetch('/api/students/bulk', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(payload),
+                    });
+                    const contentType = res.headers.get('content-type') ?? '';
+                    if (!contentType.includes('application/json') && (res.status === 404 || res.ok)) {
+                      setUseLocalMode(true);
+                      summary = executeLocalRequest(
+                        '/api/students/bulk',
+                        'POST',
+                        payload,
+                      ) as typeof summary;
+                      applyLoadedState(loadLocalDatabase());
+                    } else if (!res.ok) {
+                      const errData = (await res.json().catch(() => ({}))) as {
+                        error?: string;
+                      };
+                      throw new Error(errData.error ?? 'Gagal mengimpor siswa.');
+                    } else {
+                      summary = (await res.json()) as typeof summary;
+                      await fetchState();
+                    }
+                  }
                   const parts = [`${summary.createdCount} siswa diimpor`];
                   if (summary.createdClassesCount > 0) {
                     parts.push(`${summary.createdClassesCount} kelas baru dibuat`);
