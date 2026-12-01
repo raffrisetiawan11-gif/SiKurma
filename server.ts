@@ -317,6 +317,32 @@ app.post('/api/subjects', (req, res) => {
   res.status(201).json(item);
 });
 
+app.put('/api/subjects/reorder', (req, res) => {
+  const { orderedIds } = req.body as { orderedIds?: string[] };
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+    res.status(400).json({ error: 'Urutan mata pelajaran tidak valid.' });
+    return;
+  }
+  const byId = new Map(db.subjects.map((s) => [s.id, s]));
+  const reordered: Subject[] = [];
+  const seen = new Set<string>();
+  for (const id of orderedIds) {
+    const found = byId.get(id);
+    if (found && !seen.has(id)) {
+      reordered.push(found);
+      seen.add(id);
+    }
+  }
+  for (const existing of db.subjects) {
+    if (!seen.has(existing.id)) {
+      reordered.push(existing);
+    }
+  }
+  db.subjects = reordered;
+  saveDatabase(db);
+  res.json(db.subjects);
+});
+
 app.put('/api/subjects/:id', (req, res) => {
   const { id } = req.params;
   const idx = db.subjects.findIndex((s) => s.id === id);

@@ -482,6 +482,14 @@ export default function App() {
                   'Mata pelajaran dihapus.',
                 )
               }
+              onReorderSubjects={(orderedIds, toastMsg) =>
+                apiCall(
+                  '/api/subjects/reorder',
+                  'PUT',
+                  { orderedIds },
+                  toastMsg ?? 'Urutan mata pelajaran diperbarui.',
+                )
+              }
               onRestoreDatabase={(restoredState) =>
                 apiCall(
                   '/api/restore',

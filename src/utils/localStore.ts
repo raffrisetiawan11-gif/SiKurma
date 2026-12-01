@@ -302,6 +302,31 @@ export function executeLocalRequest(
     return db.subjects[idx];
   }
 
+  if (url === '/api/subjects/reorder' && method === 'PUT') {
+    const { orderedIds } = (body ?? {}) as { orderedIds?: string[] };
+    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+      throw new Error('Urutan mata pelajaran tidak valid.');
+    }
+    const byId = new Map(db.subjects.map((s) => [s.id, s]));
+    const reordered: Subject[] = [];
+    const seen = new Set<string>();
+    for (const id of orderedIds) {
+      const found = byId.get(id);
+      if (found && !seen.has(id)) {
+        reordered.push(found);
+        seen.add(id);
+      }
+    }
+    for (const existing of db.subjects) {
+      if (!seen.has(existing.id)) {
+        reordered.push(existing);
+      }
+    }
+    db.subjects = reordered;
+    saveLocalDatabase(db);
+    return db.subjects;
+  }
+
   if (url.startsWith('/api/subjects/') && method === 'PUT') {
     const id = url.replace('/api/subjects/', '');
     const idx = db.subjects.findIndex((s) => s.id === id);

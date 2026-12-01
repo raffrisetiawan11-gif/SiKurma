@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronDown,
   Database,
   Download,
   FileJson,
   FileSpreadsheet,
+  GripVertical,
   Pencil,
   Plus,
   Search,
@@ -25,6 +29,7 @@ import {
   downloadStudentTemplateXLSX,
   exportStudentsXLSX,
 } from '../utils/studentExcel.ts';
+import { sortSubjectsByCurriculum } from '../utils/subjectOrder.ts';
 import { StudentImportModal } from './StudentImportModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
@@ -52,6 +57,7 @@ interface MasterDataViewProps {
   onAddSubject: (sub: Omit<Subject, 'id' | 'submittedClassIds'>) => Promise<void>;
   onUpdateSubject: (id: string, sub: Partial<Subject>) => Promise<void>;
   onDeleteSubject: (id: string) => Promise<void>;
+  onReorderSubjects: (orderedIds: string[], toastMsg?: string) => Promise<void>;
   onRestoreDatabase: (state: DatabaseState) => Promise<void>;
 }
 
@@ -70,6 +76,7 @@ export function MasterDataView({
   onAddSubject,
   onUpdateSubject,
   onDeleteSubject,
+  onReorderSubjects,
   onRestoreDatabase,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
@@ -141,6 +148,11 @@ export function MasterDataView({
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [isDraggingBackup, setIsDraggingBackup] = useState(false);
+
+  // Subject drag & reorder state
+  const [draggedSubjectId, setDraggedSubjectId] = useState<string | null>(null);
+  const [dragOverSubjectId, setDragOverSubjectId] = useState<string | null>(null);
+  const [reorderingSubjects, setReorderingSubjects] = useState(false);
 
   useEffect(() => {
     setCfgForm(db.config);
@@ -712,15 +724,41 @@ export function MasterDataView({
       {/* TAB 3: MATA PELAJARAN & GURU */}
       {subTab === 'mapel' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={openNewSubject}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Mata Pelajaran</span>
-            </button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Urutan mata pelajaran di tabel ini otomatis berlaku pada Beranda, Input Nilai, Katrol Nilai, dan kolom Leger Nilai.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={reorderingSubjects || db.subjects.length < 2}
+                onClick={async () => {
+                  const sorted = sortSubjectsByCurriculum(db.subjects);
+                  const orderedIds = sorted.map((s) => s.id);
+                  setReorderingSubjects(true);
+                  try {
+                    await onReorderSubjects(
+                      orderedIds,
+                      'Mata pelajaran diurutkan sesuai struktur Kurikulum Merdeka.',
+                    );
+                  } finally {
+                    setReorderingSubjects(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <ArrowUpDown className="w-4 h-4 text-teal-700" />
+                <span>Urutkan Standar Kurikulum</span>
+              </button>
+              <button
+                type="button"
+                onClick={openNewSubject}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Mata Pelajaran</span>
+              </button>
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -728,6 +766,7 @@ export function MasterDataView({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4 w-32">Urutan</th>
                     <th className="py-3 px-4">Kode</th>
                     <th className="py-3 px-4">Mata Pelajaran</th>
                     <th className="py-3 px-4">Guru Pengampu</th>
@@ -737,55 +776,157 @@ export function MasterDataView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-sm">
-                  {db.subjects.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-700">
-                        {sub.kode}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-900">
-                        {sub.nama}
-                      </td>
-                      <td className="py-3 px-4 text-slate-700">
-                        <div>{sub.guruPengampu}</div>
-                        {sub.nipGuru && (
-                          <div className="text-xs font-mono text-slate-400">
-                            NIP {sub.nipGuru}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                        {sub.kktp}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
-                        {sub.bobotFormatif}% / {sub.bobotSumatifLM}% /{' '}
-                        {sub.bobotSumatifAkhir}%
-                      </td>
-                      <td className="py-3 px-5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => openEditSubject(sub)}
-                          className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
-                          title="Edit mata pelajaran"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDeleteDialog({
-                              kind: 'subject',
-                              id: sub.id,
-                              label: sub.nama,
-                            })
+                  {db.subjects.map((sub, idx) => {
+                    const moveSubject = async (fromIdx: number, toIdx: number) => {
+                      if (
+                        toIdx < 0 ||
+                        toIdx >= db.subjects.length ||
+                        fromIdx === toIdx ||
+                        reorderingSubjects
+                      ) {
+                        return;
+                      }
+                      const next = [...db.subjects];
+                      const [moved] = next.splice(fromIdx, 1);
+                      next.splice(toIdx, 0, moved);
+                      setReorderingSubjects(true);
+                      try {
+                        await onReorderSubjects(next.map((s) => s.id));
+                      } finally {
+                        setReorderingSubjects(false);
+                      }
+                    };
+
+                    const isDragTarget =
+                      dragOverSubjectId === sub.id && draggedSubjectId !== sub.id;
+
+                    return (
+                      <tr
+                        key={sub.id}
+                        draggable={!reorderingSubjects}
+                        onDragStart={(e) => {
+                          setDraggedSubjectId(sub.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverSubjectId !== sub.id) {
+                            setDragOverSubjectId(sub.id);
                           }
-                          className="p-1.5 text-slate-500 hover:text-red-600 rounded-md hover:bg-red-50 ml-1"
-                          title="Hapus mata pelajaran"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverSubjectId === sub.id) {
+                            setDragOverSubjectId(null);
+                          }
+                        }}
+                        onDrop={async (e) => {
+                          e.preventDefault();
+                          const sourceId = draggedSubjectId;
+                          setDraggedSubjectId(null);
+                          setDragOverSubjectId(null);
+                          if (!sourceId || sourceId === sub.id) return;
+                          const fromIdx = db.subjects.findIndex(
+                            (s) => s.id === sourceId,
+                          );
+                          const toIdx = idx;
+                          if (fromIdx !== -1) {
+                            await moveSubject(fromIdx, toIdx);
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDraggedSubjectId(null);
+                          setDragOverSubjectId(null);
+                        }}
+                        className={`transition-colors ${
+                          draggedSubjectId === sub.id
+                            ? 'opacity-50 bg-slate-50'
+                            : isDragTarget
+                              ? 'bg-teal-50/70'
+                              : 'hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <span
+                              className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 p-0.5"
+                              title="Seret untuk mengubah urutan"
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </span>
+                            <span className="font-mono text-xs font-medium text-slate-500 tabular-nums w-5 text-center">
+                              {idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={idx === 0 || reorderingSubjects}
+                              onClick={() => moveSubject(idx, idx - 1)}
+                              className="p-1 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
+                              title="Geser ke atas"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                idx === db.subjects.length - 1 ||
+                                reorderingSubjects
+                              }
+                              onClick={() => moveSubject(idx, idx + 1)}
+                              className="p-1 text-slate-500 hover:text-slate-900 rounded hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
+                              title="Geser ke bawah"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-700">
+                          {sub.kode}
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-900">
+                          {sub.nama}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700">
+                          <div>{sub.guruPengampu}</div>
+                          {sub.nipGuru && (
+                            <div className="text-xs font-mono text-slate-400">
+                              NIP {sub.nipGuru}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
+                          {sub.kktp}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
+                          {sub.bobotFormatif}% / {sub.bobotSumatifLM}% /{' '}
+                          {sub.bobotSumatifAkhir}%
+                        </td>
+                        <td className="py-3 px-5 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditSubject(sub)}
+                            className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                            title="Edit mata pelajaran"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteDialog({
+                                kind: 'subject',
+                                id: sub.id,
+                                label: sub.nama,
+                              })
+                            }
+                            className="p-1.5 text-slate-500 hover:text-red-600 rounded-md hover:bg-red-50 ml-1"
+                            title="Hapus mata pelajaran"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

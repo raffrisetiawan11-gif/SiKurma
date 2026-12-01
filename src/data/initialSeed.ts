@@ -81,11 +81,11 @@ export function createInitialState(): DatabaseState {
 
   const subjects: Subject[] = [
     {
-      id: 'sub-mat',
-      kode: 'MAT',
-      nama: 'Matematika',
-      guruPengampu: 'Raffri Setiawan, S.Pd.',
-      nipGuru: '198904122019031004',
+      id: 'sub-pp',
+      kode: 'PPKn',
+      nama: 'Pendidikan Pancasila',
+      guruPengampu: 'Budi Santoso, S.Pd.',
+      nipGuru: '198208172009021005',
       kktp: 75,
       bobotFormatif: 30,
       bobotSumatifLM: 40,
@@ -103,6 +103,18 @@ export function createInitialState(): DatabaseState {
       bobotSumatifLM: 40,
       bobotSumatifAkhir: 30,
       submittedClassIds: ['cls-7a', 'cls-7b'],
+    },
+    {
+      id: 'sub-mat',
+      kode: 'MAT',
+      nama: 'Matematika',
+      guruPengampu: 'Raffri Setiawan, S.Pd.',
+      nipGuru: '198904122019031004',
+      kktp: 75,
+      bobotFormatif: 30,
+      bobotSumatifLM: 40,
+      bobotSumatifAkhir: 30,
+      submittedClassIds: ['cls-7a'],
     },
     {
       id: 'sub-ipa',
@@ -127,18 +139,6 @@ export function createInitialState(): DatabaseState {
       bobotSumatifLM: 40,
       bobotSumatifAkhir: 30,
       submittedClassIds: [],
-    },
-    {
-      id: 'sub-pp',
-      kode: 'PPKn',
-      nama: 'Pendidikan Pancasila',
-      guruPengampu: 'Budi Santoso, S.Pd.',
-      nipGuru: '198208172009021005',
-      kktp: 75,
-      bobotFormatif: 30,
-      bobotSumatifLM: 40,
-      bobotSumatifAkhir: 30,
-      submittedClassIds: ['cls-7a'],
     },
   ];
 
