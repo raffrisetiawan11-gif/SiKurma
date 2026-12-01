@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { createInitialState } from './src/data/initialSeed.ts';
+import { validateAndNormalizeDatabase } from './src/utils/backupValidation.ts';
 import type {
   AssessmentColumn,
   Classroom,
@@ -577,6 +578,27 @@ app.post('/api/katrol/reset', (req, res) => {
   });
   saveDatabase(db);
   res.json({ ok: true });
+});
+
+app.post('/api/restore', (req, res) => {
+  try {
+    const restored = validateAndNormalizeDatabase(req.body);
+    db = restored;
+    saveDatabase(db);
+    res.json({
+      ok: true,
+      counts: {
+        classes: db.classes.length,
+        students: db.students.length,
+        subjects: db.subjects.length,
+        grades: db.grades.length,
+      },
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'File backup tidak valid.',
+    });
+  }
 });
 
 async function startServer() {

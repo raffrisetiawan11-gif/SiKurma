@@ -1,4 +1,5 @@
 import { createInitialState } from '../data/initialSeed.ts';
+import { validateAndNormalizeDatabase } from './backupValidation.ts';
 import type {
   AssessmentColumn,
   Classroom,
@@ -515,6 +516,20 @@ export function executeLocalRequest(
     });
     saveLocalDatabase(db);
     return { ok: true };
+  }
+
+  if (url === '/api/restore' && method === 'POST') {
+    const restored = validateAndNormalizeDatabase(body);
+    saveLocalDatabase(restored);
+    return {
+      ok: true,
+      counts: {
+        classes: restored.classes.length,
+        students: restored.students.length,
+        subjects: restored.subjects.length,
+        grades: restored.grades.length,
+      },
+    };
   }
 
   throw new Error('Operasi tidak dikenali.');

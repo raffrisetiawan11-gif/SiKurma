@@ -1,0 +1,1445 @@
+{
+  "config": {
+    "namaSekolah": "SMP NEGERI 4 SUKOWONO",
+    "npsn": "20554257",
+    "tahunAjaran": "2026/2027",
+    "semester": "Ganjil",
+    "faseDefault": "Fase D",
+    "kepalaSekolah": "DWI RATNA PURWITASARI, M.Pd",
+    "wakaKurikulum": "Raffri Setiawan, SS"
+  },
+  "classes": [
+    {
+      "id": "cls-7a",
+      "nama": "VII-A",
+      "tingkat": "VII",
+      "fase": "Fase D",
+      "waliKelas": "Raffri Setiawan, S.S"
+    },
+    {
+      "id": "cls-7b",
+      "nama": "VII-B",
+      "tingkat": "VII",
+      "fase": "Fase D",
+      "waliKelas": "Abdul Munir Salehudin, S.Pd"
+    },
+    {
+      "id": "cls-8a",
+      "nama": "VIII-A",
+      "tingkat": "VIII",
+      "fase": "Fase D",
+      "waliKelas": "Yuli Fajar Watiningtiyas, S.E"
+    },
+    {
+      "id": "cls-mx4p0sz4-es26o",
+      "nama": "VIII-B",
+      "tingkat": "VIII",
+      "fase": "Fase D",
+      "waliKelas": "Ahmadi Dwiyanto, S.Pd"
+    },
+    {
+      "id": "cls-mx4p1euc-lniyv",
+      "nama": "IX-A",
+      "tingkat": "IX",
+      "fase": "Fase D",
+      "waliKelas": "Bambang Adi Romiyarto, S.Pd"
+    },
+    {
+      "id": "cls-mx4p1ve7-7qgoe",
+      "nama": "IX-B",
+      "tingkat": "IX",
+      "fase": "Fase D",
+      "waliKelas": "Zaqqi Hidayatullah, S.Pd.I"
+    }
+  ],
+  "students": [
+    {
+      "id": "stu-7b-01",
+      "nis": "26013",
+      "nisn": "0134501301",
+      "nama": "Muhammad Rizky",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-02",
+      "nis": "26014",
+      "nisn": "0134501302",
+      "nama": "Nadia Safitri",
+      "jenisKelamin": "P",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-03",
+      "nis": "26015",
+      "nisn": "0134501303",
+      "nama": "Oktavian Putra",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-04",
+      "nis": "26016",
+      "nisn": "0134501304",
+      "nama": "Putri Wulandari",
+      "jenisKelamin": "P",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-05",
+      "nis": "26017",
+      "nisn": "0134501305",
+      "nama": "Rafi Akbar",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-06",
+      "nis": "26018",
+      "nisn": "0134501306",
+      "nama": "Salsa Bila Azzahra",
+      "jenisKelamin": "P",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-07",
+      "nis": "26019",
+      "nisn": "0134501307",
+      "nama": "Teguh Prasetyo",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-7b-08",
+      "nis": "26020",
+      "nisn": "0134501308",
+      "nama": "Zahra Khairunnisa",
+      "jenisKelamin": "P",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4poaad-0h9mz",
+      "nis": "865",
+      "nisn": "0131254892",
+      "nama": "ADIDUR ROHMAN",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4poaad-hid7t",
+      "nis": "866",
+      "nisn": "3134517785",
+      "nama": "AHMAD ZAMRONI",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-c5j6g",
+      "nis": "867",
+      "nisn": "3139723194",
+      "nama": "ALFIN MAULANA ISHAK",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-45gio",
+      "nis": "868",
+      "nisn": "0139843514",
+      "nama": "ALIFATUR ROHMAN",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-1mit6",
+      "nis": "869",
+      "nisn": "3127429784",
+      "nama": "ATIKA",
+      "jenisKelamin": "P",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-fljhi",
+      "nis": "870",
+      "nisn": "0134478646",
+      "nama": "LATIFAH",
+      "jenisKelamin": "P",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-03rus",
+      "nis": "871",
+      "nisn": "3135965336",
+      "nama": "MOCH ADITIA SAPUTRA",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-0xw0f",
+      "nis": "872",
+      "nisn": "0135555079",
+      "nama": "MOH HOLILUR ROHMAN",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-mia55",
+      "nis": "873",
+      "nisn": "0138710365",
+      "nama": "MUHAMMAD ADE FIRMANSYAH",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-o3au6",
+      "nis": "874",
+      "nisn": "3137533288",
+      "nama": "MUHAMMAD MUSLIM",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-wn7sf",
+      "nis": "875",
+      "nisn": "0128590577",
+      "nama": "MUHAMMAD NASHIRUDDIN",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-qwkve",
+      "nis": "876",
+      "nisn": "0131694806",
+      "nama": "MUHAMMAD RISKI",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-80ocn",
+      "nis": "877",
+      "nisn": "0135611729",
+      "nama": "MUHAMMAD SAHRUL MUBERROQ",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-yqg7b",
+      "nis": "878",
+      "nisn": "3131443972",
+      "nama": "MUHAMMAD SOFYAN MAULANA",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-jlljg",
+      "nis": "879",
+      "nisn": "0137325509",
+      "nama": "MUHAMMAD SUBYAN SAURI",
+      "jenisKelamin": "L",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-nvy3k",
+      "nis": "880",
+      "nisn": "3139035705",
+      "nama": "NAILATUL MAUFIROH",
+      "jenisKelamin": "P",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-3cd36",
+      "nis": "881",
+      "nisn": "0139906959",
+      "nama": "NASIFAH",
+      "jenisKelamin": "P",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-kkdwo",
+      "nis": "882",
+      "nisn": "0137883129",
+      "nama": "SAFINATUL MILLAH",
+      "jenisKelamin": "P",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4shtsp-gc11x",
+      "nis": "883",
+      "nisn": "0137417680",
+      "nama": "SELFIANA",
+      "jenisKelamin": "P",
+      "classId": "cls-7a"
+    },
+    {
+      "id": "stu-mx4sl4p2-bqc2a",
+      "nis": "830",
+      "nisn": "3114995339",
+      "nama": "ABELIA",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-9w83z",
+      "nis": "832",
+      "nisn": "0125605722",
+      "nama": "ANIS WATUL SA'IDAH",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-okml8",
+      "nis": "833",
+      "nisn": "3121661873",
+      "nama": "AUFA FITO RAGIF",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-26l1g",
+      "nis": "834",
+      "nisn": "3123257379",
+      "nama": "DANI",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-uatdd",
+      "nis": "835",
+      "nisn": "0111444306",
+      "nama": "ERRAHMAD JONI ZAYFULLAH",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-h6xd1",
+      "nis": "836",
+      "nisn": "0132849978",
+      "nama": "FADLAN MAULANA",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-23vcf",
+      "nis": "837",
+      "nisn": "3133783282",
+      "nama": "IFROHATUS  SOLEHAH",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-g0pl7",
+      "nis": "838",
+      "nisn": "3121343532",
+      "nama": "IMRON",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-qvquj",
+      "nis": "839",
+      "nisn": "3122879071",
+      "nama": "KISWATUL ULYA",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-ak7o9",
+      "nis": "840",
+      "nisn": "3129557867",
+      "nama": "M. AFAN ALMAHFUD",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-o6y5y",
+      "nis": "841",
+      "nisn": "3123439717",
+      "nama": "MAULID RAMDANI",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-1811c",
+      "nis": "842",
+      "nisn": "3128198642",
+      "nama": "MOCH. HOYRUR ROBBY",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-z5ukl",
+      "nis": "843",
+      "nisn": "0113437602",
+      "nama": "MOCH. RISKI",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-qmtxe",
+      "nis": "844",
+      "nisn": "3121281011",
+      "nama": "MOH ARIL ILIYAS SAPUTRA",
+      "jenisKelamin": "L",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-42anp",
+      "nis": "845",
+      "nisn": "0126214270",
+      "nama": "NOVIATUL HASANAH",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-ziifi",
+      "nis": "846",
+      "nisn": "3126910576",
+      "nama": "PUTRI NUR AINI",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sl4p2-9d2em",
+      "nis": "847",
+      "nisn": "3132171058",
+      "nama": "SITI NATASYA",
+      "jenisKelamin": "P",
+      "classId": "cls-8a"
+    },
+    {
+      "id": "stu-mx4sxsv6-p9a4p",
+      "nis": "848",
+      "nisn": "0102031298",
+      "nama": "FIRSA ZAKIATUL ROFIKAH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-elhtl",
+      "nis": "849",
+      "nisn": "3124158042",
+      "nama": "HIRZA ALIFIA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-6fnwf",
+      "nis": "850",
+      "nisn": "0128262985",
+      "nama": "MOCH. NABILUS SURUR",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-0tdk7",
+      "nis": "851",
+      "nisn": "0129961165",
+      "nama": "MOCH. RIDHO ADITIYA",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-p5nw5",
+      "nis": "852",
+      "nisn": "3125781756",
+      "nama": "MOHAMAD DESTA PRATAMA",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-jdoan",
+      "nis": "853",
+      "nisn": "0115624848",
+      "nama": "MOSARRAFA SAPUTRA",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-7dwop",
+      "nis": "854",
+      "nisn": "3128015351",
+      "nama": "MUHAMMAD AKBAR REFANDI",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-jwpu2",
+      "nis": "855",
+      "nisn": "0137515194",
+      "nama": "MUHAMMAD FARIH AWWALUL IHMI",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-aiqw0",
+      "nis": "856",
+      "nisn": "3126495453",
+      "nama": "MUHAMMAD HAYATUNAL IKROM",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-4u6k6",
+      "nis": "857",
+      "nisn": "3126730826",
+      "nama": "MUHAMMAD NABILUL HOIR",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-b7s9n",
+      "nis": "858",
+      "nisn": "3128243927",
+      "nama": "MUHAMMAD SHOLEH",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-bguub",
+      "nis": "859",
+      "nisn": "0126853524",
+      "nama": "REVANIA PUTRI EKA NUR YAHYA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-hddtf",
+      "nis": "860",
+      "nisn": "3123789093",
+      "nama": "RISTA AULIA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-zwmgm",
+      "nis": "861",
+      "nisn": "3124883543",
+      "nama": "SALMAN AL VARISI",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-j9r5w",
+      "nis": "862",
+      "nisn": "3119673681",
+      "nama": "SITTI MUTMAINAH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-heka2",
+      "nis": "863",
+      "nisn": "0122584314",
+      "nama": "UMMI KULSUM",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4sxsv6-13jc6",
+      "nis": "864",
+      "nisn": "3111374955",
+      "nama": "WARDATUS SAFITRIH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p0sz4-es26o"
+    },
+    {
+      "id": "stu-mx4t2h7u-p2kp2",
+      "nis": "793",
+      "nisn": "0103389405",
+      "nama": "APRILIA ZAHRO AINA YASIFA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-qc00x",
+      "nis": "794",
+      "nisn": "0116056111",
+      "nama": "DANIAL FILDAUS",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-4xivi",
+      "nis": "795",
+      "nisn": "3107691598",
+      "nama": "DINO ADHA SIREGAR",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-sdo0g",
+      "nis": "796",
+      "nisn": "0113027454",
+      "nama": "IS'ATUR ROFIQ",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-b89h9",
+      "nis": "797",
+      "nisn": "0113792240",
+      "nama": "KELFIN ADI WIGUNA",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-2cbkr",
+      "nis": "798",
+      "nisn": "0118632487",
+      "nama": "MOCH. CHOLID BACHTIR",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-vy146",
+      "nis": "799",
+      "nisn": "0119676969",
+      "nama": "MUHAMMAD ARIEL ARIFIN",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-mf7hs",
+      "nis": "800",
+      "nisn": "0122645372",
+      "nama": "MUHAMMAD DIKA FEBRIAN",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-86f5m",
+      "nis": "801",
+      "nisn": "0115014139",
+      "nama": "MUHAMMAD IKROM MAULANA",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-4to7y",
+      "nis": "802",
+      "nisn": "3113462449",
+      "nama": "MUHAMMAD ROHID",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-tce0b",
+      "nis": "803",
+      "nisn": "0114768387",
+      "nama": "MUHAMMAD SYAFIQUR ROHMAN",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-scjot",
+      "nis": "804",
+      "nisn": "0124234081",
+      "nama": "NABILATUL FIKRI",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-mygdl",
+      "nis": "805",
+      "nisn": "0118950040",
+      "nama": "RENDI FERDIANSYAH",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-r141c",
+      "nis": "806",
+      "nisn": "0118928733",
+      "nama": "SANDRA ADI SAPURO",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-bhumr",
+      "nis": "807",
+      "nisn": "3118763978",
+      "nama": "SITI ROFIQOH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-tqx7u",
+      "nis": "808",
+      "nisn": "3118242606",
+      "nama": "UMROH ATIN",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-t3nfu",
+      "nis": "809",
+      "nisn": "0112200405",
+      "nama": "VELI NUR ANGGRAENI",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-hyp6r",
+      "nis": "810",
+      "nisn": "0102182252",
+      "nama": "YUYUN",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t2h7u-69ee7",
+      "nis": "811",
+      "nisn": "0119986171",
+      "nama": "ZILVIA SALSABELA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1euc-lniyv"
+    },
+    {
+      "id": "stu-mx4t403l-ab5pc",
+      "nis": "812",
+      "nisn": "0116054149",
+      "nama": "ABDUL HALIM",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-wvm8u",
+      "nis": "813",
+      "nisn": "0111278066",
+      "nama": "AISYAH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-espv8",
+      "nis": "814",
+      "nisn": "0119696202",
+      "nama": "INGGI KLARITA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-wzbnt",
+      "nis": "815",
+      "nisn": "0112745194",
+      "nama": "IRFAN",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-i3xzy",
+      "nis": "816",
+      "nisn": "3128246338",
+      "nama": "KAMILIATUL HASANAH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-3l5vw",
+      "nis": "817",
+      "nisn": "0119093056",
+      "nama": "M. SAHRUR R",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-pd3gj",
+      "nis": "818",
+      "nisn": "0101506365",
+      "nama": "MAULIDIYAH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-d8xvj",
+      "nis": "819",
+      "nisn": "0113272025",
+      "nama": "MOCH ANSHORI",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-ujtiv",
+      "nis": "820",
+      "nisn": "0118937145",
+      "nama": "MUHAMMAD AYUB",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-xbvdr",
+      "nis": "821",
+      "nisn": "0118302879",
+      "nama": "MUHAMMAD BAHRULLA",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-gjpkt",
+      "nis": "822",
+      "nisn": "3110310478",
+      "nama": "MUHAMMAD ROGIFUS SHOLIKIN",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-h7nly",
+      "nis": "823",
+      "nisn": "0126236784",
+      "nama": "MUHAMMAD SABILUL KHOIR",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-gvvmn",
+      "nis": "824",
+      "nisn": "0113991632",
+      "nama": "NOVITA SARI",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-bqb0r",
+      "nis": "826",
+      "nisn": "3111957463",
+      "nama": "RIFI SUIYINNAH",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-5j2u0",
+      "nis": "825",
+      "nisn": "0113202474",
+      "nama": "SAHRUL SETIAWAN JUNIOR",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-ifpzz",
+      "nis": "827",
+      "nisn": "0117266343",
+      "nama": "SITI HELMIA",
+      "jenisKelamin": "P",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t403l-v3qp1",
+      "nis": "828",
+      "nisn": "0119848394",
+      "nama": "TAMAMUDI HAKIKI",
+      "jenisKelamin": "L",
+      "classId": "cls-mx4p1ve7-7qgoe"
+    },
+    {
+      "id": "stu-mx4t6tkt-xad3m",
+      "nis": "883",
+      "nisn": "3137574284",
+      "nama": "AHMAD KHUSAIRI",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-9nqfd",
+      "nis": "884",
+      "nisn": "3136562716",
+      "nama": "M. ROYHAN",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-9md5h",
+      "nis": "885",
+      "nisn": "0149931372",
+      "nama": "MOCH.RIFAL ABRISAM",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-vtu52",
+      "nis": "886",
+      "nisn": "3149522913",
+      "nama": "MOH. FATIR",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-eth05",
+      "nis": "887",
+      "nisn": "3146587421",
+      "nama": "MOHAMMAD IMAM ROFI'I",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-2rv6w",
+      "nis": "888",
+      "nisn": "3133672774",
+      "nama": "MOHAMMAD REIHAN AZZAIMUL ABROR",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-xibtn",
+      "nis": "889",
+      "nisn": "3130988768",
+      "nama": "MOHAMMAD SYAHRUL MUBAROK",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-585p0",
+      "nis": "890",
+      "nisn": "3136542727",
+      "nama": "MOHAMMAD ZAKI MUNTAHIM BALYAN HULAIMI",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-n4i1z",
+      "nis": "891",
+      "nisn": "3138637518",
+      "nama": "MUHAMMAD ABDUL HALIM LUTHFI ROZAQI",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-yqq4b",
+      "nis": "892",
+      "nisn": "3135993019",
+      "nama": "MUHAMMAD AFTHON ATHOILLAH",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-wg2vc",
+      "nis": "893",
+      "nisn": "0122298730",
+      "nama": "MUHAMMAD FAHRIMAULIDANA PUTRA",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-pltvl",
+      "nis": "894",
+      "nisn": "0137101233",
+      "nama": "MUHAMMAD FAREL ADITYA SYAPUTRA",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-zlps9",
+      "nis": "895",
+      "nisn": "0137896377",
+      "nama": "MUHAMMAD HARISUL BACTIAR",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-z9s1l",
+      "nis": "896",
+      "nisn": "3131232736",
+      "nama": "MUHAMMAD SAUQI",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-tncdj",
+      "nis": "897",
+      "nisn": "0133669150",
+      "nama": "MUHAMMAD WAKIL MAULANA",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-ly0jq",
+      "nis": "898",
+      "nisn": "0134138820",
+      "nama": "MUHAMMAD WILDAN MAHBUBY",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-ubs4t",
+      "nis": "899",
+      "nisn": "0142214856",
+      "nama": "MUHAMMAD ZEIN HABIBULLAH",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-mt1bv",
+      "nis": "900",
+      "nisn": "3140379193",
+      "nama": "MUSFIKUL WILDAN",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-s64c1",
+      "nis": "901",
+      "nisn": "0146545837",
+      "nama": "RIFANU PUTRA",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    },
+    {
+      "id": "stu-mx4t6tkt-l7er3",
+      "nis": "902",
+      "nisn": "3121134329",
+      "nama": "WILDAN MAULANA MALIK",
+      "jenisKelamin": "L",
+      "classId": "cls-7b"
+    }
+  ],
+  "subjects": [
+    {
+      "id": "sub-mat",
+      "kode": "MAT",
+      "nama": "Matematika",
+      "guruPengampu": "Bambang Adi Romiyarto, S.Pd",
+      "nipGuru": "198307032014121003",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": [
+        "cls-7a"
+      ]
+    },
+    {
+      "id": "sub-bind",
+      "kode": "IND",
+      "nama": "Bahasa Indonesia",
+      "guruPengampu": "Raffri Setiawan, S.S",
+      "nipGuru": "198803012025211017",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": [
+        "cls-7a",
+        "cls-7b"
+      ]
+    },
+    {
+      "id": "sub-ipa",
+      "kode": "IPA",
+      "nama": "Ilmu Pengetahuan Alam",
+      "guruPengampu": "Fahmi Nidhom Barlente, S.Pd., Si",
+      "nipGuru": "199207052022211016",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": [
+        "cls-7a"
+      ]
+    },
+    {
+      "id": "sub-bing",
+      "kode": "ING",
+      "nama": "Bahasa Inggris",
+      "guruPengampu": "Raffri Setiawan, S.S",
+      "nipGuru": "198803012025211017",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-pp",
+      "kode": "PPKn",
+      "nama": "Pendidikan Pancasila",
+      "guruPengampu": "Ahmadi Dwiyanto, S.Pd",
+      "nipGuru": "198112072022211001",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": [
+        "cls-7a"
+      ]
+    },
+    {
+      "id": "sub-mx4p69yb-brck0",
+      "kode": "BDAE",
+      "nama": "Bahasa Daerah",
+      "guruPengampu": "Yuli Fajar Watiningtiyas, S.E",
+      "nipGuru": "197607192021212003",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-mx4p70ve-smxjv",
+      "kode": "IPS",
+      "nama": "Ilmu Pengetahuan Sosial",
+      "guruPengampu": "Tri Purwatiningsih, S.E",
+      "nipGuru": "198507292022212022",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-mx4p7v5j-lkzpc",
+      "kode": "PAI",
+      "nama": "Pendidikan Agama Islam dan Budi Pekerti",
+      "guruPengampu": "Zaqqi Hidayatullah, S.Pd.I",
+      "nipGuru": "199101012019031023",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-mx4p8jg7-mh9d2",
+      "kode": "INF",
+      "nama": "Informatika",
+      "guruPengampu": "Fahmi Nidhom Barlente, S.Pd.Si",
+      "nipGuru": "199207052022211016",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-mx4p9mdv-93rh5",
+      "kode": "PJOK",
+      "nama": "Pendidikan Jasmani dan Kesehatan",
+      "guruPengampu": "Abdul Munir Salehuddin, S.Pd",
+      "nipGuru": "198406252021211001",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-mx4par5x-7agzg",
+      "kode": "PRA",
+      "nama": "Prakarya",
+      "guruPengampu": "Yuli Fajar Watiningtiyas, S.E",
+      "nipGuru": "197607192021212003",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    },
+    {
+      "id": "sub-mx4pbet9-j4fgo",
+      "kode": "BTA",
+      "nama": "Baca Tulis Al-Qur'an",
+      "guruPengampu": "Zaqqi Hidayatullah, S.Pd.I",
+      "nipGuru": "199101012019031023",
+      "kktp": 70,
+      "bobotFormatif": 30,
+      "bobotSumatifLM": 40,
+      "bobotSumatifAkhir": 30,
+      "submittedClassIds": []
+    }
+  ],
+  "assessments": [
+    {
+      "id": "as-mat-7a-f1",
+      "subjectId": "sub-mat",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1: Bilangan Bulat",
+      "deskripsiTp": "operasi hitung bilangan bulat",
+      "tanggal": "2026-08-14"
+    },
+    {
+      "id": "as-mat-7a-f2",
+      "subjectId": "sub-mat",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2: Aljabar Dasar",
+      "deskripsiTp": "penyederhanaan bentuk aljabar",
+      "tanggal": "2026-09-10"
+    },
+    {
+      "id": "as-mat-7a-s1",
+      "subjectId": "sub-mat",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1: Bilangan",
+      "deskripsiTp": "pemecahan masalah bilangan rasional",
+      "tanggal": "2026-09-24"
+    },
+    {
+      "id": "as-mat-7a-s2",
+      "subjectId": "sub-mat",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 2: Aljabar",
+      "deskripsiTp": "persamaan linear satu variabel",
+      "tanggal": "2026-10-28"
+    },
+    {
+      "id": "as-mat-7a-sas",
+      "subjectId": "sub-mat",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-11-25"
+    },
+    {
+      "id": "as-ind-7a-f1",
+      "subjectId": "sub-bind",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1: Teks Deskripsi",
+      "deskripsiTp": "identifikasi struktur teks deskripsi",
+      "tanggal": "2026-08-18"
+    },
+    {
+      "id": "as-ind-7a-f2",
+      "subjectId": "sub-bind",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 2: Puisi Rakyat",
+      "deskripsiTp": "menulis pantun dan gurindam",
+      "tanggal": "2026-09-15"
+    },
+    {
+      "id": "as-ind-7a-s1",
+      "subjectId": "sub-bind",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1: Teks Deskripsi",
+      "deskripsiTp": "menyajikan teks deskripsi lisan dan tulis",
+      "tanggal": "2026-09-28"
+    },
+    {
+      "id": "as-ind-7a-sas",
+      "subjectId": "sub-bind",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-11-26"
+    },
+    {
+      "id": "as-ipa-7a-f1",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1: Pengukuran",
+      "deskripsiTp": "pengukuran besaran pokok dan turunan",
+      "tanggal": "2026-08-20"
+    },
+    {
+      "id": "as-ipa-7a-s1",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1: Zat & Perubahannya",
+      "deskripsiTp": "analisis perubahan fisika dan kimia",
+      "tanggal": "2026-10-05"
+    },
+    {
+      "id": "as-ipa-7a-sas",
+      "subjectId": "sub-ipa",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-11-27"
+    },
+    {
+      "id": "as-ing-7a-f1",
+      "subjectId": "sub-bing",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1: Self Introduction",
+      "deskripsiTp": "memperkenalkan diri secara lisan",
+      "tanggal": "2026-08-22"
+    },
+    {
+      "id": "as-ing-7a-s1",
+      "subjectId": "sub-bing",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1: Daily Routines",
+      "deskripsiTp": "menyusun teks deskriptif rutinitas harian",
+      "tanggal": "2026-10-12"
+    },
+    {
+      "id": "as-pp-7a-f1",
+      "subjectId": "sub-pp",
+      "classId": "cls-7a",
+      "jenis": "formatif",
+      "nama": "TP 1: Sejarah Pancasila",
+      "deskripsiTp": "kronologi perumusan Pancasila",
+      "tanggal": "2026-08-25"
+    },
+    {
+      "id": "as-pp-7a-s1",
+      "subjectId": "sub-pp",
+      "classId": "cls-7a",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1: Norma & UUD 1945",
+      "deskripsiTp": "penerapan norma dalam kehidupan bermasyarakat",
+      "tanggal": "2026-10-15"
+    },
+    {
+      "id": "as-pp-7a-sas",
+      "subjectId": "sub-pp",
+      "classId": "cls-7a",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-11-28"
+    },
+    {
+      "id": "as-ind-7b-f1",
+      "subjectId": "sub-bind",
+      "classId": "cls-7b",
+      "jenis": "formatif",
+      "nama": "TP 1: Teks Deskripsi",
+      "deskripsiTp": "identifikasi struktur teks deskripsi",
+      "tanggal": "2026-08-19"
+    },
+    {
+      "id": "as-ind-7b-s1",
+      "subjectId": "sub-bind",
+      "classId": "cls-7b",
+      "jenis": "sumatif_lm",
+      "nama": "LM 1: Teks Deskripsi",
+      "deskripsiTp": "menyajikan teks deskripsi",
+      "tanggal": "2026-09-29"
+    },
+    {
+      "id": "as-ind-7b-sas",
+      "subjectId": "sub-bind",
+      "classId": "cls-7b",
+      "jenis": "sumatif_akhir",
+      "nama": "SAS Ganjil",
+      "deskripsiTp": "capaian sumatif akhir semester",
+      "tanggal": "2026-11-26"
+    }
+  ],
+  "grades": [
+    {
+      "id": "cls-7b__sub-bind__stu-7b-01",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-01",
+      "scores": {
+        "as-ind-7b-f1": 84,
+        "as-ind-7b-s1": 82,
+        "as-ind-7b-sas": 80
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-02",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-02",
+      "scores": {
+        "as-ind-7b-f1": 88,
+        "as-ind-7b-s1": 86,
+        "as-ind-7b-sas": 85
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-03",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-03",
+      "scores": {
+        "as-ind-7b-f1": 76,
+        "as-ind-7b-s1": 75,
+        "as-ind-7b-sas": 74
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-04",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-04",
+      "scores": {
+        "as-ind-7b-f1": 90,
+        "as-ind-7b-s1": 89,
+        "as-ind-7b-sas": 88
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-05",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-05",
+      "scores": {
+        "as-ind-7b-f1": 79,
+        "as-ind-7b-s1": 77,
+        "as-ind-7b-sas": 78
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-06",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-06",
+      "scores": {
+        "as-ind-7b-f1": 87,
+        "as-ind-7b-s1": 85,
+        "as-ind-7b-sas": 86
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-07",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-07",
+      "scores": {
+        "as-ind-7b-f1": 74,
+        "as-ind-7b-s1": 72,
+        "as-ind-7b-sas": 73
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    },
+    {
+      "id": "cls-7b__sub-bind__stu-7b-08",
+      "classId": "cls-7b",
+      "subjectId": "sub-bind",
+      "studentId": "stu-7b-08",
+      "scores": {
+        "as-ind-7b-f1": 91,
+        "as-ind-7b-s1": 90,
+        "as-ind-7b-sas": 89
+      },
+      "katrolScore": null,
+      "catatanGuru": "",
+      "updatedAt": "2026-12-01T12:32:21.840Z"
+    }
+  ],
+  "katrolLogs": []
+}

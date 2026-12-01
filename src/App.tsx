@@ -482,6 +482,14 @@ export default function App() {
                   'Mata pelajaran dihapus.',
                 )
               }
+              onRestoreDatabase={(restoredState) =>
+                apiCall(
+                  '/api/restore',
+                  'POST',
+                  restoredState,
+                  'Seluruh data sekolah berhasil dipulihkan dari file backup.',
+                )
+              }
             />
           )}
         </main>

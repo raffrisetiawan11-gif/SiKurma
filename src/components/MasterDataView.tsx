@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ChevronDown,
+  Database,
   Download,
+  FileJson,
   FileSpreadsheet,
   Pencil,
   Plus,
@@ -16,6 +19,7 @@ import type {
   Student,
   Subject,
 } from '../types/curriculum.ts';
+import { validateAndNormalizeDatabase } from '../utils/backupValidation.ts';
 import { exportToCSV } from '../utils/calculations.ts';
 import {
   downloadStudentTemplateXLSX,
@@ -48,9 +52,10 @@ interface MasterDataViewProps {
   onAddSubject: (sub: Omit<Subject, 'id' | 'submittedClassIds'>) => Promise<void>;
   onUpdateSubject: (id: string, sub: Partial<Subject>) => Promise<void>;
   onDeleteSubject: (id: string) => Promise<void>;
+  onRestoreDatabase: (state: DatabaseState) => Promise<void>;
 }
 
-type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'sekolah';
+type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'sekolah' | 'backup';
 
 export function MasterDataView({
   db,
@@ -65,6 +70,7 @@ export function MasterDataView({
   onAddSubject,
   onUpdateSubject,
   onDeleteSubject,
+  onRestoreDatabase,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
   const [filterClassId, setFilterClassId] = useState<string>(
@@ -123,6 +129,73 @@ export function MasterDataView({
   // School Config Form
   const [cfgForm, setCfgForm] = useState<SchoolConfig>(db.config);
   const [savingCfg, setSavingCfg] = useState(false);
+
+  // Backup & Restore State
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{
+    fileName: string;
+    fileSizeKb: number;
+    state: DatabaseState;
+  } | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [isDraggingBackup, setIsDraggingBackup] = useState(false);
+
+  useEffect(() => {
+    setCfgForm(db.config);
+    setFilterClassId((prev) =>
+      !prev || db.classes.some((c) => c.id === prev)
+        ? prev
+        : db.classes[0]?.id ?? '',
+    );
+  }, [db.config, db.classes]);
+
+  const handleDownloadBackup = () => {
+    const slug =
+      db.config.namaSekolah
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'Sekolah';
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const filename = `Backup_SiKurma_${slug}_${dateStr}.json`;
+    const blob = new Blob([JSON.stringify(db, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBackupFileSelected = async (file: File | null | undefined) => {
+    if (!file) return;
+    setRestoreError(null);
+    setPendingRestore(null);
+    try {
+      const text = await file.text();
+      const parsedJson: unknown = JSON.parse(text);
+      const validated = validateAndNormalizeDatabase(parsedJson);
+      setPendingRestore({
+        fileName: file.name,
+        fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
+        state: validated,
+      });
+    } catch (err) {
+      setRestoreError(
+        err instanceof Error
+          ? err.message
+          : 'File JSON tidak dapat dibaca. Pastikan Anda memilih file hasil ekspor SiKurma.',
+      );
+    } finally {
+      if (backupFileInputRef.current) {
+        backupFileInputRef.current.value = '';
+      }
+    }
+  };
 
   // Delete confirmation
   const [deleteDialog, setDeleteDialog] = useState<{
@@ -299,13 +372,14 @@ export function MasterDataView({
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto max-w-full">
           {(
             [
               ['siswa', 'Siswa per Kelas'],
               ['kelas', 'Data Kelas'],
               ['mapel', 'Mata Pelajaran & Guru'],
               ['sekolah', 'Profil Sekolah'],
+              ['backup', 'Backup & Pulihkan'],
             ] as Array<[MasterSubTab, string]>
           ).map(([id, label]) => (
             <button
@@ -854,6 +928,202 @@ export function MasterDataView({
         </form>
       )}
 
+      {/* TAB 5: BACKUP & PULIHKAN DATA */}
+      {subTab === 'backup' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center shrink-0 text-teal-700">
+                <Database className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900">
+                  Ekspor Backup Lengkap (.json)
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Simpan seluruh profil sekolah, kelas, master siswa, mata pelajaran, komponen penilaian, nilai formatif & sumatif, serta riwayat katrol menjadi satu file backup.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+              <div>
+                <p className="text-[11px] font-medium text-slate-500">Kelas</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {db.classes.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-slate-500">Siswa</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {db.students.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-slate-500">Mapel</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {db.subjects.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-slate-500">Catatan Nilai</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {db.grades.length}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+              Gunakan fitur ini untuk memindahkan data yang sudah diinput di Google AI Studio ke domain Vercel Anda, atau sebagai cadangan berkala sebelum tutup semester.
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={handleDownloadBackup}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" />
+                <span>Unduh File Backup (.json)</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 text-amber-700">
+                <FileJson className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900">
+                  Pulihkan Data dari File Backup
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Unggah file <span className="font-mono text-slate-700">.json</span> hasil ekspor SiKurma untuk memuat seluruh siswa dan nilai pada perangkat atau situs ini.
+                </p>
+              </div>
+            </div>
+
+            <input
+              ref={backupFileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => handleBackupFileSelected(e.target.files?.[0])}
+              className="hidden"
+            />
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingBackup(true);
+              }}
+              onDragLeave={() => setIsDraggingBackup(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingBackup(false);
+                handleBackupFileSelected(e.dataTransfer.files?.[0]);
+              }}
+              onClick={() => backupFileInputRef.current?.click()}
+              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
+                isDraggingBackup
+                  ? 'border-teal-600 bg-teal-50/50'
+                  : 'border-slate-300 hover:border-teal-600 hover:bg-slate-50/70'
+              }`}
+            >
+              <Upload className="w-7 h-7 text-slate-400 mx-auto mb-2" />
+              <p className="text-sm font-medium text-slate-800">
+                Klik untuk memilih file backup <span className="font-mono">.json</span>
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Atau seret dan lepaskan file ke area ini
+              </p>
+            </div>
+
+            {restoreError && (
+              <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{restoreError}</span>
+              </div>
+            )}
+
+            {pendingRestore && (
+              <div className="border border-teal-200 bg-teal-50/40 rounded-xl p-4 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-teal-800">
+                      Pratinjau File Backup Siap Dipulihkan
+                    </p>
+                    <p className="text-xs font-mono text-slate-600 mt-0.5 break-all">
+                      {pendingRestore.fileName} ({pendingRestore.fileSizeKb} KB)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-700 space-y-1">
+                  <p>
+                    <span className="text-slate-500">Sekolah:</span>{' '}
+                    <span className="font-semibold text-slate-900">
+                      {pendingRestore.state.config.namaSekolah}
+                    </span>
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Periode:</span>{' '}
+                    <span className="font-medium">
+                      {pendingRestore.state.config.tahunAjaran} · Semester {pendingRestore.state.config.semester}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white border border-slate-200 rounded-lg p-3">
+                  <div>
+                    <p className="text-[11px] text-slate-500">Kelas</p>
+                    <p className="text-sm font-bold font-mono tabular-nums text-slate-900">
+                      {pendingRestore.state.classes.length}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">Siswa</p>
+                    <p className="text-sm font-bold font-mono tabular-nums text-slate-900">
+                      {pendingRestore.state.students.length}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">Mapel</p>
+                    <p className="text-sm font-bold font-mono tabular-nums text-slate-900">
+                      {pendingRestore.state.subjects.length}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">Catatan Nilai</p>
+                    <p className="text-sm font-bold font-mono tabular-nums text-slate-900">
+                      {pendingRestore.state.grades.length}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingRestore(null)}
+                    className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={restoring}
+                    onClick={() => setRestoreConfirmOpen(true)}
+                    className="px-4 py-2 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
+                  >
+                    {restoring ? 'Memulihkan...' : 'Pulihkan Sekarang'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* MODAL: ADD / EDIT STUDENT */}
       <Modal
         open={studentModalOpen}
@@ -1196,6 +1466,26 @@ export function MasterDataView({
             await onDeleteSubject(deleteDialog.id);
           }
           setDeleteDialog(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={restoreConfirmOpen}
+        title="Pulihkan Data dari File Backup?"
+        message={`Seluruh data yang tersimpan saat ini akan diganti dengan data dari file "${pendingRestore?.fileName ?? ''}" (${pendingRestore?.state.students.length ?? 0} siswa, ${pendingRestore?.state.grades.length ?? 0} catatan nilai).`}
+        confirmLabel="Ya, Timpa & Pulihkan"
+        danger
+        onCancel={() => setRestoreConfirmOpen(false)}
+        onConfirm={async () => {
+          if (!pendingRestore) return;
+          setRestoring(true);
+          try {
+            await onRestoreDatabase(pendingRestore.state);
+            setPendingRestore(null);
+            setRestoreConfirmOpen(false);
+          } finally {
+            setRestoring(false);
+          }
         }}
       />
     </div>
