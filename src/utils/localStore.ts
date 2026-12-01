@@ -12,6 +12,7 @@ import type {
 } from '../types/curriculum.ts';
 
 const STORAGE_KEY = 'sikurma_db_v1';
+let memoryFallbackDb: DatabaseState | null = null;
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -21,23 +22,36 @@ export function loadLocalDatabase(): DatabaseState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      const initial = createInitialState();
+      const initial = memoryFallbackDb ?? createInitialState();
+      memoryFallbackDb = initial;
       saveLocalDatabase(initial);
       return initial;
     }
-    return JSON.parse(raw) as DatabaseState;
+    const parsed = JSON.parse(raw) as DatabaseState;
+    if (
+      !parsed ||
+      !Array.isArray(parsed.classes) ||
+      !Array.isArray(parsed.students) ||
+      !Array.isArray(parsed.subjects)
+    ) {
+      throw new Error('Invalid local state');
+    }
+    memoryFallbackDb = parsed;
+    return parsed;
   } catch {
-    const initial = createInitialState();
-    saveLocalDatabase(initial);
-    return initial;
+    if (!memoryFallbackDb) {
+      memoryFallbackDb = createInitialState();
+    }
+    return memoryFallbackDb;
   }
 }
 
 export function saveLocalDatabase(state: DatabaseState): void {
+  memoryFallbackDb = state;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // Ignore quota errors cleanly
+    // Ignore storage quota / restricted iframe errors cleanly
   }
 }
 

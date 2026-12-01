@@ -73,21 +73,34 @@ export default function App() {
       return;
     }
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 1500);
+
     try {
-      const res = await fetch('/api/state');
+      const res = await fetch('/api/state', { signal: controller.signal });
       const contentType = res.headers.get('content-type') ?? '';
       if (!res.ok || !contentType.includes('application/json')) {
-        // Static hosting (e.g., Vercel) does not run server.ts: switch seamlessly to browser localStorage
         setUseLocalMode(true);
         applyLoadedState(loadLocalDatabase());
         return;
       }
       const data = (await res.json()) as DatabaseState;
+      if (
+        !data ||
+        !Array.isArray(data.classes) ||
+        !Array.isArray(data.students) ||
+        !Array.isArray(data.subjects)
+      ) {
+        setUseLocalMode(true);
+        applyLoadedState(loadLocalDatabase());
+        return;
+      }
       applyLoadedState(data);
     } catch {
       setUseLocalMode(true);
       applyLoadedState(loadLocalDatabase());
     } finally {
+      window.clearTimeout(timer);
       setLoading(false);
     }
   }, [useLocalMode, applyLoadedState]);
