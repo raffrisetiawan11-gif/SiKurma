@@ -1,0 +1,1203 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  Download,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type {
+  Classroom,
+  DatabaseState,
+  SchoolConfig,
+  Student,
+  Subject,
+} from '../types/curriculum.ts';
+import { exportToCSV } from '../utils/calculations.ts';
+import {
+  downloadStudentTemplateXLSX,
+  exportStudentsXLSX,
+} from '../utils/studentExcel.ts';
+import { StudentImportModal } from './StudentImportModal.tsx';
+import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
+
+interface MasterDataViewProps {
+  db: DatabaseState;
+  onUpdateConfig: (cfg: SchoolConfig) => Promise<void>;
+  onAddClass: (cls: Omit<Classroom, 'id'>) => Promise<void>;
+  onUpdateClass: (id: string, cls: Partial<Classroom>) => Promise<void>;
+  onDeleteClass: (id: string) => Promise<void>;
+  onAddStudent: (stu: Omit<Student, 'id'>) => Promise<void>;
+  onBulkAddStudents: (payload: {
+    classId?: string;
+    autoCreateClasses: boolean;
+    skipDuplicates: boolean;
+    rows: Array<{
+      nis?: string;
+      nisn?: string;
+      nama: string;
+      jenisKelamin?: 'L' | 'P';
+      className?: string;
+    }>;
+  }) => Promise<void>;
+  onUpdateStudent: (id: string, stu: Partial<Student>) => Promise<void>;
+  onDeleteStudent: (id: string) => Promise<void>;
+  onAddSubject: (sub: Omit<Subject, 'id' | 'submittedClassIds'>) => Promise<void>;
+  onUpdateSubject: (id: string, sub: Partial<Subject>) => Promise<void>;
+  onDeleteSubject: (id: string) => Promise<void>;
+}
+
+type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'sekolah';
+
+export function MasterDataView({
+  db,
+  onUpdateConfig,
+  onAddClass,
+  onUpdateClass,
+  onDeleteClass,
+  onAddStudent,
+  onBulkAddStudents,
+  onUpdateStudent,
+  onDeleteStudent,
+  onAddSubject,
+  onUpdateSubject,
+  onDeleteSubject,
+}: MasterDataViewProps) {
+  const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
+  const [filterClassId, setFilterClassId] = useState<string>(
+    db.classes[0]?.id ?? '',
+  );
+  const [searchStudent, setSearchStudent] = useState('');
+
+  // Student Modal
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [stuNis, setStuNis] = useState('');
+  const [stuNisn, setStuNisn] = useState('');
+  const [stuNama, setStuNama] = useState('');
+  const [stuGender, setStuGender] = useState<'L' | 'P'>('L');
+  const [stuClassId, setStuClassId] = useState(db.classes[0]?.id ?? '');
+
+  // Bulk Import & Export Menu
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(e.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [exportMenuOpen]);
+
+  // Class Modal
+  const [classModalOpen, setClassModalOpen] = useState(false);
+  const [editingClass, setEditingClass] = useState<Classroom | null>(null);
+  const [clsNama, setClsNama] = useState('');
+  const [clsTingkat, setClsTingkat] = useState('VII');
+  const [clsFase, setClsFase] = useState(db.config.faseDefault);
+  const [clsWali, setClsWali] = useState('');
+
+  // Subject Modal
+  const [subjectModalOpen, setSubjectModalOpen] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [subKode, setSubKode] = useState('');
+  const [subNama, setSubNama] = useState('');
+  const [subGuru, setSubGuru] = useState('');
+  const [subNip, setSubNip] = useState('');
+  const [subKktp, setSubKktp] = useState(75);
+  const [subBobotF, setSubBobotF] = useState(30);
+  const [subBobotLm, setSubBobotLm] = useState(40);
+  const [subBobotSas, setSubBobotSas] = useState(30);
+
+  // School Config Form
+  const [cfgForm, setCfgForm] = useState<SchoolConfig>(db.config);
+  const [savingCfg, setSavingCfg] = useState(false);
+
+  // Delete confirmation
+  const [deleteDialog, setDeleteDialog] = useState<{
+    kind: 'student' | 'class' | 'subject';
+    id: string;
+    label: string;
+  } | null>(null);
+
+  const classMap = new Map(db.classes.map((c) => [c.id, c]));
+
+  const filteredStudents = useMemo(() => {
+    const q = searchStudent.trim().toLowerCase();
+    return db.students.filter((s) => {
+      if (filterClassId && s.classId !== filterClassId) return false;
+      if (!q) return true;
+      return (
+        s.nama.toLowerCase().includes(q) ||
+        s.nis.toLowerCase().includes(q) ||
+        s.nisn.toLowerCase().includes(q)
+      );
+    });
+  }, [db.students, filterClassId, searchStudent]);
+
+
+
+  const openNewStudent = () => {
+    setEditingStudent(null);
+    setStuNis('');
+    setStuNisn('');
+    setStuNama('');
+    setStuGender('L');
+    setStuClassId(filterClassId || db.classes[0]?.id || '');
+    setStudentModalOpen(true);
+  };
+
+  const openEditStudent = (s: Student) => {
+    setEditingStudent(s);
+    setStuNis(s.nis);
+    setStuNisn(s.nisn);
+    setStuNama(s.nama);
+    setStuGender(s.jenisKelamin);
+    setStuClassId(s.classId);
+    setStudentModalOpen(true);
+  };
+
+  const submitStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stuNama.trim() || !stuClassId) return;
+    if (editingStudent) {
+      await onUpdateStudent(editingStudent.id, {
+        nis: stuNis.trim(),
+        nisn: stuNisn.trim(),
+        nama: stuNama.trim(),
+        jenisKelamin: stuGender,
+        classId: stuClassId,
+      });
+    } else {
+      await onAddStudent({
+        nis: stuNis.trim(),
+        nisn: stuNisn.trim(),
+        nama: stuNama.trim(),
+        jenisKelamin: stuGender,
+        classId: stuClassId,
+      });
+    }
+    setStudentModalOpen(false);
+  };
+
+
+
+  const openNewClass = () => {
+    setEditingClass(null);
+    setClsNama('');
+    setClsTingkat('VII');
+    setClsFase(db.config.faseDefault);
+    setClsWali('');
+    setClassModalOpen(true);
+  };
+
+  const openEditClass = (c: Classroom) => {
+    setEditingClass(c);
+    setClsNama(c.nama);
+    setClsTingkat(c.tingkat);
+    setClsFase(c.fase);
+    setClsWali(c.waliKelas);
+    setClassModalOpen(true);
+  };
+
+  const submitClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clsNama.trim()) return;
+    if (editingClass) {
+      await onUpdateClass(editingClass.id, {
+        nama: clsNama.trim(),
+        tingkat: clsTingkat.trim(),
+        fase: clsFase.trim(),
+        waliKelas: clsWali.trim() || '-',
+      });
+    } else {
+      await onAddClass({
+        nama: clsNama.trim(),
+        tingkat: clsTingkat.trim(),
+        fase: clsFase.trim(),
+        waliKelas: clsWali.trim() || '-',
+      });
+    }
+    setClassModalOpen(false);
+  };
+
+  const openNewSubject = () => {
+    setEditingSubject(null);
+    setSubKode('');
+    setSubNama('');
+    setSubGuru('');
+    setSubNip('');
+    setSubKktp(75);
+    setSubBobotF(30);
+    setSubBobotLm(40);
+    setSubBobotSas(30);
+    setSubjectModalOpen(true);
+  };
+
+  const openEditSubject = (sub: Subject) => {
+    setEditingSubject(sub);
+    setSubKode(sub.kode);
+    setSubNama(sub.nama);
+    setSubGuru(sub.guruPengampu);
+    setSubNip(sub.nipGuru);
+    setSubKktp(sub.kktp);
+    setSubBobotF(sub.bobotFormatif);
+    setSubBobotLm(sub.bobotSumatifLM);
+    setSubBobotSas(sub.bobotSumatifAkhir);
+    setSubjectModalOpen(true);
+  };
+
+  const submitSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subNama.trim()) return;
+    if (editingSubject) {
+      await onUpdateSubject(editingSubject.id, {
+        kode: subKode.trim() || subNama.slice(0, 3).toUpperCase(),
+        nama: subNama.trim(),
+        guruPengampu: subGuru.trim() || '-',
+        nipGuru: subNip.trim(),
+        kktp: subKktp,
+        bobotFormatif: subBobotF,
+        bobotSumatifLM: subBobotLm,
+        bobotSumatifAkhir: subBobotSas,
+      });
+    } else {
+      await onAddSubject({
+        kode: subKode.trim() || subNama.slice(0, 3).toUpperCase(),
+        nama: subNama.trim(),
+        guruPengampu: subGuru.trim() || '-',
+        nipGuru: subNip.trim(),
+        kktp: subKktp,
+        bobotFormatif: subBobotF,
+        bobotSumatifLM: subBobotLm,
+        bobotSumatifAkhir: subBobotSas,
+      });
+    }
+    setSubjectModalOpen(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            Master Data Kurikulum & Siswa
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Kelola daftar siswa resmi per kelas, mata pelajaran, guru pengampu, dan KKTP.
+          </p>
+        </div>
+
+        <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
+          {(
+            [
+              ['siswa', 'Siswa per Kelas'],
+              ['kelas', 'Data Kelas'],
+              ['mapel', 'Mata Pelajaran & Guru'],
+              ['sekolah', 'Profil Sekolah'],
+            ] as Array<[MasterSubTab, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSubTab(id)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                subTab === id
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* TAB 1: MASTER SISWA */}
+      {subTab === 'siswa' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  Filter Kelas
+                </label>
+                <select
+                  value={filterClassId}
+                  onChange={(e) => setFilterClassId(e.target.value)}
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="">Semua Kelas ({db.students.length})</option>
+                  {db.classes.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      Kelas {cls.nama} (
+                      {db.students.filter((s) => s.classId === cls.id).length}{' '}
+                      siswa)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="min-w-[220px]">
+                <label className="block text-xs font-medium text-slate-500 mb-1">
+                  Cari Nama / NIS / NISN
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchStudent}
+                    onChange={(e) => setSearchStudent(e.target.value)}
+                    placeholder="Ketik nama siswa..."
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setExportMenuOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Ekspor & Template</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {exportMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-30">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        exportStudentsXLSX(
+                          db.students,
+                          db.classes,
+                          filterClassId,
+                        );
+                        setExportMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-teal-700 shrink-0" />
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          Ekspor Excel (.xlsx)
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {filterClassId
+                            ? `Hanya Kelas ${classMap.get(filterClassId)?.nama ?? ''}`
+                            : 'Semua kelas (sheet per kelas)'}
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const headers = ['NIS', 'NISN', 'Nama Siswa', 'L/P', 'Kelas'];
+                        const rows = filteredStudents.map((s) => [
+                          s.nis,
+                          s.nisn,
+                          s.nama,
+                          s.jenisKelamin,
+                          classMap.get(s.classId)?.nama ?? '-',
+                        ]);
+                        exportToCSV('Master_Data_Siswa.csv', headers, rows);
+                        setExportMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <Download className="w-4 h-4 text-slate-500 shrink-0" />
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          Ekspor CSV (.csv)
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Format teks dipisah koma
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-200" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadStudentTemplateXLSX(db.classes);
+                        setExportMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-amber-600 shrink-0" />
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          Unduh Template Impor (.xlsx)
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Format siap isi beserta panduan
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Impor Excel / CSV</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openNewStudent}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Siswa</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4 w-12 text-center">No</th>
+                    <th className="py-3 px-4">NIS</th>
+                    <th className="py-3 px-4">NISN</th>
+                    <th className="py-3 px-4">Nama Lengkap Siswa</th>
+                    <th className="py-3 px-4 text-center">L/P</th>
+                    <th className="py-3 px-4">Kelas</th>
+                    <th className="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-sm">
+                  {filteredStudents.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="py-10 text-center text-slate-500"
+                      >
+                        Belum ada data siswa pada filter ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredStudents.map((stu, idx) => (
+                      <tr
+                        key={stu.id}
+                        className="hover:bg-slate-50/70 transition-colors"
+                      >
+                        <td className="py-2.5 px-4 text-center font-mono text-xs text-slate-500 tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-xs text-slate-600 tabular-nums">
+                          {stu.nis || '—'}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-xs text-slate-600 tabular-nums">
+                          {stu.nisn || '—'}
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-900">
+                          {stu.nama}
+                        </td>
+                        <td className="py-2.5 px-4 text-center text-xs text-slate-600">
+                          {stu.jenisKelamin}
+                        </td>
+                        <td className="py-2.5 px-4 text-xs font-medium text-slate-700">
+                          {classMap.get(stu.classId)?.nama ?? '-'}
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditStudent(stu)}
+                            className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                            title="Edit siswa"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteDialog({
+                                kind: 'student',
+                                id: stu.id,
+                                label: stu.nama,
+                              })
+                            }
+                            className="p-1.5 text-slate-500 hover:text-red-600 rounded-md hover:bg-red-50 ml-1"
+                            title="Hapus siswa"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: DATA KELAS */}
+      {subTab === 'kelas' && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={openNewClass}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Kelas</span>
+            </button>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <th className="py-3 px-5">Nama Kelas</th>
+                  <th className="py-3 px-4">Tingkat</th>
+                  <th className="py-3 px-4">Fase Kurikulum Merdeka</th>
+                  <th className="py-3 px-4">Wali Kelas</th>
+                  <th className="py-3 px-4 text-right">Jumlah Siswa</th>
+                  <th className="py-3 px-5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-sm">
+                {db.classes.map((cls) => {
+                  const count = db.students.filter(
+                    (s) => s.classId === cls.id,
+                  ).length;
+                  return (
+                    <tr key={cls.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-5 font-semibold text-slate-900">
+                        Kelas {cls.nama}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">{cls.tingkat}</td>
+                      <td className="py-3 px-4 text-slate-600">{cls.fase}</td>
+                      <td className="py-3 px-4 text-slate-700">
+                        {cls.waliKelas}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-900">
+                        {count}
+                      </td>
+                      <td className="py-3 px-5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEditClass(cls)}
+                          className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                          title="Edit kelas"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteDialog({
+                              kind: 'class',
+                              id: cls.id,
+                              label: `Kelas ${cls.nama}`,
+                            })
+                          }
+                          className="p-1.5 text-slate-500 hover:text-red-600 rounded-md hover:bg-red-50 ml-1"
+                          title="Hapus kelas"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: MATA PELAJARAN & GURU */}
+      {subTab === 'mapel' && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={openNewSubject}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Mata Pelajaran</span>
+            </button>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4">Kode</th>
+                    <th className="py-3 px-4">Mata Pelajaran</th>
+                    <th className="py-3 px-4">Guru Pengampu</th>
+                    <th className="py-3 px-4 text-right">KKTP</th>
+                    <th className="py-3 px-4 text-right">Bobot F / LM / SAS</th>
+                    <th className="py-3 px-5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-sm">
+                  {db.subjects.map((sub) => (
+                    <tr key={sub.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-700">
+                        {sub.kode}
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-900">
+                        {sub.nama}
+                      </td>
+                      <td className="py-3 px-4 text-slate-700">
+                        <div>{sub.guruPengampu}</div>
+                        {sub.nipGuru && (
+                          <div className="text-xs font-mono text-slate-400">
+                            NIP {sub.nipGuru}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
+                        {sub.kktp}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
+                        {sub.bobotFormatif}% / {sub.bobotSumatifLM}% /{' '}
+                        {sub.bobotSumatifAkhir}%
+                      </td>
+                      <td className="py-3 px-5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEditSubject(sub)}
+                          className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                          title="Edit mata pelajaran"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteDialog({
+                              kind: 'subject',
+                              id: sub.id,
+                              label: sub.nama,
+                            })
+                          }
+                          className="p-1.5 text-slate-500 hover:text-red-600 rounded-md hover:bg-red-50 ml-1"
+                          title="Hapus mata pelajaran"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PROFIL SEKOLAH */}
+      {subTab === 'sekolah' && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingCfg(true);
+            try {
+              await onUpdateConfig(cfgForm);
+            } finally {
+              setSavingCfg(false);
+            }
+          }}
+          className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-4"
+        >
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            Identitas Sekolah & Periode Kurikulum
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nama Satuan Pendidikan
+              </label>
+              <input
+                type="text"
+                required
+                value={cfgForm.namaSekolah}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, namaSekolah: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                NPSN
+              </label>
+              <input
+                type="text"
+                value={cfgForm.npsn}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, npsn: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tahun Ajaran
+              </label>
+              <input
+                type="text"
+                value={cfgForm.tahunAjaran}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, tahunAjaran: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Semester Aktif
+              </label>
+              <select
+                value={cfgForm.semester}
+                onChange={(e) =>
+                  setCfgForm({
+                    ...cfgForm,
+                    semester: e.target.value as 'Ganjil' | 'Genap',
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="Ganjil">Ganjil</option>
+                <option value="Genap">Genap</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Fase Default
+              </label>
+              <input
+                type="text"
+                value={cfgForm.faseDefault}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, faseDefault: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nama Kepala Sekolah
+              </label>
+              <input
+                type="text"
+                value={cfgForm.kepalaSekolah}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, kepalaSekolah: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Waka Urusan Kurikulum
+              </label>
+              <input
+                type="text"
+                value={cfgForm.wakaKurikulum}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, wakaKurikulum: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={savingCfg}
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            >
+              {savingCfg ? 'Menyimpan...' : 'Simpan Profil Sekolah'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* MODAL: ADD / EDIT STUDENT */}
+      <Modal
+        open={studentModalOpen}
+        onClose={() => setStudentModalOpen(false)}
+        title={editingStudent ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}
+      >
+        <form onSubmit={submitStudent} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                NIS
+              </label>
+              <input
+                type="text"
+                value={stuNis}
+                onChange={(e) => setStuNis(e.target.value)}
+                placeholder="26021"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                NISN
+              </label>
+              <input
+                type="text"
+                value={stuNisn}
+                onChange={(e) => setStuNisn(e.target.value)}
+                placeholder="013450xxxx"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Nama Lengkap Siswa
+            </label>
+            <input
+              type="text"
+              required
+              value={stuNama}
+              onChange={(e) => setStuNama(e.target.value)}
+              placeholder="Contoh: Ahmad Maulana"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Jenis Kelamin
+              </label>
+              <select
+                value={stuGender}
+                onChange={(e) => setStuGender(e.target.value as 'L' | 'P')}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="L">Laki-laki (L)</option>
+                <option value="P">Perempuan (P)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Kelas
+              </label>
+              <select
+                value={stuClassId}
+                onChange={(e) => setStuClassId(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                {db.classes.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    Kelas {cls.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="pt-2 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setStudentModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            >
+              Simpan
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <StudentImportModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        classes={db.classes}
+        existingStudents={db.students}
+        defaultClassId={filterClassId || db.classes[0]?.id || ''}
+        onImport={onBulkAddStudents}
+      />
+
+      {/* MODAL: ADD / EDIT CLASS */}
+      <Modal
+        open={classModalOpen}
+        onClose={() => setClassModalOpen(false)}
+        title={editingClass ? 'Edit Kelas' : 'Tambah Rombongan Belajar'}
+      >
+        <form onSubmit={submitClass} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nama Kelas
+              </label>
+              <input
+                type="text"
+                required
+                value={clsNama}
+                onChange={(e) => setClsNama(e.target.value)}
+                placeholder="Contoh: IX-A"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tingkat
+              </label>
+              <input
+                type="text"
+                value={clsTingkat}
+                onChange={(e) => setClsTingkat(e.target.value)}
+                placeholder="VII / VIII / IX / X"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Fase Kurikulum Merdeka
+              </label>
+              <input
+                type="text"
+                value={clsFase}
+                onChange={(e) => setClsFase(e.target.value)}
+                placeholder="Fase D"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Wali Kelas
+              </label>
+              <input
+                type="text"
+                value={clsWali}
+                onChange={(e) => setClsWali(e.target.value)}
+                placeholder="Nama wali kelas"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="pt-2 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setClassModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            >
+              Simpan
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* MODAL: ADD / EDIT SUBJECT */}
+      <Modal
+        open={subjectModalOpen}
+        onClose={() => setSubjectModalOpen(false)}
+        title={
+          editingSubject
+            ? 'Edit Mata Pelajaran & Bobot'
+            : 'Tambah Mata Pelajaran'
+        }
+      >
+        <form onSubmit={submitSubject} className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Kode
+              </label>
+              <input
+                type="text"
+                value={subKode}
+                onChange={(e) => setSubKode(e.target.value)}
+                placeholder="MAT"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nama Mata Pelajaran
+              </label>
+              <input
+                type="text"
+                required
+                value={subNama}
+                onChange={(e) => setSubNama(e.target.value)}
+                placeholder="Informatika"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Guru Pengampu
+              </label>
+              <input
+                type="text"
+                value={subGuru}
+                onChange={(e) => setSubGuru(e.target.value)}
+                placeholder="Nama guru"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                NIP Guru (opsional)
+              </label>
+              <input
+                type="text"
+                value={subNip}
+                onChange={(e) => setSubNip(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                KKTP
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={subKktp}
+                onChange={(e) => setSubKktp(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Bobot Formatif (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={subBobotF}
+                onChange={(e) => setSubBobotF(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Bobot LM (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={subBobotLm}
+                onChange={(e) => setSubBobotLm(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Bobot SAS (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={subBobotSas}
+                onChange={(e) => setSubBobotSas(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="pt-2 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setSubjectModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            >
+              Simpan
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteDialog)}
+        title="Konfirmasi Hapus Data"
+        message={`Apakah Anda yakin ingin menghapus "${deleteDialog?.label ?? ''}"? Data nilai terkait juga akan ikut dihapus.`}
+        confirmLabel="Hapus Permanen"
+        danger
+        onCancel={() => setDeleteDialog(null)}
+        onConfirm={async () => {
+          if (!deleteDialog) return;
+          if (deleteDialog.kind === 'student') {
+            await onDeleteStudent(deleteDialog.id);
+          } else if (deleteDialog.kind === 'class') {
+            await onDeleteClass(deleteDialog.id);
+          } else {
+            await onDeleteSubject(deleteDialog.id);
+          }
+          setDeleteDialog(null);
+        }}
+      />
+    </div>
+  );
+}

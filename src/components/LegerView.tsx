@@ -1,0 +1,501 @@
+import React, { useMemo, useState } from 'react';
+import { Download, Printer, Search } from 'lucide-react';
+import type { DatabaseState } from '../types/curriculum.ts';
+import { calculateClassLeger, exportToCSV } from '../utils/calculations.ts';
+
+interface LegerViewProps {
+  db: DatabaseState;
+  selectedClassId: string;
+  onChangeClass: (classId: string) => void;
+}
+
+type SortMode = 'absen' | 'rata_desc' | 'nama_asc';
+
+export function LegerView({
+  db,
+  selectedClassId,
+  onChangeClass,
+}: LegerViewProps) {
+  const [useKatrol, setUseKatrol] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('absen');
+
+  const currentClass = db.classes.find((c) => c.id === selectedClassId);
+
+  const classStudents = useMemo(
+    () => db.students.filter((s) => s.classId === selectedClassId),
+    [db.students, selectedClassId],
+  );
+
+  const legerRows = useMemo(
+    () =>
+      calculateClassLeger(
+        classStudents,
+        db.subjects,
+        db.assessments,
+        db.grades,
+        selectedClassId,
+        useKatrol,
+      ),
+    [classStudents, db.subjects, db.assessments, db.grades, selectedClassId, useKatrol],
+  );
+
+  const filteredAndSortedRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? legerRows.filter(
+          (r) =>
+            r.student.nama.toLowerCase().includes(q) ||
+            r.student.nis.toLowerCase().includes(q),
+        )
+      : legerRows;
+
+    if (sortMode === 'rata_desc') {
+      return [...filtered].sort(
+        (a, b) => (b.rataRata ?? -1) - (a.rataRata ?? -1),
+      );
+    }
+    if (sortMode === 'nama_asc') {
+      return [...filtered].sort((a, b) =>
+        a.student.nama.localeCompare(b.student.nama, 'id'),
+      );
+    }
+    return filtered;
+  }, [legerRows, searchQuery, sortMode]);
+
+  const classAggregates = useMemo(() => {
+    const perSubject: Record<
+      string,
+      { sum: number; count: number; avg: number | null; tuntas: number }
+    > = {};
+
+    for (const sub of db.subjects) {
+      let sum = 0;
+      let count = 0;
+      let tuntas = 0;
+      for (const row of legerRows) {
+        const sc = row.subjectScores[sub.id];
+        if (sc && sc.nilaiDitampilkan !== null) {
+          sum += sc.nilaiDitampilkan;
+          count += 1;
+          if (sc.tuntas) tuntas += 1;
+        }
+      }
+      perSubject[sub.id] = {
+        sum: Math.round(sum * 10) / 10,
+        count,
+        avg: count > 0 ? Math.round((sum / count) * 100) / 100 : null,
+        tuntas,
+      };
+    }
+
+    const validAvgs = legerRows
+      .map((r) => r.rataRata)
+      .filter((v): v is number => v !== null);
+    const overallAvg =
+      validAvgs.length > 0
+        ? Math.round(
+            (validAvgs.reduce((a, b) => a + b, 0) / validAvgs.length) * 100,
+          ) / 100
+        : null;
+    const overallSum =
+      Math.round(
+        legerRows.reduce((acc, r) => acc + r.jumlahNilai, 0) * 10,
+      ) / 10;
+
+    return { perSubject, overallAvg, overallSum };
+  }, [db.subjects, legerRows]);
+
+  const hasAnyKatrol = useMemo(
+    () =>
+      legerRows.some((row) =>
+        db.subjects.some((s) => row.subjectScores[s.id]?.katrolScore !== null),
+      ),
+    [legerRows, db.subjects],
+  );
+
+  const handleExportLegerCSV = () => {
+    if (!currentClass) return;
+    const headers = [
+      'No',
+      'NIS',
+      'NISN',
+      'Nama Siswa',
+      'L/P',
+      ...db.subjects.map((s) => `${s.nama} (${s.kode})`),
+      'Jumlah Nilai',
+      'Rata-Rata',
+      'Mapel Tuntas',
+      'Peringkat',
+    ];
+
+    const rows = filteredAndSortedRows.map((row, idx) => [
+      idx + 1,
+      row.student.nis,
+      row.student.nisn,
+      row.student.nama,
+      row.student.jenisKelamin,
+      ...db.subjects.map(
+        (s) => row.subjectScores[s.id]?.nilaiDitampilkan ?? '',
+      ),
+      row.jumlahMapelDinilai > 0 ? row.jumlahNilai : '',
+      row.rataRata ?? '',
+      `${row.jumlahTuntas}/${db.subjects.length}`,
+      row.peringkat ?? '',
+    ]);
+
+    exportToCSV(
+      `Leger_Nilai_Kelas_${currentClass.nama}_${useKatrol ? 'Setelah_Katrol' : 'Murni'}.csv`,
+      headers,
+      rows,
+    );
+  };
+
+  if (!currentClass) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+        Belum ada data kelas. Tambahkan kelas di menu Master Data.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Print-only Official School Header */}
+      <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
+        <h2 className="text-lg font-bold text-slate-900">
+          LEGER REKAPITULASI NILAI KURIKULUM MERDEKA
+        </h2>
+        <p className="text-xs text-slate-700 mt-1">
+          {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} ·
+          Semester {db.config.semester} · Kelas {currentClass.nama} · Wali
+          Kelas: {currentClass.waliKelas}
+        </p>
+      </div>
+
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            Rekapitulasi & Leger Nilai Kelas
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Akumulasi jumlah nilai, rata-rata per siswa, dan ketuntasan KKTP lintas seluruh mata pelajaran.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak Leger</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportLegerCSV}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>Ekspor Leger CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Controls Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <label
+              htmlFor="leger-class"
+              className="block text-xs font-medium text-slate-500 mb-1"
+            >
+              Kelas
+            </label>
+            <select
+              id="leger-class"
+              value={selectedClassId}
+              onChange={(e) => onChangeClass(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+            >
+              {db.classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  Kelas {cls.nama} — {cls.waliKelas}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="leger-sort"
+              className="block text-xs font-medium text-slate-500 mb-1"
+            >
+              Urutan
+            </label>
+            <select
+              id="leger-sort"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+            >
+              <option value="absen">Urutan Daftar Siswa</option>
+              <option value="rata_desc">Peringkat Rata-Rata Tertinggi</option>
+              <option value="nama_asc">Nama Siswa (A–Z)</option>
+            </select>
+          </div>
+
+          <div className="min-w-[210px]">
+            <label
+              htmlFor="leger-search"
+              className="block text-xs font-medium text-slate-500 mb-1"
+            >
+              Cari Siswa
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="leger-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Nama atau NIS..."
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:items-end gap-1.5">
+          <span className="text-xs font-medium text-slate-500">
+            Sumber Skor Ditampilkan
+          </span>
+          <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setUseKatrol(true)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                useKatrol
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Nilai Akhir (Termasuk Katrol)
+            </button>
+            <button
+              type="button"
+              onClick={() => setUseKatrol(false)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                !useKatrol
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Nilai Murni Asli
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Leger Table */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div>
+            Kelas <strong className="text-slate-900">{currentClass.nama}</strong> · Wali Kelas{' '}
+            <strong className="text-slate-900">{currentClass.waliKelas}</strong> ·{' '}
+            <span className="tabular-nums">{classStudents.length} Siswa</span>
+          </div>
+          {hasAnyKatrol && (
+            <div className="text-teal-700 font-medium">
+              * Angka bertanda bintang menandakan nilai telah disesuaikan dengan Katrol Nilai
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-x-auto gradebook-scroll">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                <th className="py-3 px-3 w-10 text-center sticky left-0 z-20 bg-slate-50 border-r border-slate-200">
+                  No
+                </th>
+                <th className="py-3 px-3 w-24 sticky left-10 z-20 bg-slate-50 border-r border-slate-200">
+                  NIS
+                </th>
+                <th className="py-3 px-4 min-w-[210px] sticky left-[136px] z-20 bg-slate-50 border-r border-slate-200">
+                  Nama Siswa
+                </th>
+                <th className="py-3 px-2.5 text-center border-r border-slate-200">
+                  L/P
+                </th>
+                {db.subjects.map((sub) => (
+                  <th
+                    key={sub.id}
+                    className="py-3 px-3 text-right min-w-[84px] border-r border-slate-200"
+                    title={`${sub.nama} · KKTP ${sub.kktp}`}
+                  >
+                    <div className="font-semibold text-slate-800">{sub.kode}</div>
+                    <div className="text-[11px] font-normal text-slate-400 tabular-nums">
+                      KKTP {sub.kktp}
+                    </div>
+                  </th>
+                ))}
+                <th className="py-3 px-3.5 text-right bg-slate-100/80 border-r border-slate-200 whitespace-nowrap">
+                  Jumlah Nilai
+                </th>
+                <th className="py-3 px-3.5 text-right bg-slate-100/80 border-r border-slate-200 whitespace-nowrap">
+                  Rata-Rata
+                </th>
+                <th className="py-3 px-3 text-center border-r border-slate-200 whitespace-nowrap">
+                  Tuntas
+                </th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">
+                  Peringkat
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-sm">
+              {filteredAndSortedRows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8 + db.subjects.length}
+                    className="py-10 text-center text-slate-500"
+                  >
+                    Tidak ada data siswa yang cocok.
+                  </td>
+                </tr>
+              ) : (
+                filteredAndSortedRows.map((row, idx) => (
+                  <tr
+                    key={row.student.id}
+                    className="hover:bg-slate-50/70 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 text-center font-mono text-xs text-slate-500 sticky left-0 z-10 bg-white border-r border-slate-200 tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-xs text-slate-500 sticky left-10 z-10 bg-white border-r border-slate-200 tabular-nums">
+                      {row.student.nis || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 font-medium text-slate-900 sticky left-[136px] z-10 bg-white border-r border-slate-200 whitespace-nowrap">
+                      {row.student.nama}
+                    </td>
+                    <td className="py-2.5 px-2.5 text-center text-xs text-slate-500 border-r border-slate-200">
+                      {row.student.jenisKelamin}
+                    </td>
+
+                    {db.subjects.map((sub) => {
+                      const cell = row.subjectScores[sub.id];
+                      const val = cell?.nilaiDitampilkan ?? null;
+                      const isKatrolled =
+                        useKatrol &&
+                        cell?.katrolScore !== null &&
+                        cell?.katrolScore !== cell?.nilaiMurni;
+                      const belowKktp = cell?.tuntas === false;
+
+                      return (
+                        <td
+                          key={sub.id}
+                          className={`py-2.5 px-3 text-right font-mono text-sm border-r border-slate-200 tabular-nums ${
+                            belowKktp
+                              ? 'text-amber-700 bg-amber-50/40 font-medium'
+                              : isKatrolled
+                                ? 'text-teal-700 font-medium'
+                                : 'text-slate-800'
+                          }`}
+                          title={
+                            isKatrolled
+                              ? `Nilai Murni: ${cell?.nilaiMurni ?? '-'} → Katrol: ${cell?.katrolScore ?? '-'}`
+                              : undefined
+                          }
+                        >
+                          {val !== null ? (
+                            <span>
+                              {val.toFixed(1)}
+                              {isKatrolled ? '*' : ''}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+
+                    <td className="py-2.5 px-3.5 text-right font-mono font-semibold text-slate-900 bg-slate-50/70 border-r border-slate-200 tabular-nums">
+                      {row.jumlahMapelDinilai > 0
+                        ? row.jumlahNilai.toFixed(1)
+                        : '—'}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-mono font-semibold text-teal-800 bg-slate-50/70 border-r border-slate-200 tabular-nums">
+                      {row.rataRata !== null ? row.rataRata.toFixed(2) : '—'}
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono text-xs text-slate-600 border-r border-slate-200 tabular-nums">
+                      {row.jumlahTuntas}/{db.subjects.length}
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono text-xs font-semibold text-slate-800 tabular-nums">
+                      {row.peringkat !== null ? `#${row.peringkat}` : '—'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+
+            {legerRows.length > 0 && (
+              <tfoot>
+                <tr className="bg-slate-100 border-t-2 border-slate-200 text-xs font-semibold text-slate-800">
+                  <td
+                    colSpan={4}
+                    className="py-3 px-4 text-right sticky left-0 z-10 bg-slate-100 border-r border-slate-200"
+                  >
+                    Rata-Rata Kelas
+                  </td>
+                  {db.subjects.map((sub) => {
+                    const agg = classAggregates.perSubject[sub.id];
+                    return (
+                      <td
+                        key={sub.id}
+                        className="py-3 px-3 text-right font-mono border-r border-slate-200 tabular-nums"
+                      >
+                        {agg?.avg !== null && agg?.avg !== undefined
+                          ? agg.avg.toFixed(1)
+                          : '—'}
+                      </td>
+                    );
+                  })}
+                  <td className="py-3 px-3.5 text-right font-mono border-r border-slate-200 tabular-nums">
+                    {classAggregates.overallSum.toFixed(1)}
+                  </td>
+                  <td className="py-3 px-3.5 text-right font-mono text-teal-800 border-r border-slate-200 tabular-nums">
+                    {classAggregates.overallAvg !== null
+                      ? classAggregates.overallAvg.toFixed(2)
+                      : '—'}
+                  </td>
+                  <td colSpan={2} className="py-3 px-3 text-center text-slate-500">
+                    Total {legerRows.length} siswa
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
+
+      {/* Print Footer Signature */}
+      <div className="hidden print:grid grid-cols-2 gap-12 pt-10 text-xs text-slate-800">
+        <div>
+          <p>Mengetahui,</p>
+          <p>Kepala Sekolah</p>
+          <div className="h-16" />
+          <p className="font-semibold underline">{db.config.kepalaSekolah}</p>
+        </div>
+        <div>
+          <p>Waka Urusan Kurikulum</p>
+          <p>{db.config.namaSekolah}</p>
+          <div className="h-16" />
+          <p className="font-semibold underline">{db.config.wakaKurikulum}</p>
+        </div>
+      </div>
+    </div>
+  );
+}

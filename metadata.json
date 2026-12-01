@@ -1,0 +1,6 @@
+{
+  "name": "SiKurma — Penilaian Kurikulum Merdeka",
+  "description": "Aplikasi pengelolaan penilaian formatif, sumatif, rekap leger, dan katrol nilai Kurikulum Merdeka untuk urusan kurikulum dan guru mata pelajaran.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
