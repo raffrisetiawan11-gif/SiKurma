@@ -7,10 +7,16 @@ import {
   FileSpreadsheet,
   FileText,
   LayoutDashboard,
+  LogOut,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import type { ActiveTab, RoleMode, SchoolConfig } from '../types/curriculum.ts';
+import type {
+  ActiveTab,
+  RoleMode,
+  SchoolConfig,
+  UserAccount,
+} from '../types/curriculum.ts';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -18,6 +24,8 @@ interface SidebarProps {
   roleMode: RoleMode;
   onChangeRoleMode: (role: RoleMode) => void;
   config: SchoolConfig;
+  currentUser: UserAccount | null;
+  onLogout: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -33,7 +41,12 @@ const NAV_ITEMS: Array<{
   { id: 'rekap_leger', label: 'Rekap & Leger', icon: FileSpreadsheet },
   { id: 'absensi_wali', label: 'Absensi & Wali Kelas', icon: CalendarCheck2 },
   { id: 'rapor_pts', label: 'Rapor Tengah Sem.', icon: FileText },
-  { id: 'katrol_nilai', label: 'Katrol Nilai', icon: SlidersHorizontal },
+  {
+    id: 'katrol_nilai',
+    label: 'Katrol Nilai',
+    icon: SlidersHorizontal,
+    kurikulumOnly: true,
+  },
   { id: 'master_data', label: 'Master Data', icon: Database, kurikulumOnly: true },
 ];
 
@@ -43,11 +56,16 @@ export function Sidebar({
   roleMode,
   onChangeRoleMode,
   config,
+  currentUser,
+  onLogout,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
+  const isKurikulumUser = currentUser?.role === 'kurikulum';
+  const effectiveRole: RoleMode = isKurikulumUser ? roleMode : 'guru';
+
   const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.kurikulumOnly || roleMode === 'kurikulum',
+    (item) => !item.kurikulumOnly || effectiveRole === 'kurikulum',
   );
 
   const sidebarBody = (
@@ -77,35 +95,37 @@ export function Sidebar({
         </button>
       </div>
 
-      <div className="px-4 pt-4 pb-2">
-        <p className="text-xs font-medium text-slate-500 mb-2 px-1">
-          Mode Akses Kerja
-        </p>
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-          <button
-            type="button"
-            onClick={() => onChangeRoleMode('kurikulum')}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              roleMode === 'kurikulum'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Kurikulum
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeRoleMode('guru')}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              roleMode === 'guru'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Guru Mapel
-          </button>
+      {isKurikulumUser && (
+        <div className="px-4 pt-4 pb-2">
+          <p className="text-xs font-medium text-slate-500 mb-2 px-1">
+            Mode Akses Kerja
+          </p>
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => onChangeRoleMode('kurikulum')}
+              className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                roleMode === 'kurikulum'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Kurikulum
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeRoleMode('guru')}
+              className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                roleMode === 'guru'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Guru Mapel
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Menu utama">
         {visibleItems.map((item) => {
@@ -136,15 +156,32 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="px-5 py-4 border-t border-slate-200 text-xs text-slate-500 space-y-1">
-        <p className="font-medium text-slate-700 truncate">
-          {roleMode === 'kurikulum' ? config.wakaKurikulum : 'Portal Guru Mapel'}
-        </p>
-        <p className="text-slate-400 truncate">
-          {roleMode === 'kurikulum'
-            ? 'Urusan Kurikulum Sekolah'
-            : 'Pengisian Formatif & Sumatif'}
-        </p>
+      <div className="px-4 py-4 border-t border-slate-200 text-xs text-slate-500 space-y-3">
+        <div>
+          <p className="font-semibold text-slate-800 truncate">
+            {currentUser?.nama ||
+              (effectiveRole === 'kurikulum'
+                ? config.wakaKurikulum
+                : 'Guru Mapel')}
+          </p>
+          <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5" title={currentUser?.email || ''}>
+            {currentUser?.email || (currentUser ? `@${currentUser.username}` : '')}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {currentUser?.role === 'kurikulum'
+              ? 'Urusan Kurikulum'
+              : 'Guru Mapel'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors whitespace-nowrap"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Keluar</span>
+        </button>
       </div>
     </div>
   );

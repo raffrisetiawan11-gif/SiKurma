@@ -111,6 +111,25 @@ export interface KatrolLog {
   appliedBy: string;
 }
 
+export interface UserAccount {
+  id: string;
+  username: string;
+  email?: string;
+  nama: string;
+  role: RoleMode;
+  subjectIds: string[];
+  waliClassId: string;
+  active: boolean;
+  claimedUid?: string | null;
+  createdAt: string;
+}
+
+export interface AuthStatus {
+  initialized: boolean;
+  hasUsers: boolean;
+  envPasscodeConfigured: boolean;
+}
+
 export interface DatabaseState {
   config: SchoolConfig;
   classes: Classroom[];
@@ -120,4 +139,5 @@ export interface DatabaseState {
   grades: GradeRecord[];
   katrolLogs: KatrolLog[];
   ptsMeta?: Record<string, PtsStudentMeta>;
+  users?: UserAccount[];
 }

@@ -1,0 +1,448 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Kurikulum administrator authorization marker keyed by Firebase Auth UID (PII-free).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Display name of the administrator.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin record was created."
+        }
+      },
+      "required": ["uid", "nama", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing email and claimed teacher/kurikulum role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email (lowercase).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "nama": {
+          "type": "string",
+          "description": "Full display name with academic titles.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["kurikulum", "guru"],
+          "description": "Role inside SiKurma."
+        },
+        "subjectIds": {
+          "type": "array",
+          "description": "Assigned subject IDs (max 50)."
+        },
+        "waliClassId": {
+          "type": "string",
+          "description": "Assigned homeroom class ID or empty string.",
+          "maxLength": 128
+        },
+        "inviteId": {
+          "type": "string",
+          "description": "SHA-256 hash ID referencing staffAccess invite or bootstrapped-admin.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether account is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "nama", "role", "subjectIds", "waliClassId", "inviteId", "active", "createdAt", "updatedAt"]
+    },
+    "StaffAccess": {
+      "title": "StaffAccess",
+      "description": "Admin-managed teacher invitation & authoritative RBAC assignment keyed by email SHA-256 hash.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "SHA-256 hex digest of lowercased Google email.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercased Google email address allowed to claim this profile.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "nama": {
+          "type": "string",
+          "description": "Teacher display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["kurikulum", "guru"],
+          "description": "Authorized role."
+        },
+        "subjectIds": {
+          "type": "array",
+          "description": "Authorized subject IDs (max 50)."
+        },
+        "waliClassId": {
+          "type": "string",
+          "description": "Authorized homeroom class ID or empty string.",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this staff member is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "email", "nama", "role", "subjectIds", "waliClassId", "active", "createdAt", "updatedAt"]
+    },
+    "StaffDirectory": {
+      "title": "StaffDirectory",
+      "description": "Admin-only directory map of registered staff invites and claimed UIDs.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "object",
+          "description": "Map keyed by inviteId containing staff invite metadata (max 200 entries)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["items", "updatedAt"]
+    },
+    "SchoolConfigDoc": {
+      "title": "SchoolConfigDoc",
+      "description": "Global school configuration and signatory identity.",
+      "type": "object",
+      "properties": {
+        "namaSekolah": {
+          "type": "string",
+          "description": "School name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "npsn": {
+          "type": "string",
+          "description": "National school ID.",
+          "maxLength": 30
+        },
+        "tahunAjaran": {
+          "type": "string",
+          "description": "Academic year.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "semester": {
+          "type": "string",
+          "enum": ["Ganjil", "Genap"],
+          "description": "Current semester."
+        },
+        "faseDefault": {
+          "type": "string",
+          "description": "Default Kurikulum Merdeka phase.",
+          "maxLength": 30
+        },
+        "kepalaSekolah": {
+          "type": "string",
+          "description": "Principal name.",
+          "maxLength": 120
+        },
+        "nipKepalaSekolah": {
+          "type": "string",
+          "description": "Principal NIP.",
+          "maxLength": 40
+        },
+        "wakaKurikulum": {
+          "type": "string",
+          "description": "Curriculum vice principal name.",
+          "maxLength": 120
+        },
+        "nipWakaKurikulum": {
+          "type": "string",
+          "description": "Curriculum vice principal NIP.",
+          "maxLength": 40
+        },
+        "kota": {
+          "type": "string",
+          "description": "City for report card signature.",
+          "maxLength": 80
+        },
+        "tanggalRaporPts": {
+          "type": "string",
+          "description": "PTS report issue date (YYYY-MM-DD).",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "namaSekolah",
+        "npsn",
+        "tahunAjaran",
+        "semester",
+        "faseDefault",
+        "kepalaSekolah",
+        "nipKepalaSekolah",
+        "wakaKurikulum",
+        "nipWakaKurikulum",
+        "kota",
+        "tanggalRaporPts",
+        "updatedAt"
+      ]
+    },
+    "SchoolCatalogDoc": {
+      "title": "SchoolCatalogDoc",
+      "description": "Admin-managed master catalog of classes and subjects.",
+      "type": "object",
+      "properties": {
+        "classes": {
+          "type": "object",
+          "description": "Map keyed by classId containing Classroom metadata (max 60)."
+        },
+        "subjects": {
+          "type": "object",
+          "description": "Map keyed by subjectId containing Subject metadata (max 60)."
+        },
+        "subjectOrder": {
+          "type": "array",
+          "description": "Ordered subject IDs (max 60)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["classes", "subjects", "subjectOrder", "updatedAt"]
+    },
+    "ClassStudentsDoc": {
+      "title": "ClassStudentsDoc",
+      "description": "Student roster for a specific class.",
+      "type": "object",
+      "properties": {
+        "classId": {
+          "type": "string",
+          "description": "Class ID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "students": {
+          "type": "object",
+          "description": "Map keyed by studentId containing Student records (max 200)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["classId", "students", "updatedAt"]
+    },
+    "ClassPtsMetaDoc": {
+      "title": "ClassPtsMetaDoc",
+      "description": "Homeroom attendance and PTS notes for students in a class.",
+      "type": "object",
+      "properties": {
+        "classId": {
+          "type": "string",
+          "description": "Class ID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "records": {
+          "type": "object",
+          "description": "Map keyed by studentId containing PtsStudentMeta (max 200)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["classId", "records", "updatedAt"]
+    },
+    "SubjectDataDoc": {
+      "title": "SubjectDataDoc",
+      "description": "Assessment columns and class submission flags for a subject.",
+      "type": "object",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "description": "Subject ID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assessments": {
+          "type": "object",
+          "description": "Map keyed by assessmentId containing AssessmentColumn objects (max 600)."
+        },
+        "submittedClassIds": {
+          "type": "array",
+          "description": "Class IDs whose grades are submitted to Kurikulum (max 60)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["subjectId", "assessments", "submittedClassIds", "updatedAt"]
+    },
+    "ClassSubjectGradesDoc": {
+      "title": "ClassSubjectGradesDoc",
+      "description": "Student scores and katrol overrides for one class-subject pair.",
+      "type": "object",
+      "properties": {
+        "classId": {
+          "type": "string",
+          "description": "Class ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Subject ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "records": {
+          "type": "object",
+          "description": "Map keyed by studentId containing { scores, catatanGuru } (max 200)."
+        },
+        "katrolScores": {
+          "type": "object",
+          "description": "Map keyed by studentId containing katrol numeric override or null (max 200)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["classId", "subjectId", "records", "katrolScores", "updatedAt"]
+    },
+    "KatrolLogsDoc": {
+      "title": "KatrolLogsDoc",
+      "description": "Audit log of recent katrol grade adjustments (max 50).",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Recent KatrolLog entries (max 50)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["items", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Secondary Kurikulum administrator records keyed by UID."
+    },
+    "/userProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Verified user profiles isolated per owner UID and admin."
+    },
+    "/staffAccess/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffAccess" },
+      "description": "Admin-managed staff invitations keyed by SHA-256(email)."
+    },
+    "/schoolStaff/directory": {
+      "schema": { "$ref": "#/entities/StaffDirectory" },
+      "description": "Admin-only directory of staff invitations."
+    },
+    "/school/config": {
+      "schema": { "$ref": "#/entities/SchoolConfigDoc" },
+      "description": "Global school configuration document."
+    },
+    "/school/catalog": {
+      "schema": { "$ref": "#/entities/SchoolCatalogDoc" },
+      "description": "Master catalog of classrooms and subjects."
+    },
+    "/school/katrolLogs": {
+      "schema": { "$ref": "#/entities/KatrolLogsDoc" },
+      "description": "Audit history of katrol grade adjustments."
+    },
+    "/classStudents/{classId}": {
+      "schema": { "$ref": "#/entities/ClassStudentsDoc" },
+      "description": "Student roster partitioned by classId."
+    },
+    "/classPtsMeta/{classId}": {
+      "schema": { "$ref": "#/entities/ClassPtsMetaDoc" },
+      "description": "Homeroom attendance and PTS notes partitioned by classId."
+    },
+    "/subjectData/{subjectId}": {
+      "schema": { "$ref": "#/entities/SubjectDataDoc" },
+      "description": "Assessment columns and submission status partitioned by subjectId."
+    },
+    "/classSubjectGrades/{pairId}": {
+      "schema": { "$ref": "#/entities/ClassSubjectGradesDoc" },
+      "description": "Student scores and katrol overrides keyed by {classId}__{subjectId}."
+    }
+  }
+}

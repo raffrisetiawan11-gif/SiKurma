@@ -19,9 +19,11 @@ import {
 import type {
   Classroom,
   DatabaseState,
+  RoleMode,
   SchoolConfig,
   Student,
   Subject,
+  UserAccount,
 } from '../types/curriculum.ts';
 import { validateAndNormalizeDatabase } from '../utils/backupValidation.ts';
 import { exportToCSV } from '../utils/calculations.ts';
@@ -32,9 +34,11 @@ import {
 import { sortSubjectsByCurriculum } from '../utils/subjectOrder.ts';
 import { StudentImportModal } from './StudentImportModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
+import { UserManagementTab } from './UserManagementTab.tsx';
 
 interface MasterDataViewProps {
   db: DatabaseState;
+  currentUser: UserAccount | null;
   onUpdateConfig: (cfg: SchoolConfig) => Promise<void>;
   onAddClass: (cls: Omit<Classroom, 'id'>) => Promise<void>;
   onUpdateClass: (id: string, cls: Partial<Classroom>) => Promise<void>;
@@ -60,12 +64,32 @@ interface MasterDataViewProps {
   onReorderSubjects: (orderedIds: string[], toastMsg?: string) => Promise<void>;
   onSyncMissingAssessments: () => Promise<void>;
   onRestoreDatabase: (state: DatabaseState) => Promise<void>;
+  onCreateUser: (payload: {
+    email: string;
+    nama: string;
+    role: RoleMode;
+    subjectIds: string[];
+    waliClassId: string;
+    active: boolean;
+  }) => Promise<void>;
+  onUpdateUser: (
+    id: string,
+    payload: {
+      nama?: string;
+      role?: RoleMode;
+      subjectIds?: string[];
+      waliClassId?: string;
+      active?: boolean;
+    },
+  ) => Promise<void>;
+  onDeleteUser: (id: string) => Promise<void>;
 }
 
-type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'sekolah' | 'backup';
+type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'users' | 'sekolah' | 'backup';
 
 export function MasterDataView({
   db,
+  currentUser,
   onUpdateConfig,
   onAddClass,
   onUpdateClass,
@@ -80,6 +104,9 @@ export function MasterDataView({
   onReorderSubjects,
   onSyncMissingAssessments,
   onRestoreDatabase,
+  onCreateUser,
+  onUpdateUser,
+  onDeleteUser,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
   const [filterClassId, setFilterClassId] = useState<string>(
@@ -173,7 +200,8 @@ export function MasterDataView({
         .replace(/^_+|_+$/g, '') || 'Sekolah';
     const dateStr = new Date().toISOString().slice(0, 10);
     const filename = `Backup_SiKurma_${slug}_${dateStr}.json`;
-    const blob = new Blob([JSON.stringify(db, null, 2)], {
+    const { users: _omitUsers, ...cleanBackup } = db;
+    const blob = new Blob([JSON.stringify(cleanBackup, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -412,6 +440,7 @@ export function MasterDataView({
               ['siswa', 'Siswa per Kelas'],
               ['kelas', 'Data Kelas'],
               ['mapel', 'Mata Pelajaran & Guru'],
+              ['users', 'Akun Guru'],
               ['sekolah', 'Profil Sekolah'],
               ['backup', 'Backup & Pulihkan'],
             ] as Array<[MasterSubTab, string]>
@@ -1141,6 +1170,18 @@ export function MasterDataView({
             </button>
           </div>
         </form>
+      )}
+
+      {/* TAB 4: AKUN GURU & PENGGUNA */}
+      {subTab === 'users' && (
+        <UserManagementTab
+          db={db}
+          users={db.users ?? []}
+          currentUser={currentUser}
+          onCreateUser={onCreateUser}
+          onUpdateUser={onUpdateUser}
+          onDeleteUser={onDeleteUser}
+        />
       )}
 
       {/* TAB 5: BACKUP & PULIHKAN DATA */}

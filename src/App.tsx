@@ -1,5 +1,38 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { Menu } from 'lucide-react';
+import { auth, googleProvider } from './firebase.ts';
+import {
+  StaffAccessError,
+  addAssessmentDoc,
+  addClassDoc,
+  addStudentDoc,
+  addSubjectDoc,
+  applyAssessmentTemplateDoc,
+  applyKatrolDoc,
+  bulkAddStudentsDoc,
+  createStaffInviteDoc,
+  deleteAssessmentDoc,
+  deleteClassDoc,
+  deleteStaffInviteDoc,
+  deleteStudentDoc,
+  deleteSubjectDoc,
+  ensureInitialFirestoreDatabase,
+  reorderSubjectsDoc,
+  resetKatrolDoc,
+  resolveSignedInStaff,
+  saveGradesBatchDoc,
+  savePtsMetaBatchDoc,
+  seedFullDatabaseToFirestore,
+  subscribeSchoolState,
+  toggleSubmitSubjectDoc,
+  updateAssessmentDoc,
+  updateClassDoc,
+  updateSchoolConfigDoc,
+  updateStaffInviteDoc,
+  updateStudentDoc,
+  updateSubjectDoc,
+} from './services/firestoreSync.ts';
 import type {
   ActiveTab,
   AssessmentColumn,
@@ -11,32 +44,37 @@ import type {
   SchoolConfig,
   Student,
   Subject,
+  UserAccount,
 } from './types/curriculum.ts';
 import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
 import { KatrolView } from './components/KatrolView.tsx';
 import { LegerView } from './components/LegerView.tsx';
+import { LoginScreen } from './components/LoginScreen.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
-import { executeLocalRequest, loadLocalDatabase } from './utils/localStore.ts';
 
 export default function App() {
   const [db, setDb] = useState<DatabaseState | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [useLocalMode, setUseLocalMode] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [authenticating, setAuthenticating] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
 
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [roleMode, setRoleMode] = useState<RoleMode>('kurikulum');
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [selectedClassId, setSelectedClassId] = useState<string>('cls-7a');
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('sub-mat');
-
+  const [selectedClassId, setSelectedClassId] = useState<string>('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const unsubscribeSchoolRef = useRef<(() => void) | null>(null);
+  const greetedUidRef = useRef<string | null>(null);
 
   const pushToast = useCallback(
     (type: ToastMessage['type'], text: string) => {
@@ -65,104 +103,169 @@ export default function App() {
         ? prev
         : data.subjects[0]?.id ?? '',
     );
-    setError(null);
   }, []);
 
-  const fetchState = useCallback(async () => {
-    if (useLocalMode) {
-      applyLoadedState(loadLocalDatabase());
-      setLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1500);
-
-    try {
-      const res = await fetch('/api/state', { signal: controller.signal });
-      const contentType = res.headers.get('content-type') ?? '';
-      if (!res.ok || !contentType.includes('application/json')) {
-        setUseLocalMode(true);
-        applyLoadedState(loadLocalDatabase());
-        return;
-      }
-      const data = (await res.json()) as DatabaseState;
-      if (
-        !data ||
-        !Array.isArray(data.classes) ||
-        !Array.isArray(data.students) ||
-        !Array.isArray(data.subjects)
-      ) {
-        setUseLocalMode(true);
-        applyLoadedState(loadLocalDatabase());
-        return;
-      }
-      applyLoadedState(data);
-    } catch {
-      setUseLocalMode(true);
-      applyLoadedState(loadLocalDatabase());
-    } finally {
-      window.clearTimeout(timer);
-      setLoading(false);
-    }
-  }, [useLocalMode, applyLoadedState]);
-
   useEffect(() => {
-    fetchState();
-  }, [fetchState]);
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (unsubscribeSchoolRef.current) {
+        unsubscribeSchoolRef.current();
+        unsubscribeSchoolRef.current = null;
+      }
 
-  const apiCall = async (
-    url: string,
-    method: string,
-    body?: unknown,
-    successMsg?: string,
-  ) => {
+      if (!fbUser) {
+        setCurrentUser(null);
+        setDb(null);
+        greetedUidRef.current = null;
+        setAuthenticating(false);
+        setAuthReady(true);
+        return;
+      }
+
+      setAuthenticating(true);
+      setAuthError(null);
+
+      try {
+        const resolved = await resolveSignedInStaff(fbUser);
+        await ensureInitialFirestoreDatabase(
+          fbUser,
+          resolved.user.role === 'kurikulum',
+        );
+
+        setCurrentUser(resolved.user);
+        setRoleMode(resolved.user.role);
+
+        if (resolved.user.role === 'guru') {
+          setActiveTab((prev) =>
+            prev === 'master_data' || prev === 'katrol_nilai'
+              ? 'input_nilai'
+              : prev,
+          );
+          if (resolved.user.subjectIds.length > 0) {
+            setSelectedSubjectId(resolved.user.subjectIds[0]);
+          }
+          if (resolved.user.waliClassId) {
+            setSelectedClassId(resolved.user.waliClassId);
+          }
+        }
+
+        unsubscribeSchoolRef.current = subscribeSchoolState({
+          currentUser: resolved.user,
+          inviteId: resolved.inviteId,
+          onStateChange: applyLoadedState,
+          onUserChange: (nextUser) => {
+            setCurrentUser(nextUser);
+            setRoleMode((prev) => (nextUser.role === 'kurikulum' ? prev : 'guru'));
+          },
+          onRevoked: async (reason) => {
+            setAuthError(reason);
+            await signOut(auth);
+          },
+          onError: (err) => {
+            setFatalError(err);
+          },
+        });
+
+        if (greetedUidRef.current !== resolved.user.id) {
+          greetedUidRef.current = resolved.user.id;
+          pushToast('success', `Selamat datang, ${resolved.user.nama}.`);
+        }
+      } catch (err) {
+        if (err instanceof StaffAccessError) {
+          setAuthError(err.message);
+          await signOut(auth);
+        } else {
+          const wrapped = err instanceof Error ? err : new Error(String(err));
+          setFatalError(wrapped);
+        }
+      } finally {
+        setAuthenticating(false);
+        setAuthReady(true);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+      if (unsubscribeSchoolRef.current) {
+        unsubscribeSchoolRef.current();
+        unsubscribeSchoolRef.current = null;
+      }
+    };
+  }, [applyLoadedState, pushToast]);
+
+  if (fatalError) {
+    throw fatalError;
+  }
+
+  const handleGoogleSignIn = useCallback(async () => {
+    setAuthError(null);
+    setAuthenticating(true);
     try {
-      if (useLocalMode) {
-        executeLocalRequest(url, method, body);
-        applyLoadedState(loadLocalDatabase());
-        if (successMsg) pushToast('success', successMsg);
-        return;
+      await signInWithPopup(auth, googleProvider);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Jendela login Google ditutup sebelum selesai. Silakan coba kembali.');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Browser memblokir jendela login Google. Izinkan pop-up untuk situs ini.');
+      } else {
+        setAuthError(
+          err instanceof Error ? err.message : 'Gagal masuk dengan akun Google.',
+        );
       }
+      setAuthenticating(false);
+    }
+  }, []);
 
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      });
-      const contentType = res.headers.get('content-type') ?? '';
-      if (!contentType.includes('application/json') && (res.status === 404 || res.ok)) {
-        setUseLocalMode(true);
-        executeLocalRequest(url, method, body);
-        applyLoadedState(loadLocalDatabase());
-        if (successMsg) pushToast('success', successMsg);
-        return;
-      }
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(errData.error ?? 'Operasi gagal diproses.');
-      }
-      await fetchState();
+  const handleLogout = useCallback(async () => {
+    setAuthError(null);
+    setRoleMode('kurikulum');
+    setActiveTab('dashboard');
+    setMobileMenuOpen(false);
+    await signOut(auth);
+  }, []);
+
+  const runMutation = async (
+    action: () => Promise<void>,
+    successMsg?: string,
+  ): Promise<void> => {
+    try {
+      await action();
       if (successMsg) pushToast('success', successMsg);
     } catch (err) {
-      pushToast(
-        'error',
-        err instanceof Error ? err.message : 'Terjadi kesalahan jaringan.',
-      );
+      const raw = err instanceof Error ? err.message : 'Operasi gagal diproses.';
+      let friendly = raw;
+      try {
+        const parsed = JSON.parse(raw) as { error?: string };
+        if (parsed?.error) {
+          if (parsed.error.toLowerCase().includes('missing or insufficient permissions')) {
+            setFatalError(err instanceof Error ? err : new Error(raw));
+            return;
+          }
+          friendly = parsed.error;
+        }
+      } catch {
+        // Non-JSON validation error (e.g., duplicate email)
+      }
+      pushToast('error', friendly);
       throw err;
     }
   };
 
   const handleChangeRoleMode = (nextRole: RoleMode) => {
+    if (currentUser?.role !== 'kurikulum') return;
     setRoleMode(nextRole);
-    if (nextRole === 'guru' && activeTab === 'master_data') {
+    if (
+      nextRole === 'guru' &&
+      (activeTab === 'master_data' || activeTab === 'katrol_nilai')
+    ) {
       setActiveTab('input_nilai');
     }
   };
 
-  if (loading) {
+  if (!authReady || (authenticating && !currentUser)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
         <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-3">
@@ -174,28 +277,50 @@ export default function App() {
     );
   }
 
-  if (error || !db) {
+  if (!currentUser) {
+    return (
+      <>
+        <LoginScreen
+          authenticating={authenticating}
+          errorMsg={authError}
+          onGoogleSignIn={handleGoogleSignIn}
+        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  if (!db) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-md bg-white border border-red-200 rounded-xl p-6 space-y-4">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-4">
           <h2 className="font-display text-lg font-semibold text-slate-900">
-            Gagal Memuat Aplikasi
+            Menyiapkan Data Cloud Sekolah...
           </h2>
-          <p className="text-sm text-slate-600">{error}</p>
+          {currentUser.role === 'guru' ? (
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Database sekolah belum diinisialisasi. Minta admin Urusan Kurikulum masuk terlebih dahulu untuk mengaktifkan data sekolah pertama kali.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <div className="h-3.5 w-full bg-slate-100 rounded animate-pulse" />
+              <div className="h-3.5 w-3/4 bg-slate-100 rounded animate-pulse" />
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => {
-              setLoading(true);
-              fetchState();
-            }}
-            className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            onClick={handleLogout}
+            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
           >
-            Muat Ulang
+            Keluar
           </button>
         </div>
       </div>
     );
   }
+
+  const effectiveRole: RoleMode =
+    currentUser.role === 'kurikulum' ? roleMode : 'guru';
 
   const tabLabels: Record<ActiveTab, string> = {
     dashboard: 'Beranda & Pemantauan',
@@ -212,15 +337,16 @@ export default function App() {
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        roleMode={roleMode}
+        roleMode={effectiveRole}
         onChangeRoleMode={handleChangeRoleMode}
         config={db.config}
+        currentUser={currentUser}
+        onLogout={handleLogout}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Contextual Top Bar */}
         <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -233,7 +359,9 @@ export default function App() {
             </button>
             <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 truncate">
               <span className="font-medium text-slate-700 whitespace-nowrap">
-                {roleMode === 'kurikulum' ? 'Urusan Kurikulum' : 'Guru Mapel'}
+                {effectiveRole === 'kurikulum'
+                  ? 'Urusan Kurikulum'
+                  : currentUser.nama}
               </span>
               <span aria-hidden="true">/</span>
               <span className="text-slate-900 font-medium truncate">
@@ -253,7 +381,7 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardView
               db={db}
-              roleMode={roleMode}
+              roleMode={effectiveRole}
               onNavigateTab={setActiveTab}
               onNavigateToGradebook={(classId, subjectId) => {
                 setSelectedClassId(classId);
@@ -266,16 +394,15 @@ export default function App() {
           {activeTab === 'input_nilai' && (
             <GradebookView
               db={db}
+              currentUser={currentUser}
               selectedClassId={selectedClassId}
               selectedSubjectId={selectedSubjectId}
               onChangeClass={setSelectedClassId}
               onChangeSubject={setSelectedSubjectId}
               onSaveGrades={(classId, subjectId, records) =>
-                apiCall(
-                  '/api/grades/batch',
-                  'PUT',
-                  { classId, subjectId, records },
-                  'Nilai siswa berhasil disimpan.',
+                runMutation(
+                  () => saveGradesBatchDoc(classId, subjectId, records, db),
+                  'Nilai siswa berhasil disimpan ke cloud.',
                 )
               }
               onAddAssessment={(
@@ -283,44 +410,34 @@ export default function App() {
                   applyToAllClasses?: boolean;
                 },
               ) =>
-                apiCall(
-                  '/api/assessments',
-                  'POST',
-                  payload,
+                runMutation(
+                  () => addAssessmentDoc(payload, db),
                   payload.applyToAllClasses
                     ? 'Komponen penilaian ditambahkan ke seluruh kelas.'
                     : 'Komponen penilaian ditambahkan.',
                 )
               }
               onApplyDefaultAssessments={(payload) =>
-                apiCall(
-                  '/api/assessments/apply-template',
-                  'POST',
-                  payload,
+                runMutation(
+                  () => applyAssessmentTemplateDoc(payload, db),
                   'Komponen penilaian standar (TP 1–2, LM 1–2, SAS) berhasil dibuat.',
                 )
               }
               onUpdateAssessment={(id, payload) =>
-                apiCall(
-                  `/api/assessments/${id}`,
-                  'PUT',
-                  payload,
+                runMutation(
+                  () => updateAssessmentDoc(id, payload, db),
                   'Komponen penilaian diperbarui.',
                 )
               }
               onDeleteAssessment={(id) =>
-                apiCall(
-                  `/api/assessments/${id}`,
-                  'DELETE',
-                  undefined,
+                runMutation(
+                  () => deleteAssessmentDoc(id, db),
                   'Komponen penilaian dihapus.',
                 )
               }
               onToggleSubmit={(subjectId, classId, submitted) =>
-                apiCall(
-                  `/api/subjects/${subjectId}/submit`,
-                  'POST',
-                  { classId, submitted },
+                runMutation(
+                  () => toggleSubmitSubjectDoc(subjectId, classId, submitted, db),
                   submitted
                     ? 'Nilai kelas telah disetor ke Urusan Kurikulum.'
                     : 'Status setoran dibuka kembali ke draf.',
@@ -340,13 +457,12 @@ export default function App() {
           {activeTab === 'absensi_wali' && (
             <AbsensiWaliView
               db={db}
+              currentUser={currentUser}
               selectedClassId={selectedClassId}
               onChangeClass={setSelectedClassId}
               onBatchSavePtsMeta={(records) =>
-                apiCall(
-                  '/api/pts-meta/batch',
-                  'PUT',
-                  { records },
+                runMutation(
+                  () => savePtsMetaBatchDoc(records, db),
                   'Seluruh data absensi & catatan wali kelas berhasil disimpan.',
                 )
               }
@@ -357,21 +473,18 @@ export default function App() {
           {activeTab === 'rapor_pts' && (
             <RaporPtsView
               db={db}
+              currentUser={currentUser}
               selectedClassId={selectedClassId}
               onChangeClass={setSelectedClassId}
               onSavePtsMeta={(studentId, meta) =>
-                apiCall(
-                  `/api/pts-meta/${studentId}`,
-                  'PUT',
-                  meta,
+                runMutation(
+                  () => savePtsMetaBatchDoc([{ studentId, ...meta }], db),
                   'Absensi dan catatan wali kelas berhasil disimpan.',
                 )
               }
               onUpdateConfig={(cfg: SchoolConfig) =>
-                apiCall(
-                  '/api/config',
-                  'PUT',
-                  cfg,
+                runMutation(
+                  () => updateSchoolConfigDoc(cfg),
                   'Pengaturan kota & tanggal rapor berhasil disimpan.',
                 )
               }
@@ -379,7 +492,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'katrol_nilai' && (
+          {activeTab === 'katrol_nilai' && effectiveRole === 'kurikulum' && (
             <KatrolView
               db={db}
               selectedClassId={selectedClassId}
@@ -395,97 +508,64 @@ export default function App() {
                 avgBefore: number;
                 avgAfter: number;
               }) =>
-                apiCall(
-                  '/api/katrol/apply',
-                  'POST',
-                  {
-                    ...payload,
-                    appliedBy:
-                      roleMode === 'kurikulum'
-                        ? db.config.wakaKurikulum
-                        : 'Guru Mapel',
-                  },
+                runMutation(
+                  () =>
+                    applyKatrolDoc(
+                      {
+                        ...payload,
+                        appliedBy: currentUser.nama || db.config.wakaKurikulum,
+                      },
+                      db,
+                    ),
                   'Katrol nilai berhasil diterapkan ke Leger.',
                 )
               }
               onResetKatrol={(classId, subjectId) =>
-                apiCall(
-                  '/api/katrol/reset',
-                  'POST',
-                  { classId, subjectId },
+                runMutation(
+                  () => resetKatrolDoc(classId, subjectId, db),
                   'Nilai dikembalikan ke nilai murni asli.',
                 )
               }
             />
           )}
 
-          {activeTab === 'master_data' && (
+          {activeTab === 'master_data' && effectiveRole === 'kurikulum' && (
             <MasterDataView
               db={db}
+              currentUser={currentUser}
               onUpdateConfig={(cfg: SchoolConfig) =>
-                apiCall(
-                  '/api/config',
-                  'PUT',
-                  cfg,
+                runMutation(
+                  () => updateSchoolConfigDoc(cfg),
                   'Profil sekolah berhasil diperbarui.',
                 )
               }
               onAddClass={(cls: Omit<Classroom, 'id'>) =>
-                apiCall('/api/classes', 'POST', cls, 'Kelas baru ditambahkan.')
+                runMutation(
+                  () => addClassDoc(cls, db),
+                  'Kelas baru ditambahkan.',
+                )
               }
               onUpdateClass={(id, cls) =>
-                apiCall(
-                  `/api/classes/${id}`,
-                  'PUT',
-                  cls,
+                runMutation(
+                  () => updateClassDoc(id, cls, db),
                   'Data kelas diperbarui.',
                 )
               }
               onDeleteClass={(id) =>
-                apiCall(`/api/classes/${id}`, 'DELETE', undefined, 'Kelas dihapus.')
+                runMutation(
+                  () => deleteClassDoc(id, db),
+                  'Kelas dihapus.',
+                )
               }
               onAddStudent={(stu: Omit<Student, 'id'>) =>
-                apiCall('/api/students', 'POST', stu, 'Siswa baru ditambahkan.')
+                runMutation(
+                  () => addStudentDoc(stu, db),
+                  'Siswa baru ditambahkan.',
+                )
               }
               onBulkAddStudents={async (payload) => {
                 try {
-                  let summary: {
-                    createdCount: number;
-                    skippedCount: number;
-                    createdClassesCount: number;
-                  };
-                  if (useLocalMode) {
-                    summary = executeLocalRequest(
-                      '/api/students/bulk',
-                      'POST',
-                      payload,
-                    ) as typeof summary;
-                    applyLoadedState(loadLocalDatabase());
-                  } else {
-                    const res = await fetch('/api/students/bulk', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(payload),
-                    });
-                    const contentType = res.headers.get('content-type') ?? '';
-                    if (!contentType.includes('application/json') && (res.status === 404 || res.ok)) {
-                      setUseLocalMode(true);
-                      summary = executeLocalRequest(
-                        '/api/students/bulk',
-                        'POST',
-                        payload,
-                      ) as typeof summary;
-                      applyLoadedState(loadLocalDatabase());
-                    } else if (!res.ok) {
-                      const errData = (await res.json().catch(() => ({}))) as {
-                        error?: string;
-                      };
-                      throw new Error(errData.error ?? 'Gagal mengimpor siswa.');
-                    } else {
-                      summary = (await res.json()) as typeof summary;
-                      await fetchState();
-                    }
-                  }
+                  const summary = await bulkAddStudentsDoc(payload, db);
                   const parts = [`${summary.createdCount} siswa diimpor`];
                   if (summary.createdClassesCount > 0) {
                     parts.push(`${summary.createdClassesCount} kelas baru dibuat`);
@@ -503,67 +583,69 @@ export default function App() {
                 }
               }}
               onUpdateStudent={(id, stu) =>
-                apiCall(
-                  `/api/students/${id}`,
-                  'PUT',
-                  stu,
+                runMutation(
+                  () => updateStudentDoc(id, stu, db),
                   'Data siswa diperbarui.',
                 )
               }
               onDeleteStudent={(id) =>
-                apiCall(
-                  `/api/students/${id}`,
-                  'DELETE',
-                  undefined,
+                runMutation(
+                  () => deleteStudentDoc(id, db),
                   'Data siswa dihapus.',
                 )
               }
               onAddSubject={(sub: Omit<Subject, 'id' | 'submittedClassIds'>) =>
-                apiCall(
-                  '/api/subjects',
-                  'POST',
-                  sub,
+                runMutation(
+                  () => addSubjectDoc(sub, db),
                   'Mata pelajaran & kolom penilaian standar berhasil ditambahkan.',
                 )
               }
               onUpdateSubject={(id, sub) =>
-                apiCall(
-                  `/api/subjects/${id}`,
-                  'PUT',
-                  sub,
+                runMutation(
+                  () => updateSubjectDoc(id, sub, db),
                   'Mata pelajaran diperbarui.',
                 )
               }
               onDeleteSubject={(id) =>
-                apiCall(
-                  `/api/subjects/${id}`,
-                  'DELETE',
-                  undefined,
+                runMutation(
+                  () => deleteSubjectDoc(id, db),
                   'Mata pelajaran dihapus.',
                 )
               }
               onReorderSubjects={(orderedIds, toastMsg) =>
-                apiCall(
-                  '/api/subjects/reorder',
-                  'PUT',
-                  { orderedIds },
+                runMutation(
+                  () => reorderSubjectsDoc(orderedIds, db),
                   toastMsg ?? 'Urutan mata pelajaran diperbarui.',
                 )
               }
               onSyncMissingAssessments={() =>
-                apiCall(
-                  '/api/assessments/apply-template',
-                  'POST',
-                  { applyAllEmpty: true },
+                runMutation(
+                  () => applyAssessmentTemplateDoc({ applyAllEmpty: true }, db),
                   'Komponen penilaian standar berhasil dilengkapi untuk seluruh kelas & mapel.',
                 )
               }
               onRestoreDatabase={(restoredState) =>
-                apiCall(
-                  '/api/restore',
-                  'POST',
-                  restoredState,
-                  'Seluruh data sekolah berhasil dipulihkan dari file backup.',
+                runMutation(
+                  () => seedFullDatabaseToFirestore(restoredState, db),
+                  'Seluruh data sekolah berhasil dipulihkan ke database cloud.',
+                )
+              }
+              onCreateUser={(payload) =>
+                runMutation(
+                  () => createStaffInviteDoc(payload, db.users ?? []),
+                  `Akses ${payload.email} berhasil ditambahkan.`,
+                )
+              }
+              onUpdateUser={(id, payload) =>
+                runMutation(
+                  () => updateStaffInviteDoc(id, payload, db.users ?? []),
+                  'Data akun pengguna diperbarui.',
+                )
+              }
+              onDeleteUser={(id) =>
+                runMutation(
+                  () => deleteStaffInviteDoc(id),
+                  'Akses pengguna dihapus.',
                 )
               }
             />

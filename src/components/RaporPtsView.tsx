@@ -13,6 +13,7 @@ import type {
   PtsStudentMeta,
   SchoolConfig,
   Student,
+  UserAccount,
 } from '../types/curriculum.ts';
 import {
   calculateStudentSubjectSummary,
@@ -23,6 +24,7 @@ import {
 
 interface RaporPtsViewProps {
   db: DatabaseState;
+  currentUser?: UserAccount | null;
   selectedClassId: string;
   onChangeClass: (classId: string) => void;
   onSavePtsMeta: (studentId: string, meta: PtsStudentMeta) => Promise<void>;
@@ -58,13 +60,33 @@ function formatTanggalIndonesiaDefault(): string {
 
 export function RaporPtsView({
   db,
+  currentUser,
   selectedClassId,
   onChangeClass,
   onSavePtsMeta,
   onUpdateConfig,
   onOpenAbsensiWali,
 }: RaporPtsViewProps) {
-  const currentClass = db.classes.find((c) => c.id === selectedClassId);
+  const isGuru = currentUser?.role === 'guru';
+  const allowedClasses = useMemo(() => {
+    if (isGuru) {
+      if (!currentUser?.waliClassId) return [];
+      return db.classes.filter((c) => c.id === currentUser.waliClassId);
+    }
+    return db.classes;
+  }, [currentUser, db.classes, isGuru]);
+
+  useEffect(() => {
+    if (
+      isGuru &&
+      allowedClasses.length > 0 &&
+      !allowedClasses.some((c) => c.id === selectedClassId)
+    ) {
+      onChangeClass(allowedClasses[0].id);
+    }
+  }, [allowedClasses, isGuru, onChangeClass, selectedClassId]);
+
+  const currentClass = allowedClasses.find((c) => c.id === selectedClassId);
 
   const classStudents = useMemo(
     () => db.students.filter((s) => s.classId === selectedClassId),
@@ -306,6 +328,19 @@ export function RaporPtsView({
     }
   };
 
+  if (isGuru && !currentUser?.waliClassId) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
+        <p className="text-sm font-medium text-slate-900">
+          Rapor Tengah Semester Khusus Wali Kelas &amp; Kurikulum
+        </p>
+        <p className="text-xs text-slate-500">
+          Akun @{currentUser?.username} belum ditugaskan sebagai wali kelas. Hubungi Urusan Kurikulum jika Anda wali kelas untuk mengaktifkan pencetakan rapor kelas.
+        </p>
+      </div>
+    );
+  }
+
   if (!currentClass) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
@@ -372,7 +407,7 @@ export function RaporPtsView({
               onChange={(e) => onChangeClass(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
-              {db.classes.map((cls) => (
+              {allowedClasses.map((cls) => (
                 <option key={cls.id} value={cls.id}>
                   Kelas {cls.nama} — {cls.waliKelas}
                 </option>
@@ -485,42 +520,44 @@ export function RaporPtsView({
           </div>
         </div>
 
-        {/* Print Place & Date Settings */}
-        <div className="pt-3 border-t border-slate-200 flex flex-wrap items-end gap-3">
-          <div className="w-48">
-            <label className="block text-xs font-medium text-slate-500 mb-1">
-              Kota / Kabupaten Cetak
-            </label>
-            <input
-              type="text"
-              value={kotaInput}
-              onChange={(e) => setKotaInput(e.target.value)}
-              placeholder="Contoh: Surabaya"
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-            />
+        {/* Print Place & Date Settings (Kurikulum only to save config) */}
+        {!isGuru && (
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-end gap-3">
+            <div className="w-48">
+              <label className="block text-xs font-medium text-slate-500 mb-1">
+                Kota / Kabupaten Cetak
+              </label>
+              <input
+                type="text"
+                value={kotaInput}
+                onChange={(e) => setKotaInput(e.target.value)}
+                placeholder="Contoh: Surabaya"
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div className="w-56">
+              <label className="block text-xs font-medium text-slate-500 mb-1">
+                Tanggal Pembagian Rapor PTS
+              </label>
+              <input
+                type="text"
+                value={tanggalInput}
+                onChange={(e) => setTanggalInput(e.target.value)}
+                placeholder="15/10/2026"
+                className="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={savingPrintCfg}
+              onClick={handleSavePrintConfig}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingPrintCfg ? 'Menyimpan...' : 'Simpan Tanggal & Kota'}</span>
+            </button>
           </div>
-          <div className="w-56">
-            <label className="block text-xs font-medium text-slate-500 mb-1">
-              Tanggal Pembagian Rapor PTS
-            </label>
-            <input
-              type="text"
-              value={tanggalInput}
-              onChange={(e) => setTanggalInput(e.target.value)}
-              placeholder="15/10/2026"
-              className="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-            />
-          </div>
-          <button
-            type="button"
-            disabled={savingPrintCfg}
-            onClick={handleSavePrintConfig}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{savingPrintCfg ? 'Menyimpan...' : 'Simpan Tanggal & Kota'}</span>
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Attendance & Homeroom Note Editor for Selected Student */}

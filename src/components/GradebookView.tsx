@@ -16,6 +16,7 @@ import type {
   AssessmentColumn,
   AssessmentType,
   DatabaseState,
+  UserAccount,
 } from '../types/curriculum.ts';
 import {
   calculateStudentSubjectSummary,
@@ -28,6 +29,7 @@ import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
 interface GradebookViewProps {
   db: DatabaseState;
+  currentUser?: UserAccount | null;
   selectedClassId: string;
   selectedSubjectId: string;
   onChangeClass: (classId: string) => void;
@@ -70,6 +72,7 @@ const JENIS_LABEL: Record<AssessmentType, string> = {
 
 export function GradebookView({
   db,
+  currentUser,
   selectedClassId,
   selectedSubjectId,
   onChangeClass,
@@ -81,8 +84,25 @@ export function GradebookView({
   onDeleteAssessment,
   onToggleSubmit,
 }: GradebookViewProps) {
+  const allowedSubjects = useMemo(() => {
+    if (currentUser?.role === 'guru') {
+      return db.subjects.filter((s) => currentUser.subjectIds.includes(s.id));
+    }
+    return db.subjects;
+  }, [currentUser, db.subjects]);
+
+  useEffect(() => {
+    if (
+      currentUser?.role === 'guru' &&
+      allowedSubjects.length > 0 &&
+      !allowedSubjects.some((s) => s.id === selectedSubjectId)
+    ) {
+      onChangeSubject(allowedSubjects[0].id);
+    }
+  }, [allowedSubjects, currentUser, onChangeSubject, selectedSubjectId]);
+
   const currentClass = db.classes.find((c) => c.id === selectedClassId);
-  const currentSubject = db.subjects.find((s) => s.id === selectedSubjectId);
+  const currentSubject = allowedSubjects.find((s) => s.id === selectedSubjectId);
 
   const classStudents = useMemo(
     () => db.students.filter((s) => s.classId === selectedClassId),
@@ -453,6 +473,19 @@ export function GradebookView({
     );
   };
 
+  if (currentUser?.role === 'guru' && allowedSubjects.length === 0) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
+        <p className="text-sm font-medium text-slate-900">
+          Belum Ada Mata Pelajaran yang Ditugaskan
+        </p>
+        <p className="text-xs text-slate-500">
+          Hubungi Urusan Kurikulum agar mata pelajaran Anda ditambahkan pada akun @{currentUser.username} di menu Master Data → Akun Guru.
+        </p>
+      </div>
+    );
+  }
+
   if (!currentClass || !currentSubject) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
@@ -662,7 +695,7 @@ export function GradebookView({
               onChange={(e) => onChangeSubject(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
-              {db.subjects.map((sub) => (
+              {allowedSubjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
                   {sub.nama} — {sub.guruPengampu}
                 </option>

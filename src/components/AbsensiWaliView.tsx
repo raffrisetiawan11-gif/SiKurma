@@ -8,11 +8,16 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import type { DatabaseState, PtsStudentMeta } from '../types/curriculum.ts';
+import type {
+  DatabaseState,
+  PtsStudentMeta,
+  UserAccount,
+} from '../types/curriculum.ts';
 import { calculateStudentSubjectSummary } from '../utils/calculations.ts';
 
 interface AbsensiWaliViewProps {
   db: DatabaseState;
+  currentUser?: UserAccount | null;
   selectedClassId: string;
   onChangeClass: (classId: string) => void;
   onBatchSavePtsMeta: (
@@ -43,12 +48,32 @@ function buildDefaultAutoNote(
 
 export function AbsensiWaliView({
   db,
+  currentUser,
   selectedClassId,
   onChangeClass,
   onBatchSavePtsMeta,
   onOpenRaporPts,
 }: AbsensiWaliViewProps) {
-  const currentClass = db.classes.find((c) => c.id === selectedClassId);
+  const isGuru = currentUser?.role === 'guru';
+  const allowedClasses = useMemo(() => {
+    if (isGuru) {
+      if (!currentUser?.waliClassId) return [];
+      return db.classes.filter((c) => c.id === currentUser.waliClassId);
+    }
+    return db.classes;
+  }, [currentUser, db.classes, isGuru]);
+
+  useEffect(() => {
+    if (
+      isGuru &&
+      allowedClasses.length > 0 &&
+      !allowedClasses.some((c) => c.id === selectedClassId)
+    ) {
+      onChangeClass(allowedClasses[0].id);
+    }
+  }, [allowedClasses, isGuru, onChangeClass, selectedClassId]);
+
+  const currentClass = allowedClasses.find((c) => c.id === selectedClassId);
 
   const classStudents = useMemo(
     () => db.students.filter((s) => s.classId === selectedClassId),
@@ -430,6 +455,19 @@ export function AbsensiWaliView({
     }
   };
 
+  if (isGuru && !currentUser?.waliClassId) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
+        <p className="text-sm font-medium text-slate-900">
+          Halaman Khusus Wali Kelas &amp; Urusan Kurikulum
+        </p>
+        <p className="text-xs text-slate-500">
+          Akun {currentUser?.nama || currentUser?.email || currentUser?.username} belum ditugaskan sebagai wali kelas. Hubungi Urusan Kurikulum jika Anda wali kelas dari suatu rombongan belajar.
+        </p>
+      </div>
+    );
+  }
+
   if (!currentClass) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
@@ -522,7 +560,7 @@ export function AbsensiWaliView({
               onChange={(e) => onChangeClass(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
-              {db.classes.map((cls) => (
+              {allowedClasses.map((cls) => (
                 <option key={cls.id} value={cls.id}>
                   Kelas {cls.nama} — {cls.waliKelas}
                 </option>

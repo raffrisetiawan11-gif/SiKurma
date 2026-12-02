@@ -11,16 +11,134 @@ import type {
   KatrolLog,
   KatrolMethod,
   KatrolParams,
+  RoleMode,
   SchoolConfig,
   Student,
   Subject,
+  UserAccount,
 } from '../types/curriculum.ts';
 
 const STORAGE_KEY = 'sikurma_db_v1';
+const USERS_STORAGE_KEY = 'sikurma_local_users_v1';
 let memoryFallbackDb: DatabaseState | null = null;
+let memoryFallbackUsers: StoredLocalUser[] = [];
+// In-memory session map for static fallback mode (never written to storage)
+const localSessions = new Map<string, string>();
+
+interface StoredLocalUser extends UserAccount {
+  passwordHash: string;
+}
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function normalizeUsername(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .slice(0, 40);
+}
+
+function isValidUsername(username: string): boolean {
+  return /^[a-z0-9._-]{3,40}$/.test(username);
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function hashLocalPassword(password: string): Promise<string> {
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+  const saltHex = toHex(saltBytes);
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    256,
+  );
+  return `${saltHex}:${toHex(new Uint8Array(bits))}`;
+}
+
+async function verifyLocalPassword(
+  password: string,
+  stored: string,
+): Promise<boolean> {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [saltHex, expectedHex] = parts;
+  if (!saltHex || !expectedHex || saltHex.length % 2 !== 0) return false;
+  const saltBytes = new Uint8Array(saltHex.length / 2);
+  for (let i = 0; i < saltBytes.length; i++) {
+    saltBytes[i] = parseInt(saltHex.slice(i * 2, i * 2 + 2), 16);
+  }
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    256,
+  );
+  const actualHex = toHex(new Uint8Array(bits));
+  if (actualHex.length !== expectedHex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actualHex.length; i++) {
+    diff |= actualHex.charCodeAt(i) ^ expectedHex.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function toPublicUser(u: StoredLocalUser): UserAccount {
+  return {
+    id: u.id,
+    username: u.username,
+    nama: u.nama,
+    role: u.role,
+    subjectIds: Array.isArray(u.subjectIds) ? u.subjectIds : [],
+    waliClassId: u.waliClassId ?? '',
+    active: u.active,
+    createdAt: u.createdAt,
+  };
+}
+
+function loadLocalUsers(): StoredLocalUser[] {
+  try {
+    const raw = window.localStorage.getItem(USERS_STORAGE_KEY);
+    if (!raw) return memoryFallbackUsers;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      memoryFallbackUsers = parsed as StoredLocalUser[];
+      return memoryFallbackUsers;
+    }
+    return memoryFallbackUsers;
+  } catch {
+    return memoryFallbackUsers;
+  }
+}
+
+function saveLocalUsers(nextUsers: StoredLocalUser[]): void {
+  memoryFallbackUsers = nextUsers;
+  try {
+    window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(nextUsers));
+  } catch {
+    // Ignore storage errors cleanly
+  }
 }
 
 export function loadLocalDatabase(): DatabaseState {
@@ -55,23 +173,263 @@ export function loadLocalDatabase(): DatabaseState {
 }
 
 export function saveLocalDatabase(state: DatabaseState): void {
-  memoryFallbackDb = state;
+  const cleanState: DatabaseState = { ...state };
+  delete cleanState.users;
+  memoryFallbackDb = cleanState;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanState));
   } catch {
     // Ignore storage quota / restricted iframe errors cleanly
   }
 }
 
-export function executeLocalRequest(
+export async function executeLocalRequest(
   url: string,
   method: string,
   body?: unknown,
-): unknown {
+  authToken?: string | null,
+): Promise<unknown> {
   const db = loadLocalDatabase();
+  const users = loadLocalUsers();
+
+  if (url === '/api/auth/status' && method === 'GET') {
+    const hasAdmin = users.some((u) => u.role === 'kurikulum' && u.active);
+    return {
+      initialized: hasAdmin,
+      hasUsers: users.length > 0,
+      envPasscodeConfigured: false,
+    };
+  }
+
+  if (url === '/api/auth/setup-admin' && method === 'POST') {
+    const hasAdmin = users.some((u) => u.role === 'kurikulum' && u.active);
+    if (hasAdmin) {
+      throw new Error('Akun Urusan Kurikulum sudah diaktifkan. Silakan login.');
+    }
+    const { username, nama, password } = (body ?? {}) as {
+      username?: string;
+      nama?: string;
+      password?: string;
+    };
+    const cleanUser = normalizeUsername(username);
+    const cleanNama = String(nama ?? '').trim().slice(0, 120);
+    const rawPass = String(password ?? '');
+    if (!isValidUsername(cleanUser)) {
+      throw new Error('Username harus 3–40 karakter (huruf kecil, angka, titik, garis bawah, atau tanda hubung).');
+    }
+    if (!cleanNama) throw new Error('Nama lengkap wajib diisi.');
+    if (rawPass.length < 6) throw new Error('Password minimal 6 karakter.');
+
+    const newAdmin: StoredLocalUser = {
+      id: makeId('usr'),
+      username: cleanUser,
+      nama: cleanNama,
+      role: 'kurikulum',
+      subjectIds: [],
+      waliClassId: '',
+      active: true,
+      createdAt: new Date().toISOString(),
+      passwordHash: await hashLocalPassword(rawPass),
+    };
+    users.push(newAdmin);
+    saveLocalUsers(users);
+    const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
+    localSessions.set(token, newAdmin.id);
+    return { token, user: toPublicUser(newAdmin) };
+  }
+
+  if (url === '/api/auth/login' && method === 'POST') {
+    const { username, password } = (body ?? {}) as {
+      username?: string;
+      password?: string;
+    };
+    const cleanUser = normalizeUsername(username);
+    const rawPass = String(password ?? '');
+    const found = users.find((u) => u.username === cleanUser);
+    if (!found || !found.active || !(await verifyLocalPassword(rawPass, found.passwordHash))) {
+      throw new Error('Username atau password salah.');
+    }
+    const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
+    localSessions.set(token, found.id);
+    return { token, user: toPublicUser(found) };
+  }
+
+  const currentUserId = authToken ? localSessions.get(authToken) : undefined;
+  const authUser = currentUserId
+    ? users.find((u) => u.id === currentUserId && u.active)
+    : undefined;
+  if (!authUser) {
+    throw new Error('Silakan masuk terlebih dahulu.');
+  }
+
+  if (url === '/api/auth/me' && method === 'GET') {
+    return { user: toPublicUser(authUser) };
+  }
+
+  if (url === '/api/auth/change-password' && method === 'POST') {
+    const { currentPassword, newPassword } = (body ?? {}) as {
+      currentPassword?: string;
+      newPassword?: string;
+    };
+    if (!currentPassword || !(await verifyLocalPassword(String(currentPassword), authUser.passwordHash))) {
+      throw new Error('Password saat ini tidak sesuai.');
+    }
+    if (!newPassword || String(newPassword).length < 6) {
+      throw new Error('Password baru minimal 6 karakter.');
+    }
+    const idx = users.findIndex((u) => u.id === authUser.id);
+    if (idx === -1) throw new Error('Akun tidak ditemukan.');
+    users[idx] = {
+      ...users[idx],
+      passwordHash: await hashLocalPassword(String(newPassword)),
+    };
+    saveLocalUsers(users);
+    return { ok: true };
+  }
+
+  if (url === '/api/users' && method === 'GET') {
+    if (authUser.role !== 'kurikulum') throw new Error('Akses khusus akun Urusan Kurikulum.');
+    return users.map(toPublicUser);
+  }
+
+  if (url === '/api/users' && method === 'POST') {
+    if (authUser.role !== 'kurikulum') throw new Error('Akses khusus akun Urusan Kurikulum.');
+    const { username, nama, password, role, subjectIds, waliClassId, active } =
+      (body ?? {}) as {
+        username?: string;
+        nama?: string;
+        password?: string;
+        role?: RoleMode;
+        subjectIds?: string[];
+        waliClassId?: string;
+        active?: boolean;
+      };
+    const cleanUser = normalizeUsername(username);
+    const cleanNama = String(nama ?? '').trim().slice(0, 120);
+    const rawPass = String(password ?? '');
+    if (!isValidUsername(cleanUser)) {
+      throw new Error('Username harus 3–40 karakter (huruf kecil, angka, titik, garis bawah, atau tanda hubung).');
+    }
+    if (users.some((u) => u.username === cleanUser)) {
+      throw new Error('Username sudah digunakan akun lain.');
+    }
+    if (!cleanNama) throw new Error('Nama lengkap wajib diisi.');
+    if (rawPass.length < 6) throw new Error('Password minimal 6 karakter.');
+
+    const created: StoredLocalUser = {
+      id: makeId('usr'),
+      username: cleanUser,
+      nama: cleanNama,
+      role: role === 'kurikulum' ? 'kurikulum' : 'guru',
+      subjectIds: Array.isArray(subjectIds)
+        ? subjectIds.filter((id) => db.subjects.some((s) => s.id === id))
+        : [],
+      waliClassId:
+        waliClassId && db.classes.some((c) => c.id === waliClassId) ? waliClassId : '',
+      active: active !== false,
+      createdAt: new Date().toISOString(),
+      passwordHash: await hashLocalPassword(rawPass),
+    };
+    users.push(created);
+    saveLocalUsers(users);
+    return toPublicUser(created);
+  }
+
+  if (url.startsWith('/api/users/') && method === 'PUT') {
+    if (authUser.role !== 'kurikulum') throw new Error('Akses khusus akun Urusan Kurikulum.');
+    const id = url.replace('/api/users/', '');
+    const idx = users.findIndex((u) => u.id === id);
+    if (idx === -1) throw new Error('Akun pengguna tidak ditemukan.');
+    const { username, nama, newPassword, role, subjectIds, waliClassId, active } =
+      (body ?? {}) as {
+        username?: string;
+        nama?: string;
+        newPassword?: string;
+        role?: RoleMode;
+        subjectIds?: string[];
+        waliClassId?: string;
+        active?: boolean;
+      };
+    const target = users[idx];
+    const nextUsername = username !== undefined ? normalizeUsername(username) : target.username;
+    if (!isValidUsername(nextUsername)) {
+      throw new Error('Username harus 3–40 karakter.');
+    }
+    if (users.some((u) => u.id !== id && u.username === nextUsername)) {
+      throw new Error('Username sudah digunakan akun lain.');
+    }
+    const nextRole: RoleMode =
+      role === 'kurikulum' ? 'kurikulum' : role === 'guru' ? 'guru' : target.role;
+    const nextActive = active !== undefined ? Boolean(active) : target.active;
+    const remainingAdmins = users.filter(
+      (u) => u.id !== id && u.role === 'kurikulum' && u.active,
+    ).length;
+    if (target.role === 'kurikulum' && (nextRole !== 'kurikulum' || !nextActive) && remainingAdmins === 0) {
+      throw new Error('Minimal harus ada satu akun Urusan Kurikulum yang aktif.');
+    }
+    if (authUser.id === id && !nextActive) {
+      throw new Error('Anda tidak dapat menonaktifkan akun yang sedang dipakai.');
+    }
+    let nextHash = target.passwordHash;
+    if (newPassword !== undefined && String(newPassword).length > 0) {
+      if (String(newPassword).length < 6) throw new Error('Password baru minimal 6 karakter.');
+      nextHash = await hashLocalPassword(String(newPassword));
+    }
+    users[idx] = {
+      ...target,
+      username: nextUsername,
+      nama: nama !== undefined ? String(nama).trim().slice(0, 120) || target.nama : target.nama,
+      role: nextRole,
+      subjectIds:
+        subjectIds !== undefined
+          ? subjectIds.filter((sid) => db.subjects.some((s) => s.id === sid))
+          : target.subjectIds,
+      waliClassId:
+        waliClassId !== undefined
+          ? db.classes.some((c) => c.id === waliClassId)
+            ? waliClassId
+            : ''
+          : target.waliClassId,
+      active: nextActive,
+      passwordHash: nextHash,
+    };
+    saveLocalUsers(users);
+    return toPublicUser(users[idx]);
+  }
+
+  if (url.startsWith('/api/users/') && method === 'DELETE') {
+    if (authUser.role !== 'kurikulum') throw new Error('Akses khusus akun Urusan Kurikulum.');
+    const id = url.replace('/api/users/', '');
+    if (authUser.id === id) throw new Error('Tidak dapat menghapus akun yang sedang digunakan.');
+    const target = users.find((u) => u.id === id);
+    if (!target) throw new Error('Akun pengguna tidak ditemukan.');
+    const remainingAdmins = users.filter(
+      (u) => u.id !== id && u.role === 'kurikulum' && u.active,
+    ).length;
+    if (target.role === 'kurikulum' && remainingAdmins === 0) {
+      throw new Error('Tidak dapat menghapus satu-satunya akun Urusan Kurikulum.');
+    }
+    saveLocalUsers(users.filter((u) => u.id !== id));
+    return { ok: true };
+  }
 
   if (url === '/api/state' && method === 'GET') {
-    return db;
+    return {
+      ...db,
+      users: authUser.role === 'kurikulum' ? users.map(toPublicUser) : [],
+    };
+  }
+
+  const isKurikulumOnlyRoute =
+    url === '/api/config' ||
+    url.startsWith('/api/classes') ||
+    url.startsWith('/api/students') ||
+    (url.startsWith('/api/subjects') && !url.endsWith('/submit')) ||
+    url.startsWith('/api/katrol') ||
+    url === '/api/restore';
+
+  if (isKurikulumOnlyRoute && authUser.role !== 'kurikulum') {
+    throw new Error('Akses khusus akun Urusan Kurikulum.');
   }
 
   if (url === '/api/config' && method === 'PUT') {
@@ -326,6 +684,9 @@ export function executeLocalRequest(
 
   if (url.endsWith('/submit') && url.startsWith('/api/subjects/') && method === 'POST') {
     const id = url.replace('/api/subjects/', '').replace('/submit', '');
+    if (authUser.role === 'guru' && !authUser.subjectIds.includes(id)) {
+      throw new Error('Anda tidak memiliki akses setor nilai untuk mata pelajaran ini.');
+    }
     const { classId, submitted } = (body ?? {}) as { classId: string; submitted: boolean };
     const idx = db.subjects.findIndex((s) => s.id === id);
     if (idx === -1 || !classId) throw new Error('Mata pelajaran atau kelas tidak ditemukan.');
@@ -398,6 +759,12 @@ export function executeLocalRequest(
       subjectId?: string;
       applyAllEmpty?: boolean;
     };
+    if (
+      authUser.role === 'guru' &&
+      (applyAllEmpty || !subjectId || !authUser.subjectIds.includes(subjectId))
+    ) {
+      throw new Error('Anda hanya dapat membuat komponen penilaian untuk mata pelajaran yang diampu.');
+    }
     const createdCount = fillMissingAssessmentsForPairs(
       db,
       makeId,
@@ -415,6 +782,9 @@ export function executeLocalRequest(
     };
     if (!payload.subjectId || !payload.classId || !payload.nama || !payload.nama.trim()) {
       throw new Error('Data komponen penilaian tidak lengkap.');
+    }
+    if (authUser.role === 'guru' && !authUser.subjectIds.includes(payload.subjectId)) {
+      throw new Error('Anda tidak memiliki akses menambah asesmen pada mata pelajaran ini.');
     }
     const jenis =
       payload.jenis === 'formatif' ||
@@ -466,6 +836,9 @@ export function executeLocalRequest(
     const id = url.replace('/api/assessments/', '');
     const idx = db.assessments.findIndex((a) => a.id === id);
     if (idx === -1) throw new Error('Komponen penilaian tidak ditemukan.');
+    if (authUser.role === 'guru' && !authUser.subjectIds.includes(db.assessments[idx].subjectId)) {
+      throw new Error('Anda tidak memiliki akses mengubah asesmen mata pelajaran ini.');
+    }
     const payload = (body ?? {}) as Partial<AssessmentColumn>;
     db.assessments[idx] = {
       ...db.assessments[idx],
@@ -486,6 +859,10 @@ export function executeLocalRequest(
 
   if (url.startsWith('/api/assessments/') && method === 'DELETE') {
     const id = url.replace('/api/assessments/', '');
+    const target = db.assessments.find((a) => a.id === id);
+    if (target && authUser.role === 'guru' && !authUser.subjectIds.includes(target.subjectId)) {
+      throw new Error('Anda tidak memiliki akses menghapus asesmen mata pelajaran ini.');
+    }
     db.assessments = db.assessments.filter((a) => a.id !== id);
     db.grades = db.grades.map((g) => {
       if (id in g.scores) {
@@ -509,6 +886,9 @@ export function executeLocalRequest(
         catatanGuru?: string;
       }>;
     };
+    if (authUser.role === 'guru' && !authUser.subjectIds.includes(subjectId)) {
+      throw new Error('Anda hanya dapat mengisi nilai untuk mata pelajaran yang diampu.');
+    }
     const now = new Date().toISOString();
     for (const rec of records) {
       const recordId = `${classId}__${subjectId}__${rec.studentId}`;
@@ -642,6 +1022,19 @@ export function executeLocalRequest(
     if (!Array.isArray(records)) {
       throw new Error('Payload absensi tidak valid.');
     }
+    if (authUser.role === 'guru') {
+      if (!authUser.waliClassId) {
+        throw new Error('Hanya Urusan Kurikulum atau Wali Kelas yang dapat mengubah absensi siswa.');
+      }
+      const allowedIds = new Set(
+        db.students
+          .filter((s) => s.classId === authUser.waliClassId)
+          .map((s) => s.id),
+      );
+      if (records.some((r) => r?.studentId && !allowedIds.has(r.studentId))) {
+        throw new Error('Anda hanya dapat mengubah absensi untuk kelas perwalian Anda.');
+      }
+    }
     if (!db.ptsMeta) db.ptsMeta = {};
     let updatedCount = 0;
     for (const item of records) {
@@ -661,6 +1054,12 @@ export function executeLocalRequest(
   if (url.startsWith('/api/pts-meta/') && method === 'PUT') {
     const studentId = url.replace('/api/pts-meta/', '');
     if (!studentId) throw new Error('Siswa wajib dipilih.');
+    if (authUser.role === 'guru') {
+      const stu = db.students.find((s) => s.id === studentId);
+      if (!authUser.waliClassId || !stu || stu.classId !== authUser.waliClassId) {
+        throw new Error('Hanya Wali Kelas yang bersangkutan atau Urusan Kurikulum yang dapat mengubah absensi siswa ini.');
+      }
+    }
     const payload = (body ?? {}) as {
       sakit?: number;
       izin?: number;
