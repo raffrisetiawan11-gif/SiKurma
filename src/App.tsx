@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { Menu } from 'lucide-react';
+import {
+  BookOpenCheck,
+  CalendarCheck2,
+  FileSpreadsheet,
+  LayoutDashboard,
+  Menu,
+} from 'lucide-react';
 import { auth, googleProvider } from './firebase.ts';
 import {
   StaffAccessError,
@@ -25,6 +31,7 @@ import {
   savePtsMetaBatchDoc,
   seedFullDatabaseToFirestore,
   subscribeSchoolState,
+  syncAllTeachersToCatalogDoc,
   toggleSubmitSubjectDoc,
   updateAssessmentDoc,
   updateClassDoc,
@@ -32,6 +39,7 @@ import {
   updateStaffInviteDoc,
   updateStudentDoc,
   updateSubjectDoc,
+  updateSubjectWeightsDoc,
 } from './services/firestoreSync.ts';
 import type {
   ActiveTab,
@@ -347,20 +355,20 @@ export default function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-13 sm:h-14 bg-white border-b border-slate-200 px-3.5 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
               aria-label="Buka menu navigasi"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 truncate">
-              <span className="font-medium text-slate-700 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-500 truncate">
+              <span className="font-medium text-slate-700 whitespace-nowrap truncate max-w-[115px] sm:max-w-none">
                 {effectiveRole === 'kurikulum'
-                  ? 'Urusan Kurikulum'
+                  ? 'Kurikulum'
                   : currentUser.nama}
               </span>
               <span aria-hidden="true">/</span>
@@ -377,7 +385,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 px-3.5 pt-4 pb-24 sm:p-8 lg:pb-8 max-w-[1440px] w-full mx-auto">
           {activeTab === 'dashboard' && (
             <DashboardView
               db={db}
@@ -443,6 +451,12 @@ export default function App() {
                     : 'Status setoran dibuka kembali ke draf.',
                 )
               }
+              onUpdateSubjectWeights={(subjectId, weights) =>
+                runMutation(
+                  () => updateSubjectWeightsDoc(subjectId, weights),
+                  'Bobot penilaian mata pelajaran berhasil diperbarui.',
+                )
+              }
             />
           )}
 
@@ -484,7 +498,7 @@ export default function App() {
               }
               onUpdateConfig={(cfg: SchoolConfig) =>
                 runMutation(
-                  () => updateSchoolConfigDoc(cfg),
+                  () => updateSchoolConfigDoc(cfg, db),
                   'Pengaturan kota & tanggal rapor berhasil disimpan.',
                 )
               }
@@ -535,8 +549,8 @@ export default function App() {
               currentUser={currentUser}
               onUpdateConfig={(cfg: SchoolConfig) =>
                 runMutation(
-                  () => updateSchoolConfigDoc(cfg),
-                  'Profil sekolah berhasil diperbarui.',
+                  () => updateSchoolConfigDoc(cfg, db),
+                  'Profil sekolah & data pimpinan berhasil diperbarui.',
                 )
               }
               onAddClass={(cls: Omit<Classroom, 'id'>) =>
@@ -632,14 +646,14 @@ export default function App() {
               }
               onCreateUser={(payload) =>
                 runMutation(
-                  () => createStaffInviteDoc(payload, db.users ?? []),
-                  `Akses ${payload.email} berhasil ditambahkan.`,
+                  () => createStaffInviteDoc(payload, db.users ?? [], db),
+                  `Data guru & akses ${payload.email} berhasil ditambahkan.`,
                 )
               }
               onUpdateUser={(id, payload) =>
                 runMutation(
-                  () => updateStaffInviteDoc(id, payload, db.users ?? []),
-                  'Data akun pengguna diperbarui.',
+                  () => updateStaffInviteDoc(id, payload, db.users ?? [], db),
+                  'Data guru & akun pengguna berhasil diperbarui.',
                 )
               }
               onDeleteUser={(id) =>
@@ -648,10 +662,93 @@ export default function App() {
                   'Akses pengguna dihapus.',
                 )
               }
+              onSyncTeachers={async () => {
+                try {
+                  const res = await syncAllTeachersToCatalogDoc(db);
+                  const total =
+                    res.updatedSubjects + res.updatedClasses + res.updatedUsers;
+                  if (total > 0) {
+                    pushToast(
+                      'success',
+                      `Sinkronisasi selesai (${res.updatedSubjects} mapel, ${res.updatedClasses} kelas, ${res.updatedUsers} akun guru diperbarui).`,
+                    );
+                  } else {
+                    pushToast(
+                      'info',
+                      'Seluruh data nama guru dan NIP sudah seragam di semua lembar.',
+                    );
+                  }
+                } catch (err) {
+                  pushToast(
+                    'error',
+                    err instanceof Error
+                      ? err.message
+                      : 'Gagal menyinkronkan data guru & NIP.',
+                  );
+                  throw err;
+                }
+              }}
             />
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigasi cepat HP"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xs border-t border-slate-200 pb-safe no-print"
+      >
+        <div className="grid grid-cols-5 h-14">
+          {(
+            [
+              { id: 'dashboard', label: 'Beranda', icon: LayoutDashboard },
+              { id: 'input_nilai', label: 'Nilai', icon: BookOpenCheck },
+              { id: 'rekap_leger', label: 'Leger', icon: FileSpreadsheet },
+              { id: 'absensi_wali', label: 'Absensi', icon: CalendarCheck2 },
+            ] as Array<{
+              id: ActiveTab;
+              label: string;
+              icon: React.ComponentType<{ className?: string }>;
+            }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
+                  active
+                    ? 'text-teal-700 font-semibold'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-[11px] leading-none whitespace-nowrap">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
+              activeTab === 'rapor_pts' ||
+              activeTab === 'katrol_nilai' ||
+              activeTab === 'master_data'
+                ? 'text-teal-700 font-semibold'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Menu className="w-5 h-5 shrink-0" />
+            <span className="text-[11px] leading-none whitespace-nowrap">
+              Menu
+            </span>
+          </button>
+        </div>
+      </nav>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

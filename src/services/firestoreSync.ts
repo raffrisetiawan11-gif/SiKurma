@@ -100,13 +100,61 @@ function sanitizeClass(cls: Classroom): Classroom {
   };
 }
 
+interface SubjectWeightsStored {
+  kktp?: number;
+  bobotFormatif: number;
+  bobotSumatifLM: number;
+  bobotSumatifTengah: number;
+  bobotSumatifAkhir: number;
+}
+
+function clampWeightNumber(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, n));
+}
+
+function buildSubjectWeights(sub: {
+  kktp?: number;
+  bobotFormatif: number;
+  bobotSumatifLM: number;
+  bobotSumatifTengah?: number;
+  bobotSumatifAkhir: number;
+}): SubjectWeightsStored {
+  const weights: SubjectWeightsStored = {
+    bobotFormatif: clampWeightNumber(sub.bobotFormatif, 30),
+    bobotSumatifLM: clampWeightNumber(sub.bobotSumatifLM, 30),
+    bobotSumatifTengah: clampWeightNumber(sub.bobotSumatifTengah, 0),
+    bobotSumatifAkhir: clampWeightNumber(sub.bobotSumatifAkhir, 20),
+  };
+  if (typeof sub.kktp === 'number' && Number.isFinite(sub.kktp)) {
+    weights.kktp = clampWeightNumber(sub.kktp, 75);
+  }
+  return weights;
+}
+
+function sanitizeNip(raw?: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^nip\.?\s*:?\s*/i, '')
+    .slice(0, 40);
+}
+
+function normalizeNameKey(raw?: string): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (!cleaned || cleaned === '-') return '';
+  return cleaned.toLowerCase();
+}
+
 function sanitizeSubject(sub: Subject): Subject {
   return {
     id: sanitizeId(sub.id, 'sub'),
     kode: String(sub.kode ?? sub.nama.slice(0, 3).toUpperCase()).trim().slice(0, 12),
     nama: (String(sub.nama ?? 'Mapel').trim().slice(0, 80) || 'Mapel'),
     guruPengampu: String(sub.guruPengampu ?? '-').trim().slice(0, 100),
-    nipGuru: String(sub.nipGuru ?? '').trim().slice(0, 30),
+    nipGuru: sanitizeNip(sub.nipGuru),
     kktp: Math.max(0, Math.min(100, Number(sub.kktp ?? 75))),
     bobotFormatif: Math.max(0, Math.min(100, Number(sub.bobotFormatif ?? 30))),
     bobotSumatifLM: Math.max(0, Math.min(100, Number(sub.bobotSumatifLM ?? 40))),
@@ -171,6 +219,7 @@ interface StaffInviteDoc {
   id: string;
   email: string;
   nama: string;
+  nip?: string;
   role: RoleMode;
   subjectIds: string[];
   waliClassId: string;
@@ -181,6 +230,7 @@ interface StaffDirectoryEntry {
   id: string;
   email: string;
   nama: string;
+  nip?: string;
   role: RoleMode;
   subjectIds: string[];
   waliClassId: string;
@@ -271,6 +321,7 @@ export async function resolveSignedInStaff(
         username: emailLower.split('@')[0] || 'kurikulum',
         email: emailLower,
         nama: String(pData?.nama ?? defaultName),
+        nip: sanitizeNip(pData?.nip),
         role: 'kurikulum',
         subjectIds: [],
         waliClassId: '',
@@ -323,6 +374,7 @@ export async function resolveSignedInStaff(
     String(invite.nama || firebaseUser.displayName || emailLower.split('@')[0])
       .trim()
       .slice(0, 120) || 'Guru';
+  const rawInviteNip = typeof invite.nip === 'string' ? invite.nip.slice(0, 40) : '';
   const cleanRole: RoleMode = invite.role === 'kurikulum' ? 'kurikulum' : 'guru';
 
   if (!profileSnap.exists()) {
@@ -331,6 +383,7 @@ export async function resolveSignedInStaff(
         uid,
         email: emailLower,
         nama: cleanNama,
+        nip: rawInviteNip,
         role: cleanRole,
         subjectIds: cleanInviteSubjects,
         waliClassId: cleanWaliClassId,
@@ -344,8 +397,10 @@ export async function resolveSignedInStaff(
     }
   } else {
     const existing = profileSnap.data();
+    const existingNip = typeof existing.nip === 'string' ? existing.nip : '';
     const needsSync =
       existing.nama !== cleanNama ||
+      existingNip !== rawInviteNip ||
       existing.role !== cleanRole ||
       existing.waliClassId !== cleanWaliClassId ||
       existing.active !== invite.active ||
@@ -357,6 +412,7 @@ export async function resolveSignedInStaff(
       try {
         await updateDoc(profileRef, {
           nama: cleanNama,
+          nip: rawInviteNip,
           role: cleanRole,
           subjectIds: cleanInviteSubjects,
           waliClassId: cleanWaliClassId,
@@ -392,6 +448,7 @@ export async function resolveSignedInStaff(
       username: emailLower.split('@')[0] || 'guru',
       email: emailLower,
       nama: cleanNama,
+      nip: sanitizeNip(rawInviteNip),
       role: cleanRole,
       subjectIds: cleanInviteSubjects,
       waliClassId: cleanWaliClassId,
@@ -542,6 +599,7 @@ export async function seedFullDatabaseToFirestore(
         subjectId,
         assessments: assessmentsBySubject[subjectId] ?? {},
         submittedClassIds: submittedBySubject[subjectId] ?? [],
+        weights: buildSubjectWeights(subjectsMap[subjectId]),
         updatedAt: ts,
       },
     });
@@ -683,6 +741,7 @@ export function subscribeSchoolState(params: {
   const ptsByClass: Record<string, Record<string, PtsStudentMeta>> = {};
   const assessmentsBySubject: Record<string, Record<string, AssessmentColumn>> = {};
   const submittedBySubject: Record<string, string[]> = {};
+  const weightsBySubject: Record<string, SubjectWeightsStored> = {};
   const gradesByPair: Record<
     string,
     {
@@ -714,10 +773,23 @@ export function subscribeSchoolState(params: {
       ...subjectOrder.filter((id) => Boolean(subjectsMap[id])),
       ...Object.keys(subjectsMap).filter((id) => !subjectOrder.includes(id)),
     ];
-    const subjects: Subject[] = orderedIds.map((id) => ({
-      ...subjectsMap[id],
-      submittedClassIds: submittedBySubject[id] ?? [],
-    }));
+    const subjects: Subject[] = orderedIds.map((id) => {
+      const base = subjectsMap[id];
+      const w = weightsBySubject[id];
+      return {
+        ...base,
+        ...(w
+          ? {
+              ...(typeof w.kktp === 'number' ? { kktp: w.kktp } : {}),
+              bobotFormatif: w.bobotFormatif,
+              bobotSumatifLM: w.bobotSumatifLM,
+              bobotSumatifTengah: w.bobotSumatifTengah,
+              bobotSumatifAkhir: w.bobotSumatifAkhir,
+            }
+          : {}),
+        submittedClassIds: submittedBySubject[id] ?? [],
+      };
+    });
     const students: Student[] = [];
     for (const cls of classes) {
       students.push(...Object.values(studentsByClass[cls.id] ?? {}));
@@ -820,6 +892,7 @@ export function subscribeSchoolState(params: {
         subjectSubs.delete(sid);
         delete assessmentsBySubject[sid];
         delete submittedBySubject[sid];
+        delete weightsBySubject[sid];
       }
     }
 
@@ -835,9 +908,24 @@ export function subscribeSchoolState(params: {
               submittedBySubject[sid] = Array.isArray(d.submittedClassIds)
                 ? (d.submittedClassIds as string[])
                 : [];
+              if (d.weights && typeof d.weights === 'object') {
+                const rawW = d.weights as Record<string, unknown>;
+                weightsBySubject[sid] = {
+                  ...(typeof rawW.kktp === 'number'
+                    ? { kktp: clampWeightNumber(rawW.kktp, 75) }
+                    : {}),
+                  bobotFormatif: clampWeightNumber(rawW.bobotFormatif, 30),
+                  bobotSumatifLM: clampWeightNumber(rawW.bobotSumatifLM, 30),
+                  bobotSumatifTengah: clampWeightNumber(rawW.bobotSumatifTengah, 0),
+                  bobotSumatifAkhir: clampWeightNumber(rawW.bobotSumatifAkhir, 20),
+                };
+              } else {
+                delete weightsBySubject[sid];
+              }
             } else {
               assessmentsBySubject[sid] = {};
               submittedBySubject[sid] = [];
+              delete weightsBySubject[sid];
             }
             emitState();
           },
@@ -959,6 +1047,7 @@ export function subscribeSchoolState(params: {
                 username: entry.email.split('@')[0] || entry.id.slice(0, 12),
                 email: entry.email,
                 nama: entry.nama,
+                nip: sanitizeNip(entry.nip),
                 role: entry.role,
                 subjectIds: Array.isArray(entry.subjectIds) ? entry.subjectIds : [],
                 waliClassId: entry.waliClassId ?? '',
@@ -995,6 +1084,7 @@ export function subscribeSchoolState(params: {
           onUserChange({
             ...currentUser,
             nama: inv.nama,
+            nip: sanitizeNip(inv.nip),
             role: inv.role === 'kurikulum' ? 'kurikulum' : 'guru',
             subjectIds: Array.isArray(inv.subjectIds) ? inv.subjectIds : [],
             waliClassId: inv.waliClassId ?? '',
@@ -1025,12 +1115,83 @@ export function subscribeSchoolState(params: {
 // Firestore Mutations
 // =============================================================================
 
-export async function updateSchoolConfigDoc(cfg: SchoolConfig): Promise<void> {
+export async function updateSchoolConfigDoc(
+  cfg: SchoolConfig,
+  currentDb?: DatabaseState,
+): Promise<void> {
   const path = 'school/config';
+  const cleanCfg = sanitizeConfig(cfg);
+  const ts = serverTimestamp();
+
+  if (currentDb) {
+    const prevKey = normalizeNameKey(currentDb.config.wakaKurikulum);
+    const nextKey = normalizeNameKey(cleanCfg.wakaKurikulum);
+    const nextNip = sanitizeNip(cleanCfg.nipWakaKurikulum);
+    const prevNip = sanitizeNip(currentDb.config.nipWakaKurikulum);
+
+    if (prevKey && (prevKey !== nextKey || prevNip !== nextNip || nextKey)) {
+      let catalogChanged = false;
+      const classesMap: Record<string, Classroom> = {};
+      for (const c of currentDb.classes) {
+        const key = normalizeNameKey(c.waliKelas);
+        if (
+          (key === prevKey || (nextKey && key === nextKey)) &&
+          (c.waliKelas !== cleanCfg.wakaKurikulum || sanitizeNip(c.nipWaliKelas) !== nextNip)
+        ) {
+          classesMap[c.id] = sanitizeClass({
+            ...c,
+            waliKelas: cleanCfg.wakaKurikulum || c.waliKelas,
+            nipWaliKelas: nextNip,
+          });
+          catalogChanged = true;
+        } else {
+          classesMap[c.id] = sanitizeClass(c);
+        }
+      }
+
+      const subjectsMap: Record<string, Subject> = {};
+      for (const s of currentDb.subjects) {
+        const key = normalizeNameKey(s.guruPengampu);
+        if (
+          (key === prevKey || (nextKey && key === nextKey)) &&
+          (s.guruPengampu !== cleanCfg.wakaKurikulum || sanitizeNip(s.nipGuru) !== nextNip)
+        ) {
+          subjectsMap[s.id] = sanitizeSubject({
+            ...s,
+            guruPengampu: cleanCfg.wakaKurikulum || s.guruPengampu,
+            nipGuru: nextNip,
+          });
+          catalogChanged = true;
+        } else {
+          subjectsMap[s.id] = sanitizeSubject(s);
+        }
+      }
+
+      if (catalogChanged) {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'school', 'config'), {
+          ...cleanCfg,
+          updatedAt: ts,
+        });
+        batch.update(doc(db, 'school', 'catalog'), {
+          classes: classesMap,
+          subjects: subjectsMap,
+          updatedAt: ts,
+        });
+        try {
+          await batch.commit();
+          return;
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, path);
+        }
+      }
+    }
+  }
+
   try {
     await updateDoc(doc(db, 'school', 'config'), {
-      ...sanitizeConfig(cfg),
-      updatedAt: serverTimestamp(),
+      ...cleanCfg,
+      updatedAt: ts,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -1442,6 +1603,7 @@ export async function addSubjectDoc(
     subjectId: item.id,
     assessments: createdAs,
     submittedClassIds: [],
+    weights: buildSubjectWeights(item),
     updatedAt: ts,
   });
 
@@ -1458,14 +1620,37 @@ export async function updateSubjectDoc(
   currentDb: DatabaseState,
 ): Promise<void> {
   const subjectsMap: Record<string, Subject> = {};
+  let updatedTarget: Subject | null = null;
   for (const s of currentDb.subjects) {
-    subjectsMap[s.id] = s.id === id ? sanitizeSubject({ ...s, ...sub, id }) : sanitizeSubject(s);
+    if (s.id === id) {
+      updatedTarget = sanitizeSubject({ ...s, ...sub, id });
+      subjectsMap[s.id] = updatedTarget;
+    } else {
+      subjectsMap[s.id] = sanitizeSubject(s);
+    }
+  }
+  const batch = writeBatch(db);
+  const ts = serverTimestamp();
+  batch.update(doc(db, 'school', 'catalog'), {
+    subjects: subjectsMap,
+    updatedAt: ts,
+  });
+  if (updatedTarget) {
+    const asMap: Record<string, AssessmentColumn> = {};
+    for (const a of currentDb.assessments) {
+      if (a.subjectId === id) asMap[a.id] = sanitizeAssessment(a);
+    }
+    const existingSub = currentDb.subjects.find((s) => s.id === id);
+    batch.set(doc(db, 'subjectData', id), {
+      subjectId: id,
+      assessments: asMap,
+      submittedClassIds: existingSub?.submittedClassIds ?? [],
+      weights: buildSubjectWeights(updatedTarget),
+      updatedAt: ts,
+    });
   }
   try {
-    await updateDoc(doc(db, 'school', 'catalog'), {
-      subjects: subjectsMap,
-      updatedAt: serverTimestamp(),
-    });
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, 'school/catalog');
   }
@@ -1605,6 +1790,7 @@ export async function applyAssessmentTemplateDoc(
         subjectId: sid,
         assessments: asMap,
         submittedClassIds: sub?.submittedClassIds ?? [],
+        ...(sub ? { weights: buildSubjectWeights(sub) } : {}),
         updatedAt: ts,
       },
     });
@@ -1676,6 +1862,31 @@ export async function toggleSubmitSubjectDoc(
   try {
     await updateDoc(doc(db, 'subjectData', subjectId), {
       submittedClassIds: Array.from(nextSet).slice(0, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `subjectData/${subjectId}`);
+  }
+}
+
+export async function updateSubjectWeightsDoc(
+  subjectId: string,
+  weights: {
+    bobotFormatif: number;
+    bobotSumatifLM: number;
+    bobotSumatifTengah: number;
+    bobotSumatifAkhir: number;
+  },
+): Promise<void> {
+  const cleanWeights: SubjectWeightsStored = {
+    bobotFormatif: clampWeightNumber(weights.bobotFormatif, 0),
+    bobotSumatifLM: clampWeightNumber(weights.bobotSumatifLM, 0),
+    bobotSumatifTengah: clampWeightNumber(weights.bobotSumatifTengah, 0),
+    bobotSumatifAkhir: clampWeightNumber(weights.bobotSumatifAkhir, 0),
+  };
+  try {
+    await updateDoc(doc(db, 'subjectData', subjectId), {
+      weights: cleanWeights,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1897,12 +2108,15 @@ export async function createStaffInviteDoc(
   payload: {
     email: string;
     nama: string;
+    nip?: string;
     role: RoleMode;
     subjectIds: string[];
     waliClassId: string;
     active: boolean;
+    syncToCatalog?: boolean;
   },
   currentUsers: UserAccount[],
+  currentDb?: DatabaseState,
 ): Promise<void> {
   const emailLower = payload.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower)) {
@@ -1918,6 +2132,7 @@ export async function createStaffInviteDoc(
 
   const cleanNama = payload.nama.trim().slice(0, 120);
   if (!cleanNama) throw new Error('Nama lengkap wajib diisi.');
+  const cleanNip = sanitizeNip(payload.nip);
   const cleanRole: RoleMode = payload.role === 'kurikulum' ? 'kurikulum' : 'guru';
   const cleanSubjects = cleanRole === 'guru' ? payload.subjectIds.slice(0, 50) : [];
   const cleanWali = cleanRole === 'guru' ? String(payload.waliClassId ?? '').slice(0, 128) : '';
@@ -1930,6 +2145,7 @@ export async function createStaffInviteDoc(
     id: inviteId,
     email: emailLower,
     nama: cleanNama,
+    nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
     waliClassId: cleanWali,
@@ -1945,6 +2161,7 @@ export async function createStaffInviteDoc(
     id: inviteId,
     email: emailLower,
     nama: cleanNama,
+    nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
     waliClassId: cleanWali,
@@ -1958,6 +2175,58 @@ export async function createStaffInviteDoc(
     updatedAt: ts,
   });
 
+  if (payload.syncToCatalog !== false && currentDb) {
+    const nameKey = normalizeNameKey(cleanNama);
+    let catalogChanged = false;
+    const subjectsMap: Record<string, Subject> = {};
+    for (const s of currentDb.subjects) {
+      const assigned = cleanRole === 'guru' && cleanSubjects.includes(s.id);
+      const sameName = Boolean(nameKey) && normalizeNameKey(s.guruPengampu) === nameKey;
+      if (assigned || sameName) {
+        if (s.guruPengampu !== cleanNama || sanitizeNip(s.nipGuru) !== cleanNip) {
+          subjectsMap[s.id] = sanitizeSubject({
+            ...s,
+            guruPengampu: cleanNama,
+            nipGuru: cleanNip,
+          });
+          catalogChanged = true;
+        } else {
+          subjectsMap[s.id] = sanitizeSubject(s);
+        }
+      } else {
+        subjectsMap[s.id] = sanitizeSubject(s);
+      }
+    }
+
+    const classesMap: Record<string, Classroom> = {};
+    for (const c of currentDb.classes) {
+      const assigned = cleanRole === 'guru' && cleanWali === c.id;
+      const sameName = Boolean(nameKey) && normalizeNameKey(c.waliKelas) === nameKey;
+      if (assigned || sameName) {
+        if (c.waliKelas !== cleanNama || sanitizeNip(c.nipWaliKelas) !== cleanNip) {
+          classesMap[c.id] = sanitizeClass({
+            ...c,
+            waliKelas: cleanNama,
+            nipWaliKelas: cleanNip,
+          });
+          catalogChanged = true;
+        } else {
+          classesMap[c.id] = sanitizeClass(c);
+        }
+      } else {
+        classesMap[c.id] = sanitizeClass(c);
+      }
+    }
+
+    if (catalogChanged) {
+      batch.update(doc(db, 'school', 'catalog'), {
+        subjects: subjectsMap,
+        classes: classesMap,
+        updatedAt: ts,
+      });
+    }
+  }
+
   try {
     await batch.commit();
   } catch (err) {
@@ -1969,12 +2238,15 @@ export async function updateStaffInviteDoc(
   inviteId: string,
   payload: {
     nama?: string;
+    nip?: string;
     role?: RoleMode;
     subjectIds?: string[];
     waliClassId?: string;
     active?: boolean;
+    syncToCatalog?: boolean;
   },
   currentUsers: UserAccount[],
+  currentDb?: DatabaseState,
 ): Promise<void> {
   const target = currentUsers.find((u) => u.id === inviteId);
   if (!target) throw new Error('Akun pengguna tidak ditemukan.');
@@ -1996,11 +2268,16 @@ export async function updateStaffInviteDoc(
   const currentItems = (dirSnap.exists() ? dirSnap.data().items : {}) as Record<string, StaffDirectoryEntry>;
   const existingEntry = currentItems[inviteId];
   const emailLower = (existingEntry?.email ?? target.email ?? '').toLowerCase();
+  const cleanNip =
+    payload.nip !== undefined
+      ? sanitizeNip(payload.nip)
+      : sanitizeNip(target.nip ?? existingEntry?.nip);
 
   currentItems[inviteId] = {
     id: inviteId,
     email: emailLower,
     nama: cleanNama,
+    nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
     waliClassId: cleanWali,
@@ -2014,6 +2291,7 @@ export async function updateStaffInviteDoc(
 
   batch.update(doc(db, 'staffAccess', inviteId), {
     nama: cleanNama,
+    nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
     waliClassId: cleanWali,
@@ -2032,6 +2310,7 @@ export async function updateStaffInviteDoc(
     if (profileSnap.exists()) {
       batch.update(doc(db, 'userProfiles', claimedUid), {
         nama: cleanNama,
+        nip: cleanNip,
         role: cleanRole,
         subjectIds: cleanSubjects,
         waliClassId: cleanWali,
@@ -2050,11 +2329,283 @@ export async function updateStaffInviteDoc(
     }
   }
 
+  if (payload.syncToCatalog !== false && currentDb) {
+    const prevNameKey = normalizeNameKey(target.nama);
+    const nextNameKey = normalizeNameKey(cleanNama);
+    const identityChanged =
+      prevNameKey !== nextNameKey || sanitizeNip(target.nip) !== cleanNip;
+
+    let catalogChanged = false;
+    const subjectsMap: Record<string, Subject> = {};
+    for (const s of currentDb.subjects) {
+      const assigned = cleanRole === 'guru' && cleanSubjects.includes(s.id);
+      const subNameKey = normalizeNameKey(s.guruPengampu);
+      const matchesIdentity =
+        (Boolean(nextNameKey) && subNameKey === nextNameKey) ||
+        (identityChanged && Boolean(prevNameKey) && subNameKey === prevNameKey);
+
+      if (assigned || matchesIdentity) {
+        if (s.guruPengampu !== cleanNama || sanitizeNip(s.nipGuru) !== cleanNip) {
+          subjectsMap[s.id] = sanitizeSubject({
+            ...s,
+            guruPengampu: cleanNama,
+            nipGuru: cleanNip,
+          });
+          catalogChanged = true;
+        } else {
+          subjectsMap[s.id] = sanitizeSubject(s);
+        }
+      } else {
+        subjectsMap[s.id] = sanitizeSubject(s);
+      }
+    }
+
+    const classesMap: Record<string, Classroom> = {};
+    for (const c of currentDb.classes) {
+      const assigned = cleanRole === 'guru' && cleanWali === c.id;
+      const clsNameKey = normalizeNameKey(c.waliKelas);
+      const matchesIdentity =
+        (Boolean(nextNameKey) && clsNameKey === nextNameKey) ||
+        (identityChanged && Boolean(prevNameKey) && clsNameKey === prevNameKey);
+
+      if (assigned || matchesIdentity) {
+        if (c.waliKelas !== cleanNama || sanitizeNip(c.nipWaliKelas) !== cleanNip) {
+          classesMap[c.id] = sanitizeClass({
+            ...c,
+            waliKelas: cleanNama,
+            nipWaliKelas: cleanNip,
+          });
+          catalogChanged = true;
+        } else {
+          classesMap[c.id] = sanitizeClass(c);
+        }
+      } else {
+        classesMap[c.id] = sanitizeClass(c);
+      }
+    }
+
+    if (catalogChanged) {
+      batch.update(doc(db, 'school', 'catalog'), {
+        subjects: subjectsMap,
+        classes: classesMap,
+        updatedAt: ts,
+      });
+    }
+  }
+
   try {
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `staffAccess/${inviteId}`);
   }
+}
+
+export async function syncAllTeachersToCatalogDoc(
+  currentDb: DatabaseState,
+): Promise<{ updatedSubjects: number; updatedClasses: number; updatedUsers: number }> {
+  const dirSnap = await getDoc(doc(db, 'schoolStaff', 'directory'));
+  const currentItems = (dirSnap.exists() ? dirSnap.data().items : {}) as Record<
+    string,
+    StaffDirectoryEntry
+  >;
+
+  const batch = writeBatch(db);
+  const ts = serverTimestamp();
+
+  let updatedUsers = 0;
+  let updatedSubjects = 0;
+  let updatedClasses = 0;
+
+  // Step 1: Backfill missing NIP on registered users from matching subjects/classes
+  const inferNipForEntry = (entry: StaffDirectoryEntry): string => {
+    const existing = sanitizeNip(entry.nip);
+    if (existing) return existing;
+    for (const sid of entry.subjectIds ?? []) {
+      const sub = currentDb.subjects.find((s) => s.id === sid);
+      const nip = sanitizeNip(sub?.nipGuru);
+      if (nip) return nip;
+    }
+    if (entry.waliClassId) {
+      const cls = currentDb.classes.find((c) => c.id === entry.waliClassId);
+      const nip = sanitizeNip(cls?.nipWaliKelas);
+      if (nip) return nip;
+    }
+    const nameKey = normalizeNameKey(entry.nama);
+    if (nameKey) {
+      for (const s of currentDb.subjects) {
+        if (normalizeNameKey(s.guruPengampu) === nameKey) {
+          const nip = sanitizeNip(s.nipGuru);
+          if (nip) return nip;
+        }
+      }
+      for (const c of currentDb.classes) {
+        if (normalizeNameKey(c.waliKelas) === nameKey) {
+          const nip = sanitizeNip(c.nipWaliKelas);
+          if (nip) return nip;
+        }
+      }
+    }
+    return '';
+  };
+
+  for (const [inviteId, entry] of Object.entries(currentItems)) {
+    const currentNip = sanitizeNip(entry.nip);
+    const resolvedNip = inferNipForEntry(entry);
+    if (!currentNip && resolvedNip) {
+      currentItems[inviteId] = { ...entry, nip: resolvedNip };
+      batch.update(doc(db, 'staffAccess', inviteId), {
+        nip: resolvedNip,
+        updatedAt: ts,
+      });
+      if (entry.claimedUid) {
+        const profileSnap = await getDoc(doc(db, 'userProfiles', entry.claimedUid));
+        if (profileSnap.exists()) {
+          batch.update(doc(db, 'userProfiles', entry.claimedUid), {
+            nip: resolvedNip,
+            updatedAt: ts,
+          });
+        }
+      }
+      updatedUsers += 1;
+    }
+  }
+
+  if (updatedUsers > 0) {
+    batch.set(doc(db, 'schoolStaff', 'directory'), {
+      items: currentItems,
+      updatedAt: ts,
+    });
+  }
+
+  // Step 2: Build canonical (nama, nip) registry
+  const canonicalByName = new Map<string, { nama: string; nip: string }>();
+  const wakaName = String(currentDb.config.wakaKurikulum ?? '').trim();
+  const wakaKey = normalizeNameKey(wakaName);
+  const wakaNip = sanitizeNip(currentDb.config.nipWakaKurikulum);
+  if (wakaKey) {
+    canonicalByName.set(wakaKey, { nama: wakaName, nip: wakaNip });
+  }
+
+  const subjectOwners = new Map<string, StaffDirectoryEntry[]>();
+  const classOwners = new Map<string, StaffDirectoryEntry[]>();
+
+  for (const entry of Object.values(currentItems)) {
+    const key = normalizeNameKey(entry.nama);
+    const nip = sanitizeNip(entry.nip);
+    if (key) {
+      canonicalByName.set(key, { nama: entry.nama.trim(), nip });
+    }
+    if (entry.active && entry.role === 'guru') {
+      for (const sid of entry.subjectIds ?? []) {
+        const list = subjectOwners.get(sid) ?? [];
+        list.push(entry);
+        subjectOwners.set(sid, list);
+      }
+      if (entry.waliClassId) {
+        const list = classOwners.get(entry.waliClassId) ?? [];
+        list.push(entry);
+        classOwners.set(entry.waliClassId, list);
+      }
+    }
+  }
+
+  for (const s of currentDb.subjects) {
+    const key = normalizeNameKey(s.guruPengampu);
+    const nip = sanitizeNip(s.nipGuru);
+    if (key && nip && !canonicalByName.has(key)) {
+      canonicalByName.set(key, { nama: s.guruPengampu.trim(), nip });
+    }
+  }
+  for (const c of currentDb.classes) {
+    const key = normalizeNameKey(c.waliKelas);
+    const nip = sanitizeNip(c.nipWaliKelas);
+    if (key && nip && !canonicalByName.has(key)) {
+      canonicalByName.set(key, { nama: c.waliKelas.trim(), nip });
+    }
+  }
+
+  // Step 3: Propagate canonical (nama, nip) to subjects & classes
+  const subjectsMap: Record<string, Subject> = {};
+  for (const s of currentDb.subjects) {
+    const owners = subjectOwners.get(s.id) ?? [];
+    const curKey = normalizeNameKey(s.guruPengampu);
+    let targetNama = s.guruPengampu;
+    let targetNip = sanitizeNip(s.nipGuru);
+
+    if (owners.length === 1) {
+      targetNama = owners[0].nama.trim();
+      targetNip = sanitizeNip(owners[0].nip);
+    } else if (owners.length > 1) {
+      const matched = owners.find((o) => normalizeNameKey(o.nama) === curKey) ?? owners[0];
+      targetNama = matched.nama.trim();
+      targetNip = sanitizeNip(matched.nip);
+    } else if (curKey && canonicalByName.has(curKey)) {
+      const canon = canonicalByName.get(curKey)!;
+      targetNama = canon.nama;
+      if (canon.nip) targetNip = canon.nip;
+    }
+
+    if (targetNama !== s.guruPengampu || targetNip !== sanitizeNip(s.nipGuru)) {
+      subjectsMap[s.id] = sanitizeSubject({
+        ...s,
+        guruPengampu: targetNama,
+        nipGuru: targetNip,
+      });
+      updatedSubjects += 1;
+    } else {
+      subjectsMap[s.id] = sanitizeSubject(s);
+    }
+  }
+
+  const classesMap: Record<string, Classroom> = {};
+  for (const c of currentDb.classes) {
+    const owners = classOwners.get(c.id) ?? [];
+    const curKey = normalizeNameKey(c.waliKelas);
+    let targetNama = c.waliKelas;
+    let targetNip = sanitizeNip(c.nipWaliKelas);
+
+    if (owners.length === 1) {
+      targetNama = owners[0].nama.trim();
+      targetNip = sanitizeNip(owners[0].nip);
+    } else if (owners.length > 1) {
+      const matched = owners.find((o) => normalizeNameKey(o.nama) === curKey) ?? owners[0];
+      targetNama = matched.nama.trim();
+      targetNip = sanitizeNip(matched.nip);
+    } else if (curKey && canonicalByName.has(curKey)) {
+      const canon = canonicalByName.get(curKey)!;
+      targetNama = canon.nama;
+      if (canon.nip) targetNip = canon.nip;
+    }
+
+    if (targetNama !== c.waliKelas || targetNip !== sanitizeNip(c.nipWaliKelas)) {
+      classesMap[c.id] = sanitizeClass({
+        ...c,
+        waliKelas: targetNama,
+        nipWaliKelas: targetNip,
+      });
+      updatedClasses += 1;
+    } else {
+      classesMap[c.id] = sanitizeClass(c);
+    }
+  }
+
+  if (updatedSubjects > 0 || updatedClasses > 0) {
+    batch.update(doc(db, 'school', 'catalog'), {
+      subjects: subjectsMap,
+      classes: classesMap,
+      updatedAt: ts,
+    });
+  }
+
+  if (updatedUsers > 0 || updatedSubjects > 0 || updatedClasses > 0) {
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'school/catalog');
+    }
+  }
+
+  return { updatedSubjects, updatedClasses, updatedUsers };
 }
 
 export async function deleteStaffInviteDoc(inviteId: string): Promise<void> {

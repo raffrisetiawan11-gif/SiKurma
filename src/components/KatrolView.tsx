@@ -241,24 +241,24 @@ export function KatrolView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Katrol Nilai Siswa
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Sesuaikan nilai akhir secara proporsional dengan tetap menyimpan nilai murni asli guru secara aman.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportKatrol}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4 shrink-0" />
             <span>Ekspor Pratinjau CSV</span>
           </button>
 
@@ -266,9 +266,9 @@ export function KatrolView({
             <button
               type="button"
               onClick={() => setConfirmResetOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4 shrink-0" />
               <span>Reset ke Nilai Murni</span>
             </button>
           )}
@@ -277,9 +277,9 @@ export function KatrolView({
             type="button"
             onClick={handleApply}
             disabled={applying || metrics.count === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-400 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-400 transition-colors whitespace-nowrap shrink-0"
           >
-            <SlidersHorizontal className="w-4 h-4" />
+            <SlidersHorizontal className="w-4 h-4 shrink-0" />
             <span>
               {applying ? 'Menerapkan...' : 'Terapkan Katrol ke Leger'}
             </span>
@@ -288,9 +288,9 @@ export function KatrolView({
       </div>
 
       {/* Class & Subject + Method Configuration */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Config Panel */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5">
           <div className="space-y-3">
             <div>
               <label
@@ -303,7 +303,7 @@ export function KatrolView({
                 id="katrol-class"
                 value={selectedClassId}
                 onChange={(e) => onChangeClass(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 {db.classes.map((cls) => (
                   <option key={cls.id} value={cls.id}>
@@ -329,7 +329,7 @@ export function KatrolView({
                   const nextSub = db.subjects.find((s) => s.id === nextId);
                   if (nextSub) setMinTarget(nextSub.kktp);
                 }}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 {db.subjects.map((sub) => (
                   <option key={sub.id} value={sub.id}>
@@ -581,13 +581,80 @@ export function KatrolView({
             </div>
 
             {metrics.count === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
+              <div className="p-8 sm:p-10 text-center text-sm text-slate-500">
                 Belum ada nilai murni yang diisi oleh guru mapel untuk Kelas{' '}
                 {currentClass.nama} pada mata pelajaran {currentSubject.nama}.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              <>
+                {/* Mobile Comparison List */}
+                <div className="md:hidden divide-y divide-slate-200">
+                  {previewRows.map((row, idx) => {
+                    if (row.nilaiMurni === null) {
+                      return (
+                        <div key={row.student.id} className="px-4 py-3 flex items-center justify-between text-xs text-slate-400">
+                          <span>
+                            {idx + 1}. {row.student.nama}
+                          </span>
+                          <span>Belum dinilai</span>
+                        </div>
+                      );
+                    }
+
+                    const statusText =
+                      !row.tuntasSebelum && row.tuntasSesudah
+                        ? 'Terangkat Tuntas'
+                        : row.tuntasSesudah
+                          ? 'Tuntas'
+                          : 'Di bawah KKTP';
+
+                    const statusColor =
+                      !row.tuntasSebelum && row.tuntasSesudah
+                        ? 'text-teal-700 font-medium'
+                        : row.tuntasSesudah
+                          ? 'text-slate-600'
+                          : 'text-amber-700';
+
+                    return (
+                      <div key={row.student.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
+                              {idx + 1}.
+                            </span>
+                            {row.student.nama}
+                          </p>
+                          <p className={`text-[11px] mt-0.5 ${statusColor}`}>
+                            {statusText}
+                          </p>
+                        </div>
+
+                        <div className="text-right font-mono tabular-nums shrink-0">
+                          <p className="text-sm font-semibold text-slate-900">
+                            <span className="text-slate-500 font-normal">
+                              {row.nilaiMurni.toFixed(1)}
+                            </span>{' '}
+                            →{' '}
+                            <span className="text-teal-800">
+                              {row.nilaiKatrol !== null ? row.nilaiKatrol.toFixed(1) : '—'}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {row.delta !== null
+                              ? row.delta > 0
+                                ? `+${row.delta.toFixed(1)}`
+                                : row.delta.toFixed(1)
+                              : '—'}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                       <th className="py-2.5 px-4 w-10 text-center">No</th>
@@ -670,8 +737,9 @@ export function KatrolView({
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>

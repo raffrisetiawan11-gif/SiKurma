@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   ClipboardPaste,
   Download,
   FileDown,
@@ -9,6 +10,8 @@ import {
   Plus,
   Printer,
   Save,
+  Search,
+  SlidersHorizontal,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -61,6 +64,15 @@ interface GradebookViewProps {
     classId: string,
     submitted: boolean,
   ) => Promise<void>;
+  onUpdateSubjectWeights: (
+    subjectId: string,
+    weights: {
+      bobotFormatif: number;
+      bobotSumatifLM: number;
+      bobotSumatifTengah: number;
+      bobotSumatifAkhir: number;
+    },
+  ) => Promise<void>;
 }
 
 const JENIS_LABEL: Record<AssessmentType, string> = {
@@ -83,6 +95,7 @@ export function GradebookView({
   onUpdateAssessment,
   onDeleteAssessment,
   onToggleSubmit,
+  onUpdateSubjectWeights,
 }: GradebookViewProps) {
   const allowedSubjects = useMemo(() => {
     if (currentUser?.role === 'guru') {
@@ -198,6 +211,35 @@ export function GradebookView({
   const [pasteTargetColId, setPasteTargetColId] = useState('');
   const [pasteText, setPasteText] = useState('');
 
+  // Subject Weights Modal
+  const [weightsModalOpen, setWeightsModalOpen] = useState(false);
+  const [wFormatif, setWFormatif] = useState(30);
+  const [wLm, setWLm] = useState(30);
+  const [wPts, setWPts] = useState(20);
+  const [wSas, setWSas] = useState(20);
+  const [savingWeights, setSavingWeights] = useState(false);
+
+  // Mobile-friendly entry mode & controls
+  const [mobileEntryMode, setMobileEntryMode] = useState<'all' | 'focus'>('all');
+  const [mobileFocusColId, setMobileFocusColId] = useState('');
+  const [mobileStudentSearch, setMobileStudentSearch] = useState('');
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
+  const mobileActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileActionsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        mobileActionsRef.current &&
+        !mobileActionsRef.current.contains(e.target as Node)
+      ) {
+        setMobileActionsOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [mobileActionsOpen]);
+
   const isSubmitted =
     currentSubject?.submittedClassIds.includes(selectedClassId) ?? false;
 
@@ -235,6 +277,27 @@ export function GradebookView({
       e.preventDefault();
       const prev = document.querySelector<HTMLInputElement>(
         `input[data-cell="${rowIndex - 1}__${colId}"]`,
+      );
+      prev?.focus();
+      prev?.select();
+    }
+  };
+
+  const handleKeyDownMobileFocus = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    rowIndex: number,
+  ) => {
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = document.querySelector<HTMLInputElement>(
+        `input[data-mobile-focus-row="${rowIndex + 1}"]`,
+      );
+      next?.focus();
+      next?.select();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = document.querySelector<HTMLInputElement>(
+        `input[data-mobile-focus-row="${rowIndex - 1}"]`,
       );
       prev?.focus();
       prev?.select();
@@ -434,6 +497,7 @@ export function GradebookView({
       ...classAssessments.map((a) => `${a.nama} (${JENIS_LABEL[a.jenis]})`),
       'Rata Formatif',
       'Rata Sumatif LM',
+      'Rata PTS/STS',
       'Sumatif Akhir',
       'Nilai Murni',
       'Nilai Katrol',
@@ -453,6 +517,7 @@ export function GradebookView({
         ...classAssessments.map((a) => stuDraft[a.id] ?? ''),
         summary.avgFormatif ?? '',
         summary.avgSumatifLM ?? '',
+        summary.avgSumatifTengah ?? '',
         summary.avgSumatifAkhir ?? '',
         summary.nilaiMurni ?? '',
         summary.katrolScore ?? '',
@@ -503,6 +568,19 @@ export function GradebookView({
     ...sumatifAkhirCols,
   ];
 
+  const activeMobileFocusCol =
+    orderedCols.find((c) => c.id === mobileFocusColId) ?? orderedCols[0] ?? null;
+
+  const filteredMobileSummaries = useMemo(() => {
+    const q = mobileStudentSearch.trim().toLowerCase();
+    if (!q) return liveSummaries;
+    return liveSummaries.filter(
+      ({ student }) =>
+        student.nama.toLowerCase().includes(q) ||
+        student.nis.toLowerCase().includes(q),
+    );
+  }, [liveSummaries, mobileStudentSearch]);
+
   const handleExportPDF = () => {
     if (!currentClass || !currentSubject) return;
     exportGradebookPDF({
@@ -518,6 +596,44 @@ export function GradebookView({
       hasKatrol: classStats.hasKatrol,
       showDeskripsi,
     });
+  };
+
+  const handleOpenWeightsModal = () => {
+    if (!currentSubject) return;
+    setWFormatif(currentSubject.bobotFormatif);
+    setWLm(currentSubject.bobotSumatifLM);
+    setWPts(currentSubject.bobotSumatifTengah ?? 0);
+    setWSas(currentSubject.bobotSumatifAkhir);
+    setWeightsModalOpen(true);
+  };
+
+  const handleSubmitWeightsModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentSubject) return;
+    const clampW = (v: number) =>
+      Math.max(0, Math.min(100, Number.isFinite(v) ? v : 0));
+    const clean = {
+      bobotFormatif: clampW(wFormatif),
+      bobotSumatifLM: clampW(wLm),
+      bobotSumatifTengah: clampW(wPts),
+      bobotSumatifAkhir: clampW(wSas),
+    };
+    if (
+      clean.bobotFormatif +
+        clean.bobotSumatifLM +
+        clean.bobotSumatifTengah +
+        clean.bobotSumatifAkhir <=
+      0
+    ) {
+      return;
+    }
+    setSavingWeights(true);
+    try {
+      await onUpdateSubjectWeights(currentSubject.id, clean);
+      setWeightsModalOpen(false);
+    } finally {
+      setSavingWeights(false);
+    }
   };
 
   const handlePrintGradebook = () => {
@@ -536,7 +652,7 @@ export function GradebookView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Print-only Header */}
       <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4">
         <h2 className="text-base font-bold text-slate-900">
@@ -545,22 +661,155 @@ export function GradebookView({
         <p className="text-xs text-slate-700 mt-1">
           {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester{' '}
           {db.config.semester} · Kelas {currentClass.nama} · Mata Pelajaran:{' '}
-          {currentSubject.nama}
+          {currentSubject.nama} · Guru Pengampu: {currentSubject.guruPengampu}
+          {currentSubject.nipGuru ? ` (${formatNipLabel(currentSubject.nipGuru)})` : ''}
         </p>
       </div>
 
       {/* Header & Actions */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 no-print">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Input Nilai Formatif & Sumatif
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Input Nilai Formatif &amp; Sumatif
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Guru pengampu tinggal mengisi nilai berdasarkan daftar siswa resmi per kelas.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Mobile Compact Actions */}
+        <div className="grid grid-cols-2 gap-2 sm:hidden">
+          <button
+            type="button"
+            onClick={handleOpenNewAssessment}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg active:bg-slate-50 whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>Tambah Asesmen</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving || !hasUnsavedChanges}
+            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+              hasUnsavedChanges
+                ? 'bg-teal-700 text-white active:bg-teal-800'
+                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            <Save className="w-4 h-4 shrink-0" />
+            <span>{saving ? 'Menyimpan...' : 'Simpan Nilai'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              if (hasUnsavedChanges) {
+                await handleSave();
+              }
+              await onToggleSubmit(
+                selectedSubjectId,
+                selectedClassId,
+                !isSubmitted,
+              );
+            }}
+            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+              isSubmitted
+                ? 'bg-white border-teal-600 text-teal-700'
+                : 'bg-slate-900 border-slate-900 text-white'
+            }`}
+          >
+            {isSubmitted ? (
+              <>
+                <Unlock className="w-3.5 h-3.5 shrink-0" />
+                <span>Terkumpul</span>
+              </>
+            ) : (
+              <>
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Setor Nilai</span>
+              </>
+            )}
+          </button>
+
+          <div className="relative" ref={mobileActionsRef}>
+            <button
+              type="button"
+              onClick={() => setMobileActionsOpen((prev) => !prev)}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg active:bg-slate-50 whitespace-nowrap"
+            >
+              <span>Ekspor &amp; Lainnya</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            </button>
+
+            {mobileActionsOpen && (
+              <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handleOpenWeightsModal();
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-teal-700 shrink-0" />
+                  <span>Atur Bobot Penilaian</span>
+                </button>
+                {orderedCols.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPasteTargetColId(orderedCols[0].id);
+                      setPasteModalOpen(true);
+                      setMobileActionsOpen(false);
+                    }}
+                    className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                  >
+                    <ClipboardPaste className="w-4 h-4 text-slate-500 shrink-0" />
+                    <span>Tempel Nilai Excel</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handleExportPDF();
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                >
+                  <FileDown className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Unduh PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handleExportCSV();
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                >
+                  <Download className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Ekspor CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handlePrintGradebook();
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                >
+                  <Printer className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Cetak Halaman</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop Actions */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleOpenNewAssessment}
@@ -659,7 +908,7 @@ export function GradebookView({
       </div>
 
       {/* Selector Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 no-print">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           <div className="sm:w-48">
             <label
@@ -672,7 +921,7 @@ export function GradebookView({
               id="gradebook-class"
               value={selectedClassId}
               onChange={(e) => onChangeClass(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               {db.classes.map((cls) => (
                 <option key={cls.id} value={cls.id}>
@@ -693,7 +942,7 @@ export function GradebookView({
               id="gradebook-subject"
               value={selectedSubjectId}
               onChange={(e) => onChangeSubject(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               {allowedSubjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
@@ -704,16 +953,34 @@ export function GradebookView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1.5 text-xs text-slate-600 tabular-nums">
+          <span>
+            Guru: <strong className="text-slate-900">{currentSubject.guruPengampu}</strong>
+            {currentSubject.nipGuru ? (
+              <span className="font-mono text-[11px] text-slate-500 ml-1">
+                ({formatNipLabel(currentSubject.nipGuru)})
+              </span>
+            ) : null}
+          </span>
+          <span aria-hidden="true">·</span>
           <span>
             KKTP: <strong className="text-slate-900">{currentSubject.kktp}</strong>
           </span>
           <span aria-hidden="true">·</span>
-          <span>
-            Bobot: F {currentSubject.bobotFormatif}% / LM{' '}
-            {currentSubject.bobotSumatifLM}% / SAS{' '}
-            {currentSubject.bobotSumatifAkhir}%
-          </span>
+          <button
+            type="button"
+            onClick={handleOpenWeightsModal}
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50/70 hover:bg-teal-100/80 text-teal-900 border border-teal-200/80 transition-colors cursor-pointer"
+            title="Klik untuk mengatur bobot Formatif, LM, PTS, dan SAS mata pelajaran ini"
+          >
+            <span>
+              Bobot: F {currentSubject.bobotFormatif}% / LM{' '}
+              {currentSubject.bobotSumatifLM}% / PTS{' '}
+              {currentSubject.bobotSumatifTengah ?? 0}% / SAS{' '}
+              {currentSubject.bobotSumatifAkhir}%
+            </span>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+          </button>
           <span aria-hidden="true">·</span>
           <span>
             Rata Kelas:{' '}
@@ -725,20 +992,364 @@ export function GradebookView({
           <span>
             Tuntas: <strong className="text-teal-700">{classStats.tuntas}/{classStudents.length}</strong>
           </span>
-          <label className="inline-flex items-center gap-1.5 ml-2 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-1.5 sm:ml-2 cursor-pointer select-none min-h-[36px] sm:min-h-0">
             <input
               type="checkbox"
               checked={showDeskripsi}
               onChange={(e) => setShowDeskripsi(e.target.checked)}
               className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
             />
-            <span>Tampilkan Deskripsi TP</span>
+            <span>Deskripsi TP</span>
           </label>
         </div>
       </div>
 
-      {/* Spreadsheet Gradebook (Interactive Screen) */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden print:hidden">
+      {/* Mobile Student-by-Student & Focus-1-Column Input (Screen < md) */}
+      <div className="md:hidden space-y-3 print:hidden">
+        {classStudents.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+            Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
+          </div>
+        ) : orderedCols.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 text-center space-y-3">
+            <p className="text-sm font-medium text-slate-800">
+              Belum ada kolom asesmen untuk {currentSubject.nama}
+            </p>
+            <p className="text-xs text-slate-500">
+              Buat kolom penilaian standar Kurikulum Merdeka atau tambah manual per tujuan pembelajaran.
+            </p>
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                disabled={applyingTemplate}
+                onClick={async () => {
+                  setApplyingTemplate(true);
+                  try {
+                    await onApplyDefaultAssessments({
+                      classId: selectedClassId,
+                      subjectId: selectedSubjectId,
+                    });
+                  } finally {
+                    setApplyingTemplate(false);
+                  }
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold text-white bg-teal-700 rounded-lg active:bg-teal-800 disabled:opacity-60"
+              >
+                {applyingTemplate
+                  ? 'Membuat Kolom...'
+                  : 'Buat Penilaian Standar (TP, LM, PTS, SAS)'}
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenNewAssessment}
+                className="w-full min-h-[44px] px-4 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg active:bg-slate-50"
+              >
+                + Tambah Kolom Manual
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Search & Input Mode Switcher */}
+            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setMobileEntryMode('all')}
+                  className={`min-h-[40px] px-2 text-xs font-medium rounded-md transition-colors ${
+                    mobileEntryMode === 'all'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Semua Kolom ({orderedCols.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileEntryMode('focus')}
+                  className={`min-h-[40px] px-2 text-xs font-medium rounded-md transition-colors ${
+                    mobileEntryMode === 'focus'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Fokus 1 Kolom
+                </button>
+              </div>
+
+              {mobileEntryMode === 'focus' && activeMobileFocusCol && (
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={activeMobileFocusCol.id}
+                    onChange={(e) => setMobileFocusColId(e.target.value)}
+                    aria-label="Pilih kolom asesmen"
+                    className="flex-1 min-w-0 min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  >
+                    {orderedCols.map((col) => (
+                      <option key={col.id} value={col.id}>
+                        {col.nama} ({JENIS_LABEL[col.jenis]})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditAssessment(activeMobileFocusCol)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-slate-300 rounded-lg text-slate-600 bg-white active:bg-slate-50 shrink-0"
+                    title="Edit kolom"
+                    aria-label="Edit komponen penilaian"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(activeMobileFocusCol)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-slate-300 rounded-lg text-red-600 bg-white active:bg-red-50 shrink-0"
+                    title="Hapus kolom"
+                    aria-label="Hapus komponen penilaian"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {mobileEntryMode === 'all' && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
+                  {orderedCols.map((col) => (
+                    <div
+                      key={col.id}
+                      className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 bg-slate-50 border border-slate-200 rounded-lg shrink-0"
+                    >
+                      <span className="text-xs font-medium text-slate-800 whitespace-nowrap">
+                        {col.nama}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditAssessment(col)}
+                        className="p-1.5 text-slate-500 hover:text-slate-800"
+                        aria-label={`Edit ${col.nama}`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(col)}
+                        className="p-1.5 text-slate-400 hover:text-red-600"
+                        aria-label={`Hapus ${col.nama}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={mobileStudentSearch}
+                  onChange={(e) => setMobileStudentSearch(e.target.value)}
+                  placeholder={`Cari dari ${classStudents.length} siswa...`}
+                  className="w-full min-h-[44px] pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+            </div>
+
+            {/* Mobile Cards List */}
+            {filteredMobileSummaries.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+                Tidak ada siswa yang sesuai pencarian.
+              </div>
+            ) : mobileEntryMode === 'focus' && activeMobileFocusCol ? (
+              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+                {filteredMobileSummaries.map(({ student, summary }, rowIdx) => {
+                  const valStr =
+                    draftScores[student.id]?.[activeMobileFocusCol.id] ?? '';
+                  const numVal =
+                    valStr !== '' && !Number.isNaN(Number(valStr))
+                      ? Number(valStr)
+                      : null;
+                  const belowKktp =
+                    numVal !== null && numVal < currentSubject.kktp;
+
+                  return (
+                    <div
+                      key={student.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-slate-900 truncate">
+                          <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
+                            {rowIdx + 1}.
+                          </span>
+                          {student.nama}
+                        </p>
+                        <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                          NIS {student.nis || '-'} · Akhir:{' '}
+                          <strong
+                            className={
+                              summary.tuntasKKTP === false
+                                ? 'text-amber-700'
+                                : summary.tuntasKKTP
+                                  ? 'text-teal-700'
+                                  : 'text-slate-700'
+                            }
+                          >
+                            {summary.nilaiAkhir !== null
+                              ? summary.nilaiAkhir.toFixed(1)
+                              : '—'}
+                          </strong>
+                        </p>
+                      </div>
+
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        enterKeyHint="next"
+                        data-mobile-focus-row={rowIdx}
+                        value={valStr}
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => handleKeyDownMobileFocus(e, rowIdx)}
+                        onChange={(e) =>
+                          handleScoreChange(
+                            student.id,
+                            activeMobileFocusCol.id,
+                            e.target.value,
+                          )
+                        }
+                        placeholder="—"
+                        aria-label={`Nilai ${activeMobileFocusCol.nama} untuk ${student.nama}`}
+                        className={`w-24 min-h-[44px] px-3 py-2 text-center font-mono text-base font-medium rounded-lg border tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-600 shrink-0 ${
+                          belowKktp
+                            ? 'border-amber-300 bg-amber-50/60 text-amber-800'
+                            : 'border-slate-300 bg-white text-slate-900'
+                        }`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredMobileSummaries.map(({ student, summary }, rowIdx) => {
+                  const stuDraft = draftScores[student.id] ?? {};
+                  return (
+                    <div
+                      key={student.id}
+                      className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 leading-snug">
+                            <span className="font-mono text-xs font-normal text-slate-400 mr-1.5 tabular-nums">
+                              {rowIdx + 1}.
+                            </span>
+                            {student.nama}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+                            NIS {student.nis || '-'} · {student.jenisKelamin}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                            {summary.nilaiAkhir !== null
+                              ? summary.nilaiAkhir.toFixed(1)
+                              : '—'}
+                          </p>
+                          <p
+                            className={`text-[11px] font-medium ${
+                              summary.tuntasKKTP === null
+                                ? 'text-slate-400'
+                                : summary.tuntasKKTP
+                                  ? 'text-teal-700'
+                                  : 'text-amber-700'
+                            }`}
+                          >
+                            {summary.tuntasKKTP === null
+                              ? 'Belum dinilai'
+                              : summary.tuntasKKTP
+                                ? 'Tuntas'
+                                : 'Perlu Bimbingan'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {orderedCols.map((col) => {
+                          const valStr = stuDraft[col.id] ?? '';
+                          const numVal =
+                            valStr !== '' && !Number.isNaN(Number(valStr))
+                              ? Number(valStr)
+                              : null;
+                          const belowKktp =
+                            numVal !== null && numVal < currentSubject.kktp;
+
+                          return (
+                            <div key={col.id}>
+                              <label className="block text-[11px] font-medium text-slate-600 mb-1 truncate">
+                                {col.nama}
+                              </label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={valStr}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) =>
+                                  handleScoreChange(
+                                    student.id,
+                                    col.id,
+                                    e.target.value,
+                                  )
+                                }
+                                placeholder="—"
+                                aria-label={`Nilai ${col.nama} untuk ${student.nama}`}
+                                className={`w-full min-h-[44px] px-3 py-2 text-center font-mono text-base rounded-lg border tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-600 ${
+                                  belowKktp
+                                    ? 'border-amber-300 bg-amber-50/60 text-amber-800'
+                                    : 'border-slate-300 bg-white text-slate-900'
+                                }`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {showDeskripsi && summary.deskripsiCapaian && (
+                        <p className="text-[11px] text-slate-500 leading-relaxed pt-1 border-t border-slate-100">
+                          {summary.deskripsiCapaian}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Floating Mobile Save Bar when there are unsaved changes */}
+      {hasUnsavedChanges && (
+        <div className="md:hidden fixed bottom-16 inset-x-3 z-20 no-print">
+          <div className="bg-slate-900 text-white rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <span className="text-xs font-medium leading-snug">
+              Perubahan nilai belum disimpan
+            </span>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="min-h-[40px] px-4 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg whitespace-nowrap shrink-0"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan Nilai'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Spreadsheet Gradebook (Desktop Interactive Screen) */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden print:hidden">
         {classStudents.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
@@ -776,7 +1387,7 @@ export function GradebookView({
                       colSpan={sumatifTengahCols.length}
                       className="py-2 px-3 text-center border-r border-slate-200 text-amber-900 bg-amber-50/70"
                     >
-                      Tengah Semester (PTS / STS)
+                      Tengah Semester / PTS ({currentSubject.bobotSumatifTengah ?? 0}%)
                     </th>
                   )}
                   {sumatifAkhirCols.length > 0 && (
@@ -914,15 +1525,21 @@ export function GradebookView({
               <tbody className="divide-y divide-slate-200 text-sm">
                 {liveSummaries.map(({ student, summary }, rowIdx) => {
                   const stuDraft = draftScores[student.id] ?? {};
+                  const sumatifParts = [
+                    summary.avgSumatifLM,
+                    (currentSubject.bobotSumatifTengah ?? 0) > 0
+                      ? summary.avgSumatifTengah
+                      : null,
+                    summary.avgSumatifAkhir,
+                  ].filter((v): v is number => v !== null);
                   const avgSumatifCombined =
-                    summary.avgSumatifLM !== null &&
-                    summary.avgSumatifAkhir !== null
+                    sumatifParts.length > 0
                       ? Math.round(
-                          ((summary.avgSumatifLM + summary.avgSumatifAkhir) /
-                            2) *
+                          (sumatifParts.reduce((a, b) => a + b, 0) /
+                            sumatifParts.length) *
                             10,
                         ) / 10
-                      : summary.avgSumatifLM ?? summary.avgSumatifAkhir;
+                      : null;
 
                   return (
                     <tr
@@ -1095,14 +1712,21 @@ export function GradebookView({
             <tbody>
               {liveSummaries.map(({ student, summary }, rowIdx) => {
                 const stuDraft = draftScores[student.id] ?? {};
+                const sumatifParts = [
+                  summary.avgSumatifLM,
+                  (currentSubject.bobotSumatifTengah ?? 0) > 0
+                    ? summary.avgSumatifTengah
+                    : null,
+                  summary.avgSumatifAkhir,
+                ].filter((v): v is number => v !== null);
                 const avgSumatifCombined =
-                  summary.avgSumatifLM !== null &&
-                  summary.avgSumatifAkhir !== null
+                  sumatifParts.length > 0
                     ? Math.round(
-                        ((summary.avgSumatifLM + summary.avgSumatifAkhir) / 2) *
+                        (sumatifParts.reduce((a, b) => a + b, 0) /
+                          sumatifParts.length) *
                           10,
                       ) / 10
-                    : summary.avgSumatifLM ?? summary.avgSumatifAkhir;
+                    : null;
 
                 return (
                   <tr key={student.id}>
@@ -1284,17 +1908,17 @@ export function GradebookView({
             </label>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-3">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setAssessmentModalOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
             >
               {editingAssessment ? 'Simpan Perubahan' : 'Tambahkan Kolom'}
             </button>
@@ -1317,7 +1941,7 @@ export function GradebookView({
             <select
               value={pasteTargetColId}
               onChange={(e) => setPasteTargetColId(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               {orderedCols.map((col) => (
                 <option key={col.id} value={col.id}>
@@ -1340,23 +1964,162 @@ export function GradebookView({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setPasteModalOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={handleApplyPaste}
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
             >
               Terapkan ke Tabel
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* Subject Weights Modal */}
+      <Modal
+        open={weightsModalOpen}
+        onClose={() => setWeightsModalOpen(false)}
+        title="Atur Bobot Penilaian"
+        subtitle={`${currentSubject.nama} · KKTP ${currentSubject.kktp}`}
+      >
+        <form onSubmit={handleSubmitWeightsModal} className="space-y-4">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Atur persentase bobot penilaian untuk mata pelajaran{' '}
+            <strong className="text-slate-900">{currentSubject.nama}</strong>.
+            Pengaturan ini berlaku untuk seluruh kelas yang Anda ampu pada mapel ini.
+          </p>
+
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700">
+                Bobot Komponen (%)
+              </span>
+              <div className="flex items-center gap-2 text-xs">
+                <span
+                  className={`font-mono font-semibold tabular-nums ${
+                    wFormatif + wLm + wPts + wSas === 100
+                      ? 'text-teal-700'
+                      : wFormatif + wLm + wPts + wSas <= 0
+                        ? 'text-red-600'
+                        : 'text-amber-700'
+                  }`}
+                >
+                  Total: {wFormatif + wLm + wPts + wSas}%
+                </span>
+                {(wFormatif + wLm + wPts + wSas !== 100 || wPts === 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWFormatif(30);
+                      setWLm(30);
+                      setWPts(20);
+                      setWSas(20);
+                    }}
+                    className="text-[11px] font-medium text-teal-700 hover:underline"
+                  >
+                    Set 30/30/20/20
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Formatif (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={wFormatif}
+                  onChange={(e) => setWFormatif(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Sumatif LM (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={wLm}
+                  onChange={(e) => setWLm(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  PTS / STS (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={wPts}
+                  onChange={(e) => setWPts(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  SAS (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={wSas}
+                  onChange={(e) => setWSas(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+            </div>
+
+            {wFormatif + wLm + wPts + wSas <= 0 ? (
+              <p className="text-[11px] text-red-600 leading-snug">
+                Total bobot harus lebih dari 0%.
+              </p>
+            ) : (
+              wFormatif + wLm + wPts + wSas !== 100 && (
+                <p className="text-[11px] text-amber-700 leading-snug">
+                  Disarankan total bobot 100%. Jika berbeda, nilai akhir otomatis dinormalisasi secara proporsional.
+                </p>
+              )
+            )}
+          </div>
+
+          <div className="pt-1 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setWeightsModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingWeights || wFormatif + wLm + wPts + wSas <= 0}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50"
+            >
+              {savingWeights ? 'Menyimpan...' : 'Simpan Bobot'}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       <ConfirmDialog

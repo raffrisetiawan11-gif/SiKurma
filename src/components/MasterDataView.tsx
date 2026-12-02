@@ -32,6 +32,12 @@ import {
   exportStudentsXLSX,
 } from '../utils/studentExcel.ts';
 import { sortSubjectsByCurriculum } from '../utils/subjectOrder.ts';
+import {
+  buildMasterTeacherOptions,
+  findMasterTeacherByName,
+  normalizeNipValue,
+  normalizeTeacherName,
+} from '../utils/teacherDirectory.ts';
 import { StudentImportModal } from './StudentImportModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 import { UserManagementTab } from './UserManagementTab.tsx';
@@ -67,22 +73,27 @@ interface MasterDataViewProps {
   onCreateUser: (payload: {
     email: string;
     nama: string;
+    nip?: string;
     role: RoleMode;
     subjectIds: string[];
     waliClassId: string;
     active: boolean;
+    syncToCatalog?: boolean;
   }) => Promise<void>;
   onUpdateUser: (
     id: string,
     payload: {
       nama?: string;
+      nip?: string;
       role?: RoleMode;
       subjectIds?: string[];
       waliClassId?: string;
       active?: boolean;
+      syncToCatalog?: boolean;
     },
   ) => Promise<void>;
   onDeleteUser: (id: string) => Promise<void>;
+  onSyncTeachers: () => Promise<void>;
 }
 
 type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'users' | 'sekolah' | 'backup';
@@ -107,6 +118,7 @@ export function MasterDataView({
   onCreateUser,
   onUpdateUser,
   onDeleteUser,
+  onSyncTeachers,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
   const [filterClassId, setFilterClassId] = useState<string>(
@@ -160,8 +172,9 @@ export function MasterDataView({
   const [subNip, setSubNip] = useState('');
   const [subKktp, setSubKktp] = useState(75);
   const [subBobotF, setSubBobotF] = useState(30);
-  const [subBobotLm, setSubBobotLm] = useState(40);
-  const [subBobotSas, setSubBobotSas] = useState(30);
+  const [subBobotLm, setSubBobotLm] = useState(30);
+  const [subBobotPts, setSubBobotPts] = useState(20);
+  const [subBobotSas, setSubBobotSas] = useState(20);
 
   // School Config Form
   const [cfgForm, setCfgForm] = useState<SchoolConfig>(db.config);
@@ -248,6 +261,15 @@ export function MasterDataView({
   } | null>(null);
 
   const classMap = new Map(db.classes.map((c) => [c.id, c]));
+  const masterTeachers = useMemo(() => buildMasterTeacherOptions(db), [db]);
+  const matchedClassTeacher = useMemo(
+    () => findMasterTeacherByName(db, clsWali),
+    [db, clsWali],
+  );
+  const matchedSubjectTeacher = useMemo(
+    () => findMasterTeacherByName(db, subGuru),
+    [db, subGuru],
+  );
 
   const missingAssessmentPairs = useMemo(() => {
     const existingKeys = new Set(
@@ -347,13 +369,14 @@ export function MasterDataView({
   const submitClass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clsNama.trim()) return;
+    const cleanNipWali = normalizeNipValue(clsNipWali);
     if (editingClass) {
       await onUpdateClass(editingClass.id, {
         nama: clsNama.trim(),
         tingkat: clsTingkat.trim(),
         fase: clsFase.trim(),
         waliKelas: clsWali.trim() || '-',
-        nipWaliKelas: clsNipWali.trim(),
+        nipWaliKelas: cleanNipWali,
       });
     } else {
       await onAddClass({
@@ -361,7 +384,7 @@ export function MasterDataView({
         tingkat: clsTingkat.trim(),
         fase: clsFase.trim(),
         waliKelas: clsWali.trim() || '-',
-        nipWaliKelas: clsNipWali.trim(),
+        nipWaliKelas: cleanNipWali,
       });
     }
     setClassModalOpen(false);
@@ -375,8 +398,9 @@ export function MasterDataView({
     setSubNip('');
     setSubKktp(75);
     setSubBobotF(30);
-    setSubBobotLm(40);
-    setSubBobotSas(30);
+    setSubBobotLm(30);
+    setSubBobotPts(20);
+    setSubBobotSas(20);
     setSubjectModalOpen(true);
   };
 
@@ -389,6 +413,7 @@ export function MasterDataView({
     setSubKktp(sub.kktp);
     setSubBobotF(sub.bobotFormatif);
     setSubBobotLm(sub.bobotSumatifLM);
+    setSubBobotPts(sub.bobotSumatifTengah ?? 0);
     setSubBobotSas(sub.bobotSumatifAkhir);
     setSubjectModalOpen(true);
   };
@@ -396,51 +421,46 @@ export function MasterDataView({
   const submitSubject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subNama.trim()) return;
+    const clampWeight = (val: number) =>
+      Math.max(0, Math.min(100, Number.isFinite(val) ? val : 0));
+    const payload = {
+      kode: subKode.trim() || subNama.slice(0, 3).toUpperCase(),
+      nama: subNama.trim(),
+      guruPengampu: subGuru.trim() || '-',
+      nipGuru: normalizeNipValue(subNip),
+      kktp: clampWeight(subKktp),
+      bobotFormatif: clampWeight(subBobotF),
+      bobotSumatifLM: clampWeight(subBobotLm),
+      bobotSumatifTengah: clampWeight(subBobotPts),
+      bobotSumatifAkhir: clampWeight(subBobotSas),
+    };
     if (editingSubject) {
-      await onUpdateSubject(editingSubject.id, {
-        kode: subKode.trim() || subNama.slice(0, 3).toUpperCase(),
-        nama: subNama.trim(),
-        guruPengampu: subGuru.trim() || '-',
-        nipGuru: subNip.trim(),
-        kktp: subKktp,
-        bobotFormatif: subBobotF,
-        bobotSumatifLM: subBobotLm,
-        bobotSumatifAkhir: subBobotSas,
-      });
+      await onUpdateSubject(editingSubject.id, payload);
     } else {
-      await onAddSubject({
-        kode: subKode.trim() || subNama.slice(0, 3).toUpperCase(),
-        nama: subNama.trim(),
-        guruPengampu: subGuru.trim() || '-',
-        nipGuru: subNip.trim(),
-        kktp: subKktp,
-        bobotFormatif: subBobotF,
-        bobotSumatifLM: subBobotLm,
-        bobotSumatifAkhir: subBobotSas,
-      });
+      await onAddSubject(payload);
     }
     setSubjectModalOpen(false);
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Master Data Kurikulum & Siswa
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Master Data Kurikulum &amp; Siswa
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Kelola daftar siswa resmi per kelas, mata pelajaran, guru pengampu, dan KKTP.
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto max-w-full">
+        <div className="flex overflow-x-auto no-scrollbar sm:inline-flex sm:flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto w-full sm:w-auto max-w-full">
           {(
             [
               ['siswa', 'Siswa per Kelas'],
               ['kelas', 'Data Kelas'],
               ['mapel', 'Mata Pelajaran & Guru'],
-              ['users', 'Akun Guru'],
+              ['users', 'Data Guru & Akun'],
               ['sekolah', 'Profil Sekolah'],
               ['backup', 'Backup & Pulihkan'],
             ] as Array<[MasterSubTab, string]>
@@ -449,7 +469,7 @@ export function MasterDataView({
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 subTab === id
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -464,8 +484,8 @@ export function MasterDataView({
       {/* TAB 1: MASTER SISWA */}
       {subTab === 'siswa' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">
                   Filter Kelas
@@ -473,7 +493,7 @@ export function MasterDataView({
                 <select
                   value={filterClassId}
                   onChange={(e) => setFilterClassId(e.target.value)}
-                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 >
                   <option value="">Semua Kelas ({db.students.length})</option>
                   {db.classes.map((cls) => (
@@ -486,7 +506,7 @@ export function MasterDataView({
                 </select>
               </div>
 
-              <div className="min-w-[220px]">
+              <div className="sm:min-w-[220px]">
                 <label className="block text-xs font-medium text-slate-500 mb-1">
                   Cari Nama / NIS / NISN
                 </label>
@@ -497,26 +517,26 @@ export function MasterDataView({
                     value={searchStudent}
                     onChange={(e) => setSearchStudent(e.target.value)}
                     placeholder="Ketik nama siswa..."
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                    className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
               <div className="relative" ref={exportMenuRef}>
                 <button
                   type="button"
                   onClick={() => setExportMenuOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  className="w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>Ekspor & Template</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Ekspor</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 </button>
 
                 {exportMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-30">
+                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-30">
                     <button
                       type="button"
                       onClick={() => {
@@ -596,24 +616,79 @@ export function MasterDataView({
               <button
                 type="button"
                 onClick={() => setBulkModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
               >
-                <Upload className="w-4 h-4" />
-                <span>Impor Excel / CSV</span>
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Impor Excel</span>
               </button>
 
               <button
                 type="button"
                 onClick={openNewStudent}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+                className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 shrink-0" />
                 <span>Tambah Siswa</span>
               </button>
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          {/* Mobile Student Cards (< md) */}
+          <div className="md:hidden bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+            {filteredStudents.length === 0 ? (
+              <div className="py-10 px-4 text-center text-sm text-slate-500">
+                Belum ada data siswa pada filter ini.
+              </div>
+            ) : (
+              filteredStudents.map((stu, idx) => (
+                <div
+                  key={stu.id}
+                  className="px-4 py-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900 truncate">
+                      <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
+                        {idx + 1}.
+                      </span>
+                      {stu.nama}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums truncate">
+                      {classMap.get(stu.classId)?.nama ?? '-'} · {stu.jenisKelamin} · NIS{' '}
+                      {stu.nis || '—'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditStudent(stu)}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg active:bg-slate-100"
+                      title="Edit siswa"
+                      aria-label={`Edit ${stu.nama}`}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteDialog({
+                          kind: 'student',
+                          id: stu.id,
+                          label: stu.nama,
+                        })
+                      }
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-red-600 rounded-lg active:bg-red-50"
+                      title="Hapus siswa"
+                      aria-label={`Hapus ${stu.nama}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -702,14 +777,63 @@ export function MasterDataView({
             <button
               type="button"
               onClick={openNewClass}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Tambah Kelas</span>
             </button>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          {/* Mobile Class Cards */}
+          <div className="md:hidden bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+            {db.classes.map((cls) => {
+              const count = db.students.filter((s) => s.classId === cls.id).length;
+              return (
+                <div key={cls.id} className="px-4 py-3.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">
+                      Kelas {cls.nama} ·{' '}
+                      <span className="font-normal text-slate-600">
+                        {cls.tingkat} ({cls.fase})
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">
+                      Wali: {cls.waliKelas}
+                      {cls.nipWaliKelas ? ` (NIP ${cls.nipWaliKelas})` : ''} · {count} siswa
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditClass(cls)}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg active:bg-slate-100"
+                      title="Edit kelas"
+                      aria-label={`Edit Kelas ${cls.nama}`}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteDialog({
+                          kind: 'class',
+                          id: cls.id,
+                          label: `Kelas ${cls.nama}`,
+                        })
+                      }
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-red-600 rounded-lg active:bg-red-50"
+                      title="Hapus kelas"
+                      aria-label={`Hapus Kelas ${cls.nama}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
@@ -784,7 +908,7 @@ export function MasterDataView({
             <p className="text-xs text-slate-500">
               Urutan mata pelajaran di tabel ini otomatis berlaku pada Beranda, Input Nilai, Katrol Nilai, dan kolom Leger Nilai.
             </p>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
               {missingAssessmentPairs > 0 && (
                 <button
                   type="button"
@@ -797,7 +921,7 @@ export function MasterDataView({
                       setReorderingSubjects(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap shrink-0 tabular-nums"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap shrink-0 tabular-nums"
                 >
                   <span>Lengkapi Penilaian Kosong ({missingAssessmentPairs})</span>
                 </button>
@@ -818,7 +942,7 @@ export function MasterDataView({
                     setReorderingSubjects(false);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <ArrowUpDown className="w-4 h-4 text-teal-700" />
                 <span>Urutkan Standar Kurikulum</span>
@@ -826,7 +950,7 @@ export function MasterDataView({
               <button
                 type="button"
                 onClick={openNewSubject}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>Tambah Mata Pelajaran</span>
@@ -834,7 +958,104 @@ export function MasterDataView({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          {/* Mobile Subject Cards (< md) */}
+          <div className="md:hidden bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+            {db.subjects.map((sub, idx) => {
+              const moveSubjectMobile = async (fromIdx: number, toIdx: number) => {
+                if (
+                  toIdx < 0 ||
+                  toIdx >= db.subjects.length ||
+                  fromIdx === toIdx ||
+                  reorderingSubjects
+                ) {
+                  return;
+                }
+                const next = [...db.subjects];
+                const [moved] = next.splice(fromIdx, 1);
+                next.splice(toIdx, 0, moved);
+                setReorderingSubjects(true);
+                try {
+                  await onReorderSubjects(next.map((s) => s.id));
+                } finally {
+                  setReorderingSubjects(false);
+                }
+              };
+
+              return (
+                <div key={sub.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">
+                        <span className="font-mono text-xs text-slate-500 mr-1.5">
+                          {idx + 1}. {sub.kode}
+                        </span>
+                        · {sub.nama}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        {sub.guruPengampu}
+                        {sub.nipGuru ? ` · NIP ${sub.nipGuru}` : ''}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-500 mt-1 tabular-nums">
+                        KKTP {sub.kktp} · Bobot F {sub.bobotFormatif}% / LM{' '}
+                        {sub.bobotSumatifLM}% / PTS {sub.bobotSumatifTengah ?? 0}% / SAS{' '}
+                        {sub.bobotSumatifAkhir}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0 || reorderingSubjects}
+                        onClick={() => moveSubjectMobile(idx, idx - 1)}
+                        className="min-w-[44px] min-h-[40px] flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 disabled:opacity-30"
+                        aria-label="Geser ke atas"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === db.subjects.length - 1 || reorderingSubjects}
+                        onClick={() => moveSubjectMobile(idx, idx + 1)}
+                        className="min-w-[44px] min-h-[40px] flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 disabled:opacity-30"
+                        aria-label="Geser ke bawah"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditSubject(sub)}
+                        className="min-w-[44px] min-h-[40px] flex items-center justify-center text-slate-600 rounded-lg hover:bg-slate-100"
+                        aria-label={`Edit ${sub.nama}`}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteDialog({
+                            kind: 'subject',
+                            id: sub.id,
+                            label: sub.nama,
+                          })
+                        }
+                        className="min-w-[44px] min-h-[40px] flex items-center justify-center text-red-600 rounded-lg hover:bg-red-50"
+                        aria-label={`Hapus ${sub.nama}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -844,7 +1065,7 @@ export function MasterDataView({
                     <th className="py-3 px-4">Mata Pelajaran</th>
                     <th className="py-3 px-4">Guru Pengampu</th>
                     <th className="py-3 px-4 text-right">KKTP</th>
-                    <th className="py-3 px-4 text-right">Bobot F / LM / SAS</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Bobot F / LM / PTS / SAS</th>
                     <th className="py-3 px-5 text-right">Aksi</th>
                   </tr>
                 </thead>
@@ -969,9 +1190,9 @@ export function MasterDataView({
                         <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
                           {sub.kktp}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
+                        <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
                           {sub.bobotFormatif}% / {sub.bobotSumatifLM}% /{' '}
-                          {sub.bobotSumatifAkhir}%
+                          {sub.bobotSumatifTengah ?? 0}% / {sub.bobotSumatifAkhir}%
                         </td>
                         <td className="py-3 px-5 text-right whitespace-nowrap">
                           <button
@@ -1172,15 +1393,17 @@ export function MasterDataView({
         </form>
       )}
 
-      {/* TAB 4: AKUN GURU & PENGGUNA */}
+      {/* TAB 4: MASTER DATA GURU & AKUN PENGGUNA */}
       {subTab === 'users' && (
         <UserManagementTab
           db={db}
           users={db.users ?? []}
           currentUser={currentUser}
+          onUpdateConfig={onUpdateConfig}
           onCreateUser={onCreateUser}
           onUpdateUser={onUpdateUser}
           onDeleteUser={onDeleteUser}
+          onSyncTeachers={onSyncTeachers}
         />
       )}
 
@@ -1387,7 +1610,7 @@ export function MasterDataView({
         title={editingStudent ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}
       >
         <form onSubmit={submitStudent} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 NIS
@@ -1397,7 +1620,7 @@ export function MasterDataView({
                 value={stuNis}
                 onChange={(e) => setStuNis(e.target.value)}
                 placeholder="26021"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
             <div>
@@ -1409,7 +1632,7 @@ export function MasterDataView({
                 value={stuNisn}
                 onChange={(e) => setStuNisn(e.target.value)}
                 placeholder="013450xxxx"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
           </div>
@@ -1424,11 +1647,11 @@ export function MasterDataView({
               value={stuNama}
               onChange={(e) => setStuNama(e.target.value)}
               placeholder="Contoh: Ahmad Maulana"
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Jenis Kelamin
@@ -1436,7 +1659,7 @@ export function MasterDataView({
               <select
                 value={stuGender}
                 onChange={(e) => setStuGender(e.target.value as 'L' | 'P')}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 <option value="L">Laki-laki (L)</option>
                 <option value="P">Perempuan (P)</option>
@@ -1449,7 +1672,7 @@ export function MasterDataView({
               <select
                 value={stuClassId}
                 onChange={(e) => setStuClassId(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 {db.classes.map((cls) => (
                   <option key={cls.id} value={cls.id}>
@@ -1460,17 +1683,17 @@ export function MasterDataView({
             </div>
           </div>
 
-          <div className="pt-2 flex justify-end gap-3">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setStudentModalOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
             >
               Simpan
             </button>
@@ -1494,7 +1717,7 @@ export function MasterDataView({
         title={editingClass ? 'Edit Kelas' : 'Tambah Rombongan Belajar'}
       >
         <form onSubmit={submitClass} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Nama Kelas
@@ -1505,7 +1728,7 @@ export function MasterDataView({
                 value={clsNama}
                 onChange={(e) => setClsNama(e.target.value)}
                 placeholder="Contoh: IX-A"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
             <div>
@@ -1517,62 +1740,113 @@ export function MasterDataView({
                 value={clsTingkat}
                 onChange={(e) => setClsTingkat(e.target.value)}
                 placeholder="VII / VIII / IX / X"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Fase Kurikulum Merdeka
-              </label>
-              <input
-                type="text"
-                value={clsFase}
-                onChange={(e) => setClsFase(e.target.value)}
-                placeholder="Fase D"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Wali Kelas
-              </label>
-              <input
-                type="text"
-                value={clsWali}
-                onChange={(e) => setClsWali(e.target.value)}
-                placeholder="Nama wali kelas"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              NIP Wali Kelas
+              Fase Kurikulum Merdeka
             </label>
             <input
               type="text"
-              value={clsNipWali}
-              onChange={(e) => setClsNipWali(e.target.value)}
-              placeholder="198607152014022003 (opsional)"
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              value={clsFase}
+              onChange={(e) => setClsFase(e.target.value)}
+              placeholder="Fase D"
+              className="w-full sm:w-1/2 min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
             />
           </div>
 
-          <div className="pt-2 flex justify-end gap-3">
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Pilih Wali Kelas dari Master Data Guru
+              </label>
+              <select
+                value={
+                  masterTeachers.some(
+                    (t) => t.key === normalizeTeacherName(clsWali),
+                  )
+                    ? normalizeTeacherName(clsWali)
+                    : ''
+                }
+                onChange={(e) => {
+                  const picked = masterTeachers.find((t) => t.key === e.target.value);
+                  if (picked) {
+                    setClsWali(picked.nama);
+                    setClsNipWali(picked.nip);
+                  }
+                }}
+                className="w-full min-h-[40px] px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="">— Pilih dari Master Guru (otomatis isi Nama &amp; NIP) —</option>
+                {masterTeachers.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.nama}
+                    {t.nip ? ` · NIP ${t.nip}` : ''} ({t.badge})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nama Wali Kelas
+                </label>
+                <input
+                  type="text"
+                  value={clsWali}
+                  onChange={(e) => setClsWali(e.target.value)}
+                  placeholder="Nama wali kelas"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  NIP Wali Kelas
+                </label>
+                <input
+                  type="text"
+                  value={clsNipWali}
+                  onChange={(e) => setClsNipWali(e.target.value)}
+                  placeholder="198607152014022003 (opsional)"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+            </div>
+
+            {matchedClassTeacher &&
+              matchedClassTeacher.nip &&
+              normalizeNipValue(clsNipWali) !== matchedClassTeacher.nip && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                  <span>
+                    NIP di Master Guru: <strong className="font-mono">{matchedClassTeacher.nip}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setClsNipWali(matchedClassTeacher.nip)}
+                    className="font-semibold text-teal-700 hover:underline shrink-0"
+                  >
+                    Samakan NIP
+                  </button>
+                </div>
+              )}
+          </div>
+
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setClassModalOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
             >
               Simpan
             </button>
@@ -1601,7 +1875,7 @@ export function MasterDataView({
                 value={subKode}
                 onChange={(e) => setSubKode(e.target.value)}
                 placeholder="MAT"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
             <div className="col-span-2">
@@ -1614,103 +1888,213 @@ export function MasterDataView({
                 value={subNama}
                 onChange={(e) => setSubNama(e.target.value)}
                 placeholder="Informatika"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Guru Pengampu
+                Pilih Guru Pengampu dari Master Data Guru
               </label>
-              <input
-                type="text"
-                value={subGuru}
-                onChange={(e) => setSubGuru(e.target.value)}
-                placeholder="Nama guru"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
+              <select
+                value={
+                  masterTeachers.some(
+                    (t) => t.key === normalizeTeacherName(subGuru),
+                  )
+                    ? normalizeTeacherName(subGuru)
+                    : ''
+                }
+                onChange={(e) => {
+                  const picked = masterTeachers.find((t) => t.key === e.target.value);
+                  if (picked) {
+                    setSubGuru(picked.nama);
+                    setSubNip(picked.nip);
+                  }
+                }}
+                className="w-full min-h-[40px] px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="">— Pilih dari Master Guru (otomatis isi Nama &amp; NIP) —</option>
+                {masterTeachers.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.nama}
+                    {t.nip ? ` · NIP ${t.nip}` : ''} ({t.badge})
+                  </option>
+                ))}
+              </select>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                NIP Guru (opsional)
-              </label>
-              <input
-                type="text"
-                value={subNip}
-                onChange={(e) => setSubNip(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Guru Pengampu
+                </label>
+                <input
+                  type="text"
+                  value={subGuru}
+                  onChange={(e) => setSubGuru(e.target.value)}
+                  placeholder="Nama guru"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  NIP Guru (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={subNip}
+                  onChange={(e) => setSubNip(e.target.value)}
+                  placeholder="198208172009021005"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
             </div>
+
+            {matchedSubjectTeacher &&
+              matchedSubjectTeacher.nip &&
+              normalizeNipValue(subNip) !== matchedSubjectTeacher.nip && (
+                <div className="flex items-center justify-between gap-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                  <span>
+                    NIP di Master Guru: <strong className="font-mono">{matchedSubjectTeacher.nip}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSubNip(matchedSubjectTeacher.nip)}
+                    className="font-semibold text-teal-700 hover:underline shrink-0"
+                  >
+                    Samakan NIP
+                  </button>
+                </div>
+              )}
           </div>
 
-          <div className="grid grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                KKTP
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={subKktp}
-                onChange={(e) => setSubKktp(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Bobot Formatif (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={subBobotF}
-                onChange={(e) => setSubBobotF(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Bobot LM (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={subBobotLm}
-                onChange={(e) => setSubBobotLm(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Bobot SAS (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={subBobotSas}
-                onChange={(e) => setSubBobotSas(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              KKTP (Kriteria Ketercapaian Tujuan Pembelajaran)
+            </label>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100}
+              value={subKktp}
+              onChange={(e) => setSubKktp(Number(e.target.value))}
+              className="w-full sm:w-36 min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
           </div>
 
-          <div className="pt-2 flex justify-end gap-3">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700">
+                Bobot Penilaian (%)
+              </span>
+              <div className="flex items-center gap-2 text-xs">
+                <span
+                  className={`font-mono font-semibold tabular-nums ${
+                    subBobotF + subBobotLm + subBobotPts + subBobotSas === 100
+                      ? 'text-teal-700'
+                      : 'text-amber-700'
+                  }`}
+                >
+                  Total: {subBobotF + subBobotLm + subBobotPts + subBobotSas}%
+                </span>
+                {(subBobotF + subBobotLm + subBobotPts + subBobotSas !== 100 ||
+                  subBobotPts === 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubBobotF(30);
+                      setSubBobotLm(30);
+                      setSubBobotPts(20);
+                      setSubBobotSas(20);
+                    }}
+                    className="text-[11px] font-medium text-teal-700 hover:underline"
+                  >
+                    Set 30/30/20/20
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Formatif (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={subBobotF}
+                  onChange={(e) => setSubBobotF(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Sumatif LM (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={subBobotLm}
+                  onChange={(e) => setSubBobotLm(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  PTS / STS (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={subBobotPts}
+                  onChange={(e) => setSubBobotPts(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  SAS (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={subBobotSas}
+                  onChange={(e) => setSubBobotSas(Number(e.target.value))}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+            </div>
+
+            {subBobotF + subBobotLm + subBobotPts + subBobotSas !== 100 && (
+              <p className="text-[11px] text-amber-700 leading-snug">
+                Disarankan total bobot 100%. Jika berbeda, perhitungan nilai akhir otomatis dinormalisasi secara proporsional.
+              </p>
+            )}
+          </div>
+
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setSubjectModalOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
             >
               Simpan
             </button>

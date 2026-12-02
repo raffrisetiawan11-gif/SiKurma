@@ -71,7 +71,7 @@ export function LoginScreen({
             type="button"
             disabled={busy}
             onClick={handleClick}
-            className="w-full py-2.5 px-4 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
+            className="w-full min-h-[44px] py-3 px-4 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
           >
             {busy ? (
               <>

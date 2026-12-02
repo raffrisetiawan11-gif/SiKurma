@@ -191,37 +191,37 @@ export function LegerView({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Rekapitulasi & Leger Nilai Kelas
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Rekapitulasi &amp; Leger Nilai Kelas
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Akumulasi jumlah nilai, rata-rata per siswa, dan ketuntasan KKTP lintas seluruh mata pelajaran.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak Leger</span>
           </button>
           <button
             type="button"
             onClick={handleExportLegerCSV}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
           >
-            <Download className="w-4 h-4" />
-            <span>Ekspor Leger CSV</span>
+            <Download className="w-4 h-4 shrink-0" />
+            <span>Ekspor CSV</span>
           </button>
         </div>
       </div>
 
       {/* Controls Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 no-print">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-3">
           <div>
             <label
               htmlFor="leger-class"
@@ -233,7 +233,7 @@ export function LegerView({
               id="leger-class"
               value={selectedClassId}
               onChange={(e) => onChangeClass(e.target.value)}
-              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               {db.classes.map((cls) => (
                 <option key={cls.id} value={cls.id}>
@@ -254,7 +254,7 @@ export function LegerView({
               id="leger-sort"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as SortMode)}
-              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               <option value="absen">Urutan Daftar Siswa</option>
               <option value="rata_desc">Peringkat Rata-Rata Tertinggi</option>
@@ -262,7 +262,7 @@ export function LegerView({
             </select>
           </div>
 
-          <div className="min-w-[210px]">
+          <div className="sm:min-w-[210px]">
             <label
               htmlFor="leger-search"
               className="block text-xs font-medium text-slate-500 mb-1"
@@ -277,7 +277,7 @@ export function LegerView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Nama atau NIS..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
           </div>
@@ -287,46 +287,131 @@ export function LegerView({
           <span className="text-xs font-medium text-slate-500">
             Sumber Skor Ditampilkan
           </span>
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex overflow-x-auto no-scrollbar sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
             <button
               type="button"
               onClick={() => setScoreMode('akhir')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 scoreMode === 'akhir'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Nilai Akhir (Termasuk Katrol)
+              Nilai Akhir (Katrol)
             </button>
             <button
               type="button"
               onClick={() => setScoreMode('murni')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 scoreMode === 'murni'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Nilai Murni Asli
+              Nilai Murni
             </button>
             <button
               type="button"
               onClick={() => setScoreMode('pts')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 scoreMode === 'pts'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tengah Semester (PTS)
+              PTS / STS
             </button>
           </div>
         </div>
       </div>
 
-      {/* Leger Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden print-unclip">
+      {/* Mobile Leger Cards (< md, hidden when printing) */}
+      <div className="md:hidden space-y-3 print:hidden">
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            Kelas <strong className="text-slate-900">{currentClass.nama}</strong> ·{' '}
+            <span className="tabular-nums">{classStudents.length} Siswa</span>
+          </div>
+          {classAggregates.overallAvg !== null && (
+            <div className="tabular-nums">
+              Rata Kelas:{' '}
+              <strong className="font-mono text-teal-800">
+                {classAggregates.overallAvg.toFixed(2)}
+              </strong>
+            </div>
+          )}
+        </div>
+
+        {filteredAndSortedRows.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+            Tidak ada data siswa yang cocok.
+          </div>
+        ) : (
+          filteredAndSortedRows.map((row, idx) => (
+            <div
+              key={row.student.id}
+              className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 leading-snug">
+                    <span className="font-mono text-xs font-normal text-slate-400 mr-1.5 tabular-nums">
+                      {idx + 1}.
+                    </span>
+                    {row.student.nama}
+                  </p>
+                  <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
+                    NIS {row.student.nis || '-'} · {row.student.jenisKelamin} · Tuntas{' '}
+                    {row.jumlahTuntas}/{db.subjects.length}
+                  </p>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <p className="font-mono text-base font-bold text-teal-800 tabular-nums">
+                    {row.rataRata !== null ? row.rataRata.toFixed(2) : '—'}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                    {row.peringkat !== null ? `Rank #${row.peringkat}` : 'Belum ada rank'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {db.subjects.map((sub) => {
+                  const cell = row.subjectScores[sub.id];
+                  const val = cell?.nilaiDitampilkan ?? null;
+                  const isKatrolled =
+                    scoreMode === 'akhir' &&
+                    cell?.katrolScore !== null &&
+                    cell?.katrolScore !== cell?.nilaiMurni;
+                  const belowKktp = cell?.tuntas === false;
+
+                  return (
+                    <div
+                      key={sub.id}
+                      className={`px-2 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-1 ${
+                        belowKktp
+                          ? 'border-amber-200 bg-amber-50/50 text-amber-800'
+                          : isKatrolled
+                            ? 'border-teal-200 bg-teal-50/40 text-teal-800'
+                            : 'border-slate-200 bg-slate-50/50 text-slate-700'
+                      }`}
+                    >
+                      <span className="font-medium truncate">{sub.kode}</span>
+                      <span className="font-mono font-semibold tabular-nums shrink-0">
+                        {val !== null ? `${val.toFixed(0)}${isKatrolled ? '*' : ''}` : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Leger Table (Desktop + Print) */}
+      <div className="hidden md:block print:block bg-white border border-slate-200 rounded-xl overflow-hidden print-unclip">
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <div>
             Kelas <strong className="text-slate-900">{currentClass.nama}</strong> · Wali Kelas{' '}

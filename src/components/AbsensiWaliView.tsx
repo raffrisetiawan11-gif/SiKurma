@@ -3,6 +3,8 @@ import * as XLSX from 'xlsx';
 import {
   Download,
   FileText,
+  Minus,
+  Plus,
   Save,
   Search,
   Sparkles,
@@ -477,19 +479,19 @@ export function AbsensiWaliView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Absensi & Catatan Wali Kelas
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Absensi &amp; Catatan Wali Kelas
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Isi rekap ketidakhadiran (Sakit, Izin, Alpha) dan catatan wali kelas untuk seluruh siswa sekaligus sebelum mencetak rapor.
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Isi rekap ketidakhadiran (Sakit, Izin, Alpha) dan catatan wali kelas sebelum mencetak rapor.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -499,54 +501,54 @@ export function AbsensiWaliView({
           />
           <button
             type="button"
+            onClick={handleFillEmptyAutoNotes}
+            disabled={classStudents.length === 0}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>Catatan Otomatis</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveAll}
+            disabled={!dirty || saving || classStudents.length === 0}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap sm:order-last"
+          >
+            <Save className="w-4 h-4 shrink-0" />
+            <span>{saving ? 'Menyimpan...' : 'Simpan Semua'}</span>
+          </button>
+          <button
+            type="button"
             onClick={handleDownloadExcel}
             disabled={classStudents.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>Unduh Excel</span>
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={classStudents.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-3.5 h-3.5 shrink-0" />
             <span>Impor Excel</span>
           </button>
           <button
             type="button"
-            onClick={handleFillEmptyAutoNotes}
-            disabled={classStudents.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Isi Catatan Otomatis</span>
-          </button>
-          <button
-            type="button"
             onClick={onOpenRaporPts}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
           >
-            <FileText className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5 shrink-0" />
             <span>Buka Rapor PTS</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveAll}
-            disabled={!dirty || saving || classStudents.length === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Menyimpan...' : 'Simpan Semua'}</span>
           </button>
         </div>
       </div>
 
       {/* Controls & Summary */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-end">
           <div>
             <label
               htmlFor="absensi-class"
@@ -558,7 +560,7 @@ export function AbsensiWaliView({
               id="absensi-class"
               value={selectedClassId}
               onChange={(e) => onChangeClass(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               {allowedClasses.map((cls) => (
                 <option key={cls.id} value={cls.id}>
@@ -583,7 +585,7 @@ export function AbsensiWaliView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Nama atau NIS..."
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
           </div>
@@ -617,7 +619,7 @@ export function AbsensiWaliView({
         </div>
 
         {dirty && (
-          <div className="px-3 py-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between gap-3">
+          <div className="hidden md:flex px-3 py-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg items-center justify-between gap-3">
             <span>
               Terdapat perubahan absensi atau catatan wali kelas yang belum disimpan.
             </span>
@@ -645,8 +647,168 @@ export function AbsensiWaliView({
         )}
       </div>
 
-      {/* Batch Spreadsheet Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      {/* Mobile Card View (< md) */}
+      <div className="md:hidden space-y-3">
+        {classStudents.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+            Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+            Tidak ada siswa yang sesuai dengan pencarian "{searchQuery}".
+          </div>
+        ) : (
+          filteredStudents.map((stu, idx) => {
+            const row = drafts[stu.id] ?? {
+              sakit: 0,
+              izin: 0,
+              alpha: 0,
+              catatanWali: '',
+            };
+            const totalAbsent = row.sakit + row.izin + row.alpha;
+
+            return (
+              <div
+                key={stu.id}
+                className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 leading-snug">
+                      <span className="font-mono text-xs font-normal text-slate-400 mr-1.5 tabular-nums">
+                        {idx + 1}.
+                      </span>
+                      {stu.nama}
+                    </p>
+                    <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
+                      NIS {stu.nis || '-'}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-xs font-mono font-semibold tabular-nums shrink-0 ${
+                      totalAbsent > 0 ? 'text-amber-700' : 'text-slate-500'
+                    }`}
+                  >
+                    Total {totalAbsent} hr
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['sakit', 'Sakit'],
+                      ['izin', 'Izin'],
+                      ['alpha', 'Alpha'],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <div key={field} className="space-y-1">
+                      <span className="block text-[11px] font-medium text-slate-600 text-center">
+                        {label}
+                      </span>
+                      <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRowField(
+                              stu.id,
+                              field,
+                              Math.max(0, row[field] - 1),
+                            )
+                          }
+                          className="min-w-[34px] min-h-[44px] flex items-center justify-center text-slate-600 bg-slate-50 active:bg-slate-200 border-r border-slate-200 shrink-0"
+                          aria-label={`Kurangi ${label} ${stu.nama}`}
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={365}
+                          value={row[field]}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) =>
+                            handleNumberChange(stu.id, field, e.target.value)
+                          }
+                          aria-label={`${label} ${stu.nama}`}
+                          className="w-full min-w-0 min-h-[44px] px-1 text-center font-mono text-sm font-semibold text-slate-900 focus:outline-none tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRowField(
+                              stu.id,
+                              field,
+                              Math.min(365, row[field] + 1),
+                            )
+                          }
+                          className="min-w-[34px] min-h-[44px] flex items-center justify-center text-slate-600 bg-slate-50 active:bg-slate-200 border-l border-slate-200 shrink-0"
+                          aria-label={`Tambah ${label} ${stu.nama}`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-medium text-slate-600">
+                      Catatan Wali Kelas
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRowField(
+                          stu.id,
+                          'catatanWali',
+                          autoNoteByStudent[stu.id] ?? '',
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-md active:bg-teal-100"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Isi Otomatis</span>
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={row.catatanWali}
+                    onChange={(e) =>
+                      updateRowField(stu.id, 'catatanWali', e.target.value)
+                    }
+                    placeholder="Catatan perkembangan siswa..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  />
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Floating Mobile Save Bar */}
+      {dirty && (
+        <div className="md:hidden fixed bottom-16 inset-x-3 z-20">
+          <div className="bg-slate-900 text-white rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <span className="text-xs font-medium leading-snug">
+              Absensi / catatan belum disimpan
+            </span>
+            <button
+              type="button"
+              onClick={handleSaveAll}
+              disabled={saving}
+              className="min-h-[40px] px-4 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg whitespace-nowrap shrink-0"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan Semua'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Spreadsheet Table (Desktop >= md) */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
         {classStudents.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
@@ -815,7 +977,7 @@ export function AbsensiWaliView({
         )}
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="hidden md:block text-xs text-slate-500">
         Tips: Tekan tombol <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px]">Enter</kbd> untuk langsung turun ke siswa berikutnya pada kolom yang sama, atau gunakan tombol <strong>Unduh Excel</strong> &amp; <strong>Impor Excel</strong> untuk mengisi absensi satu kelas dari file spreadsheet wali kelas.
       </p>
     </div>

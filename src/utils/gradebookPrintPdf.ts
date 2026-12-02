@@ -65,7 +65,7 @@ export function exportGradebookPDF({
     19.5,
   );
   doc.text(
-    `Kelas: ${classroom.nama} (${classroom.fase}) · Mata Pelajaran: ${subject.nama} · KKTP: ${subject.kktp} · Bobot: F ${subject.bobotFormatif}% / LM ${subject.bobotSumatifLM}% / SAS ${subject.bobotSumatifAkhir}%`,
+    `Kelas: ${classroom.nama} (${classroom.fase}) · Mapel: ${subject.nama} · Guru: ${subject.guruPengampu} (${formatNipLabel(subject.nipGuru)}) · KKTP: ${subject.kktp} · Bobot: F ${subject.bobotFormatif}% / LM ${subject.bobotSumatifLM}% / PTS ${subject.bobotSumatifTengah ?? 0}% / SAS ${subject.bobotSumatifAkhir}%`,
     marginX,
     24,
   );
@@ -91,12 +91,20 @@ export function exportGradebookPDF({
 
   // Table Body
   const bodyRows = rows.map(({ student, summary, draftRow }, idx) => {
+    const sumatifParts = [
+      summary.avgSumatifLM,
+      (subject.bobotSumatifTengah ?? 0) > 0
+        ? summary.avgSumatifTengah
+        : null,
+      summary.avgSumatifAkhir,
+    ].filter((v): v is number => v !== null);
     const avgSumatifCombined =
-      summary.avgSumatifLM !== null && summary.avgSumatifAkhir !== null
+      sumatifParts.length > 0
         ? Math.round(
-            ((summary.avgSumatifLM + summary.avgSumatifAkhir) / 2) * 10,
+            (sumatifParts.reduce((a, b) => a + b, 0) / sumatifParts.length) *
+              10,
           ) / 10
-        : summary.avgSumatifLM ?? summary.avgSumatifAkhir;
+        : null;
 
     const statusText =
       summary.tuntasKKTP === null

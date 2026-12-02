@@ -51,6 +51,11 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "nip": {
+          "type": "string",
+          "description": "Teacher or staff NIP identifier.",
+          "maxLength": 40
+        },
         "role": {
           "type": "string",
           "enum": ["kurikulum", "guru"],
@@ -113,6 +118,11 @@
           "description": "Teacher display name.",
           "minLength": 1,
           "maxLength": 120
+        },
+        "nip": {
+          "type": "string",
+          "description": "Teacher or staff NIP identifier.",
+          "maxLength": 40
         },
         "role": {
           "type": "string",
@@ -337,6 +347,10 @@
         "submittedClassIds": {
           "type": "array",
           "description": "Class IDs whose grades are submitted to Kurikulum (max 60)."
+        },
+        "weights": {
+          "type": "object",
+          "description": "Subject assessment weights (bobotFormatif, bobotSumatifLM, bobotSumatifTengah, bobotSumatifAkhir) and optional kktp (0-100)."
         },
         "updatedAt": {
           "type": "string",

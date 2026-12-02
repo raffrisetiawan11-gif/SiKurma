@@ -116,6 +116,7 @@ export interface UserAccount {
   username: string;
   email?: string;
   nama: string;
+  nip?: string;
   role: RoleMode;
   subjectIds: string[];
   waliClassId: string;

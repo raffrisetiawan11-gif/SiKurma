@@ -155,4 +155,21 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     },
     expectedOutcome: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Guru Bahasa Indonesia modifies Matematika subject weights',
+    targetPath: 'subjectData/sub-mat',
+    operation: 'update',
+    actor: 'guru_bind_wali_7a',
+    payload: {
+      weights: {
+        bobotFormatif: 25,
+        bobotSumatifLM: 25,
+        bobotSumatifTengah: 25,
+        bobotSumatifAkhir: 25,
+      },
+      updatedAt: 'REQUEST_TIME',
+    },
+    expectedOutcome: 'PERMISSION_DENIED',
+  },
 ];

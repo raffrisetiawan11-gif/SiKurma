@@ -127,13 +127,14 @@ service cloud.firestore {
           'waliClassId', 'inviteId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'email', 'nama', 'role', 'subjectIds',
+          'uid', 'email', 'nama', 'nip', 'role', 'subjectIds',
           'waliClassId', 'inviteId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
         isValidId(data.uid) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
         (data.role == 'kurikulum' || data.role == 'guru') &&
         isValidStringList(data.subjectIds, 50) &&
         data.waliClassId is string && data.waliClassId.size() <= 128 &&
@@ -149,13 +150,14 @@ service cloud.firestore {
           'waliClassId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'email', 'nama', 'role', 'subjectIds',
+          'id', 'email', 'nama', 'nip', 'role', 'subjectIds',
           'waliClassId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.id == inviteId &&
         isValidId(data.id) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
         (data.role == 'kurikulum' || data.role == 'guru') &&
         isValidStringList(data.subjectIds, 50) &&
         data.waliClassId is string && data.waliClassId.size() <= 128 &&
@@ -223,13 +225,33 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidScoreOrWeight(val) {
+      return (val is int || val is float) && val >= 0 && val <= 100;
+    }
+
+    function isValidSubjectWeights(weights) {
+      return weights is map &&
+        weights.keys().hasAll([
+          'bobotFormatif', 'bobotSumatifLM', 'bobotSumatifTengah', 'bobotSumatifAkhir'
+        ]) &&
+        weights.keys().hasOnly([
+          'kktp', 'bobotFormatif', 'bobotSumatifLM', 'bobotSumatifTengah', 'bobotSumatifAkhir'
+        ]) &&
+        (!('kktp' in weights) || isValidScoreOrWeight(weights.kktp)) &&
+        isValidScoreOrWeight(weights.bobotFormatif) &&
+        isValidScoreOrWeight(weights.bobotSumatifLM) &&
+        isValidScoreOrWeight(weights.bobotSumatifTengah) &&
+        isValidScoreOrWeight(weights.bobotSumatifAkhir);
+    }
+
     function isValidSubjectData(data, subjectId) {
       return data.keys().hasAll(['subjectId', 'assessments', 'submittedClassIds', 'updatedAt']) &&
-        data.keys().hasOnly(['subjectId', 'assessments', 'submittedClassIds', 'updatedAt']) &&
+        data.keys().hasOnly(['subjectId', 'assessments', 'submittedClassIds', 'weights', 'updatedAt']) &&
         data.subjectId == subjectId &&
         isValidId(data.subjectId) &&
         data.assessments is map && data.assessments.size() <= 600 &&
         isValidStringList(data.submittedClassIds, 60) &&
+        (!('weights' in data) || isValidSubjectWeights(data.weights)) &&
         data.updatedAt is timestamp;
     }
 
@@ -294,7 +316,12 @@ service cloud.firestore {
             hasValidActiveInvite(incoming().inviteId) &&
             incoming().role == get(invitePath(incoming().inviteId)).data.role &&
             incoming().subjectIds == get(invitePath(incoming().inviteId)).data.subjectIds &&
-            incoming().waliClassId == get(invitePath(incoming().inviteId)).data.waliClassId
+            incoming().waliClassId == get(invitePath(incoming().inviteId)).data.waliClassId &&
+            (
+              !('nip' in incoming()) ||
+              (!('nip' in get(invitePath(incoming().inviteId)).data) && incoming().nip == '') ||
+              ('nip' in get(invitePath(incoming().inviteId)).data && incoming().nip == get(invitePath(incoming().inviteId)).data.nip)
+            )
           )
         );
       allow update: if isVerifiedUser() &&
@@ -309,19 +336,24 @@ service cloud.firestore {
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'nama', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
+              'nama', 'nip', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
             ])
           ) ||
           (
             isOwner(uid) &&
             hasValidActiveInvite(existing().inviteId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'nama', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
+              'nama', 'nip', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
             ]) &&
             incoming().role == get(invitePath(existing().inviteId)).data.role &&
             incoming().subjectIds == get(invitePath(existing().inviteId)).data.subjectIds &&
             incoming().waliClassId == get(invitePath(existing().inviteId)).data.waliClassId &&
-            incoming().active == get(invitePath(existing().inviteId)).data.active
+            incoming().active == get(invitePath(existing().inviteId)).data.active &&
+            (
+              !('nip' in incoming()) ||
+              (!('nip' in get(invitePath(existing().inviteId)).data) && incoming().nip == '') ||
+              ('nip' in get(invitePath(existing().inviteId)).data && incoming().nip == get(invitePath(existing().inviteId)).data.nip)
+            )
           )
         );
       allow delete: if isAdmin() && isValidId(uid);
@@ -348,7 +380,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'nama', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
+          'nama', 'nip', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(inviteId);
     }
@@ -455,7 +487,7 @@ service cloud.firestore {
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'assessments', 'submittedClassIds', 'updatedAt'
+              'assessments', 'submittedClassIds', 'weights', 'updatedAt'
             ])
           ) ||
           (
@@ -463,6 +495,7 @@ service cloud.firestore {
             (
               incoming().diff(existing()).affectedKeys().hasOnly(['assessments', 'updatedAt']) ||
               incoming().diff(existing()).affectedKeys().hasOnly(['submittedClassIds', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['weights', 'updatedAt']) ||
               incoming().diff(existing()).affectedKeys().hasOnly(['assessments', 'submittedClassIds', 'updatedAt'])
             )
           )

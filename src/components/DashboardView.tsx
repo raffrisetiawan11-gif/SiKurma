@@ -117,18 +117,18 @@ export function DashboardView({
             {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => onNavigateTab('rekap_leger')}
-            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 text-center"
           >
             Lihat Rekap Leger
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('input_nilai')}
-            className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 text-center"
           >
             Input Nilai Mapel
           </button>
@@ -136,66 +136,66 @@ export function DashboardView({
       </div>
 
       {/* 4-column metric strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Master Siswa Terdaftar</p>
-          <p className="font-mono text-2xl font-semibold text-slate-900 mt-2 tabular-nums">
+          <p className="font-mono text-xl sm:text-2xl font-semibold text-slate-900 mt-1.5 sm:mt-2 tabular-nums">
             {stats.totalStudents}
           </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-            Tersebar di {stats.totalClasses} rombongan belajar
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
+            {stats.totalClasses} rombongan belajar
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Mata Pelajaran Aktif</p>
-          <p className="font-mono text-2xl font-semibold text-slate-900 mt-2 tabular-nums">
+          <p className="font-mono text-xl sm:text-2xl font-semibold text-slate-900 mt-1.5 sm:mt-2 tabular-nums">
             {stats.totalSubjects}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
-            Penilaian Formatif & Sumatif
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
+            Formatif &amp; Sumatif
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs font-medium text-slate-500">Setoran Nilai Terkumpul</p>
-          <p className="font-mono text-2xl font-semibold text-teal-700 mt-2 tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
+          <p className="text-xs font-medium text-slate-500">Setoran Terkumpul</p>
+          <p className="font-mono text-xl sm:text-2xl font-semibold text-teal-700 mt-1.5 sm:mt-2 tabular-nums">
             {stats.submittedPairs} / {stats.totalPairs}
           </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
             {stats.totalPairs > 0
-              ? `${Math.round((stats.submittedPairs / stats.totalPairs) * 100)}% paket nilai kelas selesai`
+              ? `${Math.round((stats.submittedPairs / stats.totalPairs) * 100)}% paket kelas selesai`
               : 'Belum ada paket kelas'}
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs font-medium text-slate-500">Rata-Rata Nilai Terinput</p>
-          <p className="font-mono text-2xl font-semibold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
+          <p className="text-xs font-medium text-slate-500">Rata-Rata Terinput</p>
+          <p className="font-mono text-xl sm:text-2xl font-semibold text-slate-900 mt-1.5 sm:mt-2 tabular-nums">
             {stats.overallAvg !== null ? stats.overallAvg.toFixed(1) : '—'}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
-            Akumulasi seluruh nilai akhir
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
+            Akumulasi nilai akhir
           </p>
         </div>
       </div>
 
       {/* Submission Matrix */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900">
               Matriks Status Penilaian Guru Mapel per Kelas
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Klik sel kelas pada mata pelajaran untuk langsung mengisi atau memeriksa nilai formatif dan sumatif.
+              Ketuk kelas pada mata pelajaran untuk langsung mengisi atau memeriksa nilai.
             </p>
           </div>
           {roleMode === 'kurikulum' && (
             <button
               type="button"
               onClick={() => onNavigateTab('katrol_nilai')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Buka Katrol Nilai</span>
@@ -203,7 +203,82 @@ export function DashboardView({
           )}
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Subject Card List */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {stats.matrix.map(({ subject, classCells }) => (
+            <div key={subject.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium text-sm text-slate-900 truncate">
+                    {subject.nama}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {subject.kode} · {subject.guruPengampu}
+                  </p>
+                </div>
+                <span className="text-xs font-mono text-slate-600 tabular-nums shrink-0">
+                  KKTP {subject.kktp}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {classCells.map((cell) => {
+                  const statusIcon = cell.isSubmitted ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  ) : cell.filledStudents > 0 ? (
+                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  ) : (
+                    <Minus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  );
+
+                  const statusText = cell.isSubmitted
+                    ? 'Terkumpul'
+                    : cell.filledStudents > 0
+                      ? `Draf (${cell.filledStudents}/${cell.totalStudents})`
+                      : 'Belum diisi';
+
+                  const statusColor = cell.isSubmitted
+                    ? 'text-teal-700'
+                    : cell.filledStudents > 0
+                      ? 'text-amber-700'
+                      : 'text-slate-500';
+
+                  return (
+                    <button
+                      key={cell.classId}
+                      type="button"
+                      onClick={() =>
+                        onNavigateToGradebook(cell.classId, subject.id)
+                      }
+                      className="min-h-[44px] text-left p-2.5 rounded-lg border border-slate-200 active:bg-teal-50/50 hover:border-teal-400 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-semibold text-slate-900">
+                          Kelas {cell.className}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </div>
+                      <div className={`mt-1 flex items-center gap-1 text-[11px] font-medium ${statusColor}`}>
+                        {statusIcon}
+                        <span className="truncate">{statusText}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                        Rata:{' '}
+                        <strong className="font-mono text-slate-800">
+                          {cell.avg !== null ? cell.avg.toFixed(1) : '—'}
+                        </strong>{' '}
+                        · Tuntas {cell.tuntasCount}/{cell.totalStudents}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Matrix Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
@@ -292,7 +367,7 @@ export function DashboardView({
 
       {/* Recent Katrol Logs */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900">
               Riwayat Katrol Nilai Terbaru

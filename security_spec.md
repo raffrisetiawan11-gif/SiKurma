@@ -7,7 +7,7 @@
 3. **Zero Privilege Escalation**: A non-admin user cannot self-assign `role: 'kurikulum'`, expand `subjectIds`, assign `waliClassId`, or create/modify `/admins/{uid}` without an existing active admin-signed `staffAccess/{inviteId}` matching their exact `request.auth.token.email.lower()`.
 4. **PII Isolation & Zero List Scraping**: `allow list` is explicitly `false` on all collections. PII (`email` in `userProfiles/{uid}`, `staffAccess/{inviteId}`, `schoolStaff/directory`) is readable only by the document owner (`uid == request.auth.uid` or verified email match on `staffAccess`) or `isAdmin()`.
 5. **Subject & Homeroom Ownership Boundaries**:
-   - `subjectData/{subjectId}` may only be modified by `isAdmin()` or a teacher whose authoritative `staffAccess.subjectIds` includes `subjectId`.
+   - `subjectData/{subjectId}` may only be modified by `isAdmin()` or a teacher whose authoritative `staffAccess.subjectIds` includes `subjectId` (for `assessments`, `submittedClassIds`, and `weights`).
    - `classPtsMeta/{classId}` may only be modified by `isAdmin()` or the assigned Wali Kelas (`staffAccess.waliClassId == classId`).
    - `classSubjectGrades/{pairId}` strictly requires `pairId == classId + '__' + subjectId`. Guru Mapel may only mutate `records` and `updatedAt` for their assigned `subjectId` and cannot modify `katrolScores`, `classId`, or `subjectId`.
 6. **Temporal & Key Integrity**: Every create/update validates `updatedAt == request.time` (and `createdAt == request.time` on create), enforces exact allowed keys via `hasAll`/`hasOnly` on create and `affectedKeys().hasOnly(...)` on update, and validates all path IDs via `^[a-zA-Z0-9_\-]+$`.

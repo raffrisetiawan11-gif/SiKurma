@@ -350,19 +350,19 @@ export function RaporPtsView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header & Print Actions */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Rapor Tengah Semester (PTS / STS)
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Pratinjau dan cetak laporan hasil belajar tengah semester per siswa atau sekaligus satu kelas.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={!currentReport}
@@ -371,9 +371,9 @@ export function RaporPtsView({
               setTriggerPrintAll(false);
               window.setTimeout(() => window.print(), 20);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak Siswa Ini</span>
           </button>
           <button
@@ -383,17 +383,17 @@ export function RaporPtsView({
               setPrintScope('all');
               setTriggerPrintAll(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <Printer className="w-4 h-4" />
-            <span>Cetak Semua Siswa Kelas ({computedClassReports.length})</span>
+            <Printer className="w-4 h-4 shrink-0" />
+            <span>Cetak Semua ({computedClassReports.length} Siswa)</span>
           </button>
         </div>
       </div>
 
       {/* Selector & Print Options */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4 no-print">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-end">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-4 no-print">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 items-end">
           <div>
             <label
               htmlFor="rapor-pts-class"
@@ -405,7 +405,7 @@ export function RaporPtsView({
               id="rapor-pts-class"
               value={selectedClassId}
               onChange={(e) => onChangeClass(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
               {allowedClasses.map((cls) => (
                 <option key={cls.id} value={cls.id}>
@@ -431,8 +431,9 @@ export function RaporPtsView({
                     setSelectedStudentId(classStudents[currentIdx - 1].id);
                   }
                 }}
-                className="p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 disabled:opacity-40 shrink-0"
                 title="Siswa sebelumnya"
+                aria-label="Siswa sebelumnya"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -440,7 +441,7 @@ export function RaporPtsView({
                 id="rapor-pts-student"
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 {classStudents.map((stu, idx) => (
                   <option key={stu.id} value={stu.id}>
@@ -458,8 +459,9 @@ export function RaporPtsView({
                     setSelectedStudentId(classStudents[currentIdx + 1].id);
                   }
                 }}
-                className="p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 disabled:opacity-40 shrink-0"
                 title="Siswa berikutnya"
+                aria-label="Siswa berikutnya"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -467,15 +469,15 @@ export function RaporPtsView({
           </div>
 
           <div className="xl:col-span-2 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <span className="block text-xs font-medium text-slate-500 mb-1">
                 Rumus Nilai Tengah Semester
               </span>
-              <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
+              <div className="flex overflow-x-auto no-scrollbar sm:inline-flex items-center p-1 bg-slate-100 rounded-lg max-w-full">
                 <button
                   type="button"
                   onClick={() => setScoreMode('gabungan')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     scoreMode === 'gabungan'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -486,13 +488,13 @@ export function RaporPtsView({
                 <button
                   type="button"
                   onClick={() => setScoreMode('pts_murni')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     scoreMode === 'pts_murni'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Nilai Murni PTS Saja
+                  Nilai Murni PTS
                 </button>
               </div>
             </div>
@@ -522,8 +524,8 @@ export function RaporPtsView({
 
         {/* Print Place & Date Settings (Kurikulum only to save config) */}
         {!isGuru && (
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-end gap-3">
-            <div className="w-48">
+          <div className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:flex sm:flex-wrap items-end gap-3">
+            <div className="sm:w-48">
               <label className="block text-xs font-medium text-slate-500 mb-1">
                 Kota / Kabupaten Cetak
               </label>
@@ -532,10 +534,10 @@ export function RaporPtsView({
                 value={kotaInput}
                 onChange={(e) => setKotaInput(e.target.value)}
                 placeholder="Contoh: Surabaya"
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
-            <div className="w-56">
+            <div className="sm:w-56">
               <label className="block text-xs font-medium text-slate-500 mb-1">
                 Tanggal Pembagian Rapor PTS
               </label>
@@ -544,14 +546,14 @@ export function RaporPtsView({
                 value={tanggalInput}
                 onChange={(e) => setTanggalInput(e.target.value)}
                 placeholder="15/10/2026"
-                className="w-full px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
             <button
               type="button"
               disabled={savingPrintCfg}
               onClick={handleSavePrintConfig}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{savingPrintCfg ? 'Menyimpan...' : 'Simpan Tanggal & Kota'}</span>
@@ -564,35 +566,35 @@ export function RaporPtsView({
       {currentReport && (
         <form
           onSubmit={handleSaveStudentMeta}
-          className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 no-print"
+          className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3 no-print"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Ketidakhadiran & Catatan Wali Kelas — {currentReport.student.nama}
+                Ketidakhadiran &amp; Catatan — {currentReport.student.nama}
               </h2>
               <p className="text-xs text-slate-500">
                 Data ini akan tercetak di bagian bawah Rapor Tengah Semester siswa bersangkutan.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
               {onOpenAbsensiWali && (
                 <button
                   type="button"
                   onClick={onOpenAbsensiWali}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
                 >
-                  <CalendarCheck2 className="w-3.5 h-3.5" />
-                  <span>Input Absen Massal 1 Kelas</span>
+                  <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Absen Massal</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={handleGenerateCatatan}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 whitespace-nowrap"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 whitespace-nowrap"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Buat Catatan Otomatis</span>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Catatan Otomatis</span>
               </button>
             </div>
           </div>
@@ -605,11 +607,12 @@ export function RaporPtsView({
                 </label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={365}
                   value={sakit}
                   onChange={(e) => setSakit(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
               <div>
@@ -618,11 +621,12 @@ export function RaporPtsView({
                 </label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={365}
                   value={izin}
                   onChange={(e) => setIzin(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
               <div>
@@ -631,11 +635,12 @@ export function RaporPtsView({
                 </label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={365}
                   value={alpha}
                   onChange={(e) => setAlpha(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
             </div>
@@ -649,7 +654,7 @@ export function RaporPtsView({
                 value={catatanWali}
                 onChange={(e) => setCatatanWali(e.target.value)}
                 placeholder="Tuliskan apresiasi atau arahan perkembangan belajar tengah semester..."
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
 
@@ -657,7 +662,7 @@ export function RaporPtsView({
               <button
                 type="submit"
                 disabled={savingMeta}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
+                className="w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{savingMeta ? 'Menyimpan...' : 'Simpan'}</span>
@@ -738,14 +743,14 @@ function RaporPtsSheet({
     .join(', ');
 
   return (
-    <article className="rapor-page-break bg-white border border-slate-200 rounded-xl p-6 sm:p-10 max-w-4xl mx-auto shadow-xs print:shadow-none print:border-none print:rounded-none print:p-0 print:max-w-none text-slate-900">
+    <article className="rapor-page-break bg-white border border-slate-200 rounded-xl p-4 sm:p-10 max-w-4xl mx-auto shadow-xs print:shadow-none print:border-none print:rounded-none print:p-0 print:max-w-none text-slate-900">
       {/* Official Header */}
       <header className="text-center border-b-2 border-slate-900 pb-3.5 mb-5">
         <p className="text-xs font-semibold uppercase tracking-wider text-slate-600 print:text-slate-800">
           {config.namaSekolah}
           {config.npsn ? ` · NPSN ${config.npsn}` : ''}
         </p>
-        <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 mt-1">
+        <h2 className="font-display text-base sm:text-xl font-bold tracking-tight text-slate-900 mt-1">
           LAPORAN HASIL BELAJAR TENGAH SEMESTER (PTS / STS)
         </h2>
         <p className="text-xs text-slate-600 mt-0.5">
@@ -757,14 +762,14 @@ function RaporPtsSheet({
       {/* Student Identity Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 text-xs sm:text-sm mb-5">
         <div className="space-y-1">
-          <div className="grid grid-cols-[135px_12px_1fr]">
+          <div className="grid grid-cols-[115px_10px_1fr] sm:grid-cols-[135px_12px_1fr]">
             <span className="text-slate-600">Nama Peserta Didik</span>
             <span>:</span>
             <span className="font-semibold text-slate-900">
               {report.student.nama}
             </span>
           </div>
-          <div className="grid grid-cols-[135px_12px_1fr]">
+          <div className="grid grid-cols-[115px_10px_1fr] sm:grid-cols-[135px_12px_1fr]">
             <span className="text-slate-600">NIS / NISN</span>
             <span>:</span>
             <span className="font-mono tabular-nums text-slate-800">
@@ -774,14 +779,14 @@ function RaporPtsSheet({
         </div>
 
         <div className="space-y-1">
-          <div className="grid grid-cols-[135px_12px_1fr]">
+          <div className="grid grid-cols-[115px_10px_1fr] sm:grid-cols-[135px_12px_1fr]">
             <span className="text-slate-600">Kelas / Fase</span>
             <span>:</span>
             <span className="font-semibold text-slate-900">
               {classroom.nama} ({classroom.fase})
             </span>
           </div>
-          <div className="grid grid-cols-[135px_12px_1fr]">
+          <div className="grid grid-cols-[115px_10px_1fr] sm:grid-cols-[135px_12px_1fr]">
             <span className="text-slate-600">Wali Kelas</span>
             <span>:</span>
             <span className="text-slate-800">{classroom.waliKelas}</span>
@@ -980,7 +985,7 @@ function RaporPtsSheet({
       </div>
 
       {/* Signatures */}
-      <div className="grid grid-cols-3 gap-6 mt-8 text-xs text-slate-800">
+      <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 mt-8 text-xs text-slate-800">
         <div className="text-center">
           <p className="mb-14">
             Mengetahui,

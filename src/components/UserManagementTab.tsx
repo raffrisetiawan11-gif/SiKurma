@@ -1,52 +1,100 @@
 import React, { useMemo, useState } from 'react';
-import { Mail, Pencil, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Mail,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Shield,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  UserX,
+} from 'lucide-react';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../services/firestoreSync.ts';
-import type { DatabaseState, RoleMode, UserAccount } from '../types/curriculum.ts';
+import type {
+  DatabaseState,
+  RoleMode,
+  SchoolConfig,
+  UserAccount,
+} from '../types/curriculum.ts';
+import {
+  countTeacherSyncMismatches,
+  inferUserNip,
+  normalizeNipValue,
+  normalizeTeacherName,
+} from '../utils/teacherDirectory.ts';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
 interface UserManagementTabProps {
   db: DatabaseState;
   users: UserAccount[];
   currentUser: UserAccount | null;
+  onUpdateConfig: (cfg: SchoolConfig) => Promise<void>;
   onCreateUser: (payload: {
     email: string;
     nama: string;
+    nip?: string;
     role: RoleMode;
     subjectIds: string[];
     waliClassId: string;
     active: boolean;
+    syncToCatalog?: boolean;
   }) => Promise<void>;
   onUpdateUser: (
     id: string,
     payload: {
       nama?: string;
+      nip?: string;
       role?: RoleMode;
       subjectIds?: string[];
       waliClassId?: string;
       active?: boolean;
+      syncToCatalog?: boolean;
     },
   ) => Promise<void>;
   onDeleteUser: (id: string) => Promise<void>;
+  onSyncTeachers: () => Promise<void>;
+}
+
+interface TeacherPreset {
+  nama: string;
+  nip: string;
+  subjectIds: string[];
+  waliClassId: string;
+  labels: string[];
 }
 
 export function UserManagementTab({
   db,
   users,
   currentUser,
+  onUpdateConfig,
   onCreateUser,
   onUpdateUser,
   onDeleteUser,
+  onSyncTeachers,
 }: UserManagementTabProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
   const [formEmail, setFormEmail] = useState('');
   const [formNama, setFormNama] = useState('');
+  const [formNip, setFormNip] = useState('');
   const [formRole, setFormRole] = useState<RoleMode>('guru');
   const [formSubjectIds, setFormSubjectIds] = useState<string[]>([]);
   const [formWaliClassId, setFormWaliClassId] = useState('');
   const [formActive, setFormActive] = useState(true);
+  const [formSyncToCatalog, setFormSyncToCatalog] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+
+  // Admin Utama (Waka Kurikulum) edit modal
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminNama, setAdminNama] = useState('');
+  const [adminNip, setAdminNip] = useState('');
+  const [savingAdmin, setSavingAdmin] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<UserAccount | null>(null);
 
@@ -59,28 +107,25 @@ export function UserManagementTab({
     [db.classes],
   );
 
-  // Build quick-fill suggestions from existing Subjects and Classes
-  const teacherPresets = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        nama: string;
-        subjectIds: string[];
-        waliClassId: string;
-        labels: string[];
-      }
-    >();
+  const mismatchCount = useMemo(() => countTeacherSyncMismatches(db), [db]);
+
+  // Build quick-fill suggestions (with NIP) from existing Subjects and Classes
+  const teacherPresets = useMemo<TeacherPreset[]>(() => {
+    const map = new Map<string, TeacherPreset>();
 
     for (const sub of db.subjects) {
       const name = sub.guruPengampu.trim();
-      if (!name || name === '-') continue;
-      const key = name.toLowerCase();
+      const key = normalizeTeacherName(name);
+      if (!key) continue;
+      const nip = normalizeNipValue(sub.nipGuru);
       const entry = map.get(key) ?? {
         nama: name,
+        nip: '',
         subjectIds: [],
         waliClassId: '',
         labels: [],
       };
+      if (!entry.nip && nip) entry.nip = nip;
       if (!entry.subjectIds.includes(sub.id)) {
         entry.subjectIds.push(sub.id);
         entry.labels.push(sub.kode);
@@ -90,14 +135,17 @@ export function UserManagementTab({
 
     for (const cls of db.classes) {
       const name = cls.waliKelas.trim();
-      if (!name || name === '-') continue;
-      const key = name.toLowerCase();
+      const key = normalizeTeacherName(name);
+      if (!key) continue;
+      const nip = normalizeNipValue(cls.nipWaliKelas);
       const entry = map.get(key) ?? {
         nama: name,
+        nip: '',
         subjectIds: [],
         waliClassId: '',
         labels: [],
       };
+      if (!entry.nip && nip) entry.nip = nip;
       if (!entry.waliClassId) {
         entry.waliClassId = cls.id;
       }
@@ -110,14 +158,29 @@ export function UserManagementTab({
     );
   }, [db.classes, db.subjects]);
 
-  const openCreateModal = () => {
+  const unregisteredPresets = useMemo(() => {
+    const registeredKeys = new Set<string>();
+    const wakaKey = normalizeTeacherName(db.config.wakaKurikulum);
+    if (wakaKey) registeredKeys.add(wakaKey);
+    for (const u of users) {
+      const key = normalizeTeacherName(u.nama);
+      if (key) registeredKeys.add(key);
+    }
+    return teacherPresets.filter(
+      (p) => !registeredKeys.has(normalizeTeacherName(p.nama)),
+    );
+  }, [db.config.wakaKurikulum, teacherPresets, users]);
+
+  const openCreateModal = (preset?: TeacherPreset) => {
     setEditingUser(null);
     setFormEmail('');
-    setFormNama('');
+    setFormNama(preset?.nama ?? '');
+    setFormNip(preset?.nip ?? '');
     setFormRole('guru');
-    setFormSubjectIds([]);
-    setFormWaliClassId('');
+    setFormSubjectIds(preset?.subjectIds ?? []);
+    setFormWaliClassId(preset?.waliClassId ?? '');
     setFormActive(true);
+    setFormSyncToCatalog(true);
     setFormError(null);
     setModalOpen(true);
   };
@@ -126,21 +189,30 @@ export function UserManagementTab({
     setEditingUser(user);
     setFormEmail(user.email ?? user.username);
     setFormNama(user.nama);
+    setFormNip(inferUserNip(user, db));
     setFormRole(user.role);
     setFormSubjectIds(user.subjectIds ?? []);
     setFormWaliClassId(user.waliClassId ?? '');
     setFormActive(user.active);
+    setFormSyncToCatalog(true);
     setFormError(null);
     setModalOpen(true);
+  };
+
+  const openEditAdminModal = () => {
+    setAdminNama(db.config.wakaKurikulum ?? '');
+    setAdminNip(db.config.nipWakaKurikulum ?? '');
+    setAdminModalOpen(true);
   };
 
   const handleApplyPreset = (presetKey: string) => {
     if (!presetKey) return;
     const preset = teacherPresets.find(
-      (p) => p.nama.toLowerCase() === presetKey,
+      (p) => normalizeTeacherName(p.nama) === presetKey,
     );
     if (!preset) return;
     setFormNama(preset.nama);
+    setFormNip(preset.nip);
     setFormRole('guru');
     setFormSubjectIds(preset.subjectIds);
     setFormWaliClassId(preset.waliClassId);
@@ -162,65 +234,275 @@ export function UserManagementTab({
       return;
     }
     if (!formNama.trim()) {
-      setFormError('Nama lengkap wajib diisi.');
+      setFormError('Nama lengkap guru wajib diisi.');
       return;
     }
 
     setSaving(true);
     try {
+      const cleanNip = normalizeNipValue(formNip);
       if (editingUser) {
         await onUpdateUser(editingUser.id, {
           nama: formNama.trim(),
+          nip: cleanNip,
           role: formRole,
           subjectIds: formRole === 'guru' ? formSubjectIds : [],
           waliClassId: formRole === 'guru' ? formWaliClassId : '',
           active: formActive,
+          syncToCatalog: formSyncToCatalog,
         });
       } else {
         await onCreateUser({
           email: cleanEmail,
           nama: formNama.trim(),
+          nip: cleanNip,
           role: formRole,
           subjectIds: formRole === 'guru' ? formSubjectIds : [],
           waliClassId: formRole === 'guru' ? formWaliClassId : '',
           active: formActive,
+          syncToCatalog: formSyncToCatalog,
         });
       }
       setModalOpen(false);
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Gagal menyimpan akun pengguna.',
+        err instanceof Error ? err.message : 'Gagal menyimpan data guru.',
       );
     } finally {
       setSaving(false);
     }
   };
 
+  const handleSubmitAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminNama.trim()) return;
+    setSavingAdmin(true);
+    try {
+      await onUpdateConfig({
+        ...db.config,
+        wakaKurikulum: adminNama.trim(),
+        nipWakaKurikulum: normalizeNipValue(adminNip),
+      });
+      setAdminModalOpen(false);
+    } finally {
+      setSavingAdmin(false);
+    }
+  };
+
+  const handleSyncAll = async () => {
+    setSyncingAll(true);
+    try {
+      await onSyncTeachers();
+    } finally {
+      setSyncingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <p className="text-xs text-slate-500">
-            Daftarkan alamat email Google / Belajar.id masing-masing guru mapel atau wali kelas agar dapat masuk dari HP maupun laptop dengan data sekolah yang otomatis tersinkronisasi.
+          <p className="text-xs text-slate-500 leading-relaxed">
+            Kelola <strong className="text-slate-700">Master Data Guru, NIP, dan Akun Login</strong> di satu tempat. Perubahan Nama atau NIP otomatis diselaraskan ke mata pelajaran, wali kelas, lembar penilaian, leger, dan cetak rapor.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Email Guru</span>
-        </button>
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={syncingAll}
+            onClick={handleSyncAll}
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+              mismatchCount > 0
+                ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+            } disabled:opacity-60`}
+          >
+            <RefreshCw
+              className={`w-4 h-4 shrink-0 ${syncingAll ? 'animate-spin' : ''}`}
+            />
+            <span>
+              {syncingAll
+                ? 'Menyinkronkan...'
+                : mismatchCount > 0
+                  ? `Sinkronkan Guru & NIP (${mismatchCount})`
+                  : 'Sinkronkan Guru & NIP'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openCreateModal()}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Guru &amp; Akun</span>
+          </button>
+        </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      {mismatchCount > 0 ? (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="flex items-start sm:items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              Terdeteksi <strong>{mismatchCount}</strong> data nama guru / NIP pada mata pelajaran, wali kelas, atau akun guru yang belum seragam. Klik <strong>Sinkronkan Guru &amp; NIP</strong> untuk menyamakan seluruhnya.
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-teal-50/50 border border-teal-200/80 rounded-xl px-4 py-2.5 flex items-center gap-2 text-xs text-teal-900">
+          <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
+          <span>
+            Nama guru dan NIP sudah terintegrasi dan selaras dengan Data Mapel, Data Kelas, Lembar Penilaian, dan Rapor PTS.
+          </span>
+        </div>
+      )}
+
+      {/* Mobile Account Cards (< md) */}
+      <div className="md:hidden space-y-2.5">
+        <div className="bg-teal-50/40 border border-teal-200 rounded-xl p-3.5 space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <span className="font-semibold text-sm text-slate-900 block truncate">
+                {db.config.wakaKurikulum || 'Admin Utama Kurikulum'}
+              </span>
+              <span className="font-mono text-[11px] text-slate-600">
+                {db.config.nipWakaKurikulum
+                  ? `NIP ${db.config.nipWakaKurikulum}`
+                  : 'NIP belum diisi'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-800">
+                <Shield className="w-3.5 h-3.5" />
+                <span>Admin Utama</span>
+              </span>
+              <button
+                type="button"
+                onClick={openEditAdminModal}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-teal-800 rounded-lg hover:bg-teal-100"
+                aria-label="Edit Nama & NIP Admin Utama"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <p className="font-mono text-xs text-teal-900 break-all">
+            {BOOTSTRAPPED_ADMIN_EMAIL}
+          </p>
+          <p className="text-xs text-slate-500">
+            Waka Kurikulum · Akses seluruh mata pelajaran &amp; kelas
+          </p>
+        </div>
+
+        {users.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
+            Belum ada akun guru tambahan. Ketuk &ldquo;Tambah Guru &amp; Akun&rdquo; untuk mendaftarkan email Belajar.id / Gmail beserta NIP rekan guru.
+          </div>
+        ) : (
+          users.map((u) => {
+            const isSelf =
+              currentUser?.email?.toLowerCase() === (u.email ?? '').toLowerCase();
+            const waliCls = u.waliClassId ? classMap.get(u.waliClassId) : null;
+            const effectiveNip = inferUserNip(u, db);
+            const hasSavedNip = Boolean(normalizeNipValue(u.nip));
+            return (
+              <div
+                key={u.id}
+                className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-slate-900 truncate">
+                      {u.nama}
+                      {isSelf && (
+                        <span className="ml-1.5 text-[11px] font-normal text-teal-700">
+                          (Anda)
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-600 mt-0.5">
+                      {effectiveNip ? (
+                        <>
+                          NIP {effectiveNip}
+                          {!hasSavedNip && (
+                            <span className="ml-1 text-amber-700 font-sans">
+                              (dari mapel/kelas)
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-slate-400 font-sans">
+                          NIP belum diisi
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-mono text-xs text-slate-500 break-all mt-0.5">
+                      {u.email || u.username}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(u)}
+                      className="min-w-[44px] min-h-[40px] flex items-center justify-center text-slate-600 rounded-lg hover:bg-slate-100"
+                      aria-label={`Edit ${u.nama}`}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSelf}
+                      onClick={() => setDeleteTarget(u)}
+                      className="min-w-[44px] min-h-[40px] flex items-center justify-center text-red-600 rounded-lg hover:bg-red-50 disabled:opacity-30"
+                      aria-label={`Hapus ${u.nama}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>
+                    {u.role === 'kurikulum' ? 'Urusan Kurikulum' : 'Guru Mapel'}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {u.role === 'kurikulum'
+                      ? 'Semua Kelas'
+                      : waliCls
+                        ? `Wali ${waliCls.nama}`
+                        : 'Bukan Wali'}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className={u.active ? 'text-teal-700 font-medium' : 'text-slate-400'}>
+                    {u.active ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+
+                {u.role === 'guru' && u.subjectIds.length > 0 && (
+                  <p className="text-[11px] font-mono text-slate-500">
+                    Mapel:{' '}
+                    {u.subjectIds
+                      .map((sid) => subjectMap.get(sid)?.kode)
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                 <th className="py-3 px-4">Email Google / Belajar.id</th>
-                <th className="py-3 px-4">Nama Pengguna</th>
+                <th className="py-3 px-4">Nama Guru &amp; NIP</th>
                 <th className="py-3 px-4">Peran</th>
                 <th className="py-3 px-4">Mata Pelajaran Diampu</th>
                 <th className="py-3 px-4">Wali Kelas</th>
@@ -242,6 +524,11 @@ export function UserManagementTab({
                       </span>
                     )}
                   </div>
+                  <div className="text-xs font-mono text-slate-500 mt-0.5">
+                    {db.config.nipWakaKurikulum
+                      ? `NIP ${db.config.nipWakaKurikulum}`
+                      : 'NIP belum diisi'}
+                  </div>
                 </td>
                 <td className="py-3 px-4 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-800">
@@ -261,15 +548,22 @@ export function UserManagementTab({
                     <span>Aktif</span>
                   </span>
                 </td>
-                <td className="py-3 px-4 text-right text-xs text-slate-400">
-                  Bawaan
+                <td className="py-3 px-4 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={openEditAdminModal}
+                    className="p-1.5 text-teal-700 hover:text-teal-900 rounded-md hover:bg-teal-100/70"
+                    title="Edit Nama & NIP Waka Kurikulum"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
                 </td>
               </tr>
 
               {users.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-500 text-xs">
-                    Belum ada akun guru tambahan. Klik &ldquo;Tambah Email Guru&rdquo; untuk mendaftarkan email Belajar.id / Gmail rekan guru.
+                    Belum ada akun guru tambahan. Klik &ldquo;Tambah Guru &amp; Akun&rdquo; untuk mendaftarkan email Belajar.id / Gmail beserta NIP rekan guru.
                   </td>
                 </tr>
               ) : (
@@ -277,6 +571,8 @@ export function UserManagementTab({
                   const isSelf =
                     currentUser?.email?.toLowerCase() === (u.email ?? '').toLowerCase();
                   const waliCls = u.waliClassId ? classMap.get(u.waliClassId) : null;
+                  const effectiveNip = inferUserNip(u, db);
+                  const hasSavedNip = Boolean(normalizeNipValue(u.nip));
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
@@ -288,6 +584,22 @@ export function UserManagementTab({
                           {isSelf && (
                             <span className="ml-2 text-[11px] font-normal text-teal-700">
                               (Sedang login)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-mono text-slate-500 mt-0.5">
+                          {effectiveNip ? (
+                            <>
+                              NIP {effectiveNip}
+                              {!hasSavedNip && (
+                                <span className="ml-1.5 text-[11px] font-sans text-amber-700">
+                                  (dari mapel/kelas)
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="font-sans text-slate-400">
+                              NIP belum diisi
                             </span>
                           )}
                         </div>
@@ -356,7 +668,7 @@ export function UserManagementTab({
                           type="button"
                           onClick={() => openEditModal(u)}
                           className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
-                          title="Edit peran atau mata pelajaran"
+                          title="Edit data guru, NIP, atau penugasan"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -383,15 +695,62 @@ export function UserManagementTab({
         </div>
       </div>
 
+      {/* Unregistered Teachers Found in Subjects / Classes */}
+      {unregisteredPresets.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold text-slate-800">
+                Guru Mapel / Wali Kelas yang Belum Terdaftar di Master Akun ({unregisteredPresets.length})
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Klik &ldquo;Daftarkan Akun&rdquo; untuk langsung menghubungkan nama, NIP, mapel, dan kelas perwaliannya ke akun login guru.
+              </p>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-200">
+            {unregisteredPresets.map((preset) => (
+              <div
+                key={preset.nama}
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">
+                    {preset.nama}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-mono">
+                      {preset.nip ? `NIP ${preset.nip}` : 'NIP belum diisi'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{preset.labels.join(', ')}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openCreateModal(preset)}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Daftarkan Akun</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create / Edit Teacher & Account */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={
           editingUser
-            ? `Edit Akses: ${editingUser.email || editingUser.username}`
-            : 'Tambah Akses Email Guru / Kurikulum'
+            ? `Edit Data Guru: ${editingUser.email || editingUser.username}`
+            : 'Tambah Data Guru & Akun Login'
         }
-        subtitle="Atur alamat email Google serta hak akses mata pelajaran dan kelas perwalian."
+        subtitle="Nama dan NIP guru di sini akan diselaraskan ke mata pelajaran, wali kelas, lembar penilaian, dan rapor."
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -407,14 +766,24 @@ export function UserManagementTab({
                 Isi Cepat dari Data Guru &amp; Wali Kelas yang Sudah Ada (Opsional)
               </label>
               <select
-                defaultValue=""
+                value={
+                  teacherPresets.some(
+                    (p) => normalizeTeacherName(p.nama) === normalizeTeacherName(formNama),
+                  )
+                    ? normalizeTeacherName(formNama)
+                    : ''
+                }
                 onChange={(e) => handleApplyPreset(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[40px] px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
-                <option value="">— Pilih nama guru untuk mengisi mapel &amp; wali kelas otomatis —</option>
+                <option value="">— Pilih nama guru untuk mengisi NIP, mapel &amp; wali kelas otomatis —</option>
                 {teacherPresets.map((p) => (
-                  <option key={p.nama.toLowerCase()} value={p.nama.toLowerCase()}>
-                    {p.nama} ({p.labels.join(', ')})
+                  <option
+                    key={normalizeTeacherName(p.nama)}
+                    value={normalizeTeacherName(p.nama)}
+                  >
+                    {p.nama}
+                    {p.nip ? ` · NIP ${p.nip}` : ''} ({p.labels.join(', ')})
                   </option>
                 ))}
               </select>
@@ -435,7 +804,7 @@ export function UserManagementTab({
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
                   placeholder="guru@guru.smp.belajar.id"
-                  className="w-full pl-9 pr-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-slate-100 disabled:text-slate-500"
+                  className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
             </div>
@@ -447,7 +816,7 @@ export function UserManagementTab({
               <select
                 value={formRole}
                 onChange={(e) => setFormRole(e.target.value as RoleMode)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 <option value="guru">Guru Mapel / Wali Kelas</option>
                 <option value="kurikulum">Urusan Kurikulum (Admin)</option>
@@ -455,18 +824,33 @@ export function UserManagementTab({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nama Lengkap
-            </label>
-            <input
-              type="text"
-              required
-              value={formNama}
-              onChange={(e) => setFormNama(e.target.value)}
-              placeholder="Budi Santoso, S.Pd."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nama Lengkap &amp; Gelar
+              </label>
+              <input
+                type="text"
+                required
+                value={formNama}
+                onChange={(e) => setFormNama(e.target.value)}
+                placeholder="Budi Santoso, S.Pd."
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                NIP (Nomor Induk Pegawai)
+              </label>
+              <input
+                type="text"
+                value={formNip}
+                onChange={(e) => setFormNip(e.target.value)}
+                placeholder="198208172009021005"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
           </div>
 
           {formRole === 'guru' && (
@@ -520,6 +904,7 @@ export function UserManagementTab({
                           </div>
                           <div className="text-[11px] text-slate-400 truncate">
                             {sub.guruPengampu}
+                            {sub.nipGuru ? ` · ${sub.nipGuru}` : ''}
                           </div>
                         </div>
                       </label>
@@ -535,12 +920,13 @@ export function UserManagementTab({
                 <select
                   value={formWaliClassId}
                   onChange={(e) => setFormWaliClassId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 >
                   <option value="">Bukan Wali Kelas</option>
                   {db.classes.map((cls) => (
                     <option key={cls.id} value={cls.id}>
-                      Wali Kelas {cls.nama} ({cls.waliKelas})
+                      Wali Kelas {cls.nama} ({cls.waliKelas}
+                      {cls.nipWaliKelas ? ` · NIP ${cls.nipWaliKelas}` : ''})
                     </option>
                   ))}
                 </select>
@@ -551,30 +937,110 @@ export function UserManagementTab({
             </>
           )}
 
-          <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={formActive}
-              onChange={(e) => setFormActive(e.target.checked)}
-              className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
-            />
-            <span>Akun aktif dan diizinkan masuk ke SiKurma</span>
-          </label>
+          <div className="space-y-2 pt-1">
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formSyncToCatalog}
+                onChange={(e) => setFormSyncToCatalog(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+              />
+              <span>
+                Sinkronkan otomatis Nama &amp; NIP ini ke Mata Pelajaran dan Wali Kelas yang ditugaskan (lembar nilai &amp; cetak rapor)
+              </span>
+            </label>
 
-          <div className="pt-2 flex justify-end gap-3">
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formActive}
+                onChange={(e) => setFormActive(e.target.checked)}
+                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+              />
+              <span>Akun aktif dan diizinkan masuk ke SiKurma</span>
+            </label>
+          </div>
+
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Akun'}
+              {saving ? 'Menyimpan...' : 'Simpan Data Guru'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Edit Admin Utama (Waka Kurikulum) Nama & NIP */}
+      <Modal
+        open={adminModalOpen}
+        onClose={() => setAdminModalOpen(false)}
+        title="Edit Data Admin Utama (Waka Kurikulum)"
+        subtitle="Nama dan NIP ini digunakan pada tanda tangan Leger serta otomatis disinkronkan jika mengampu mapel atau wali kelas."
+      >
+        <form onSubmit={handleSubmitAdmin} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Email Admin Utama
+            </label>
+            <input
+              type="text"
+              disabled
+              value={BOOTSTRAPPED_ADMIN_EMAIL}
+              className="w-full px-3 py-2 text-sm font-mono bg-slate-100 text-slate-500 border border-slate-300 rounded-lg"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Nama Lengkap Waka Kurikulum
+            </label>
+            <input
+              type="text"
+              required
+              value={adminNama}
+              onChange={(e) => setAdminNama(e.target.value)}
+              placeholder="Raffri Setiawan, S.Pd., M.Pd."
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              NIP Waka Kurikulum
+            </label>
+            <input
+              type="text"
+              value={adminNip}
+              onChange={(e) => setAdminNip(e.target.value)}
+              placeholder="198904122019031004"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+          </div>
+
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setAdminModalOpen(false)}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingAdmin}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
+            >
+              {savingAdmin ? 'Menyimpan...' : 'Simpan & Sinkronkan'}
             </button>
           </div>
         </form>
