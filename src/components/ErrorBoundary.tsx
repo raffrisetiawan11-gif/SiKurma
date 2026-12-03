@@ -4,6 +4,7 @@ interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
   isQuotaError: boolean;
+  isDatabaseError: boolean;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -12,12 +13,18 @@ export class ErrorBoundary extends React.Component<
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '', isQuotaError: false };
+    this.state = {
+      hasError: false,
+      message: '',
+      isQuotaError: false,
+      isDatabaseError: false,
+    };
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     let message = error?.message || 'Terjadi kesalahan pada aplikasi.';
     let isQuotaError = false;
+    let isDatabaseError = false;
 
     try {
       const parsed = JSON.parse(message) as {
@@ -26,6 +33,7 @@ export class ErrorBoundary extends React.Component<
         path?: string | null;
       };
       if (parsed && typeof parsed.error === 'string') {
+        isDatabaseError = true;
         if (parsed.error.toLowerCase().includes('quota exceeded')) {
           isQuotaError = true;
           message =
@@ -41,12 +49,13 @@ export class ErrorBoundary extends React.Component<
     } catch {
       if (message.toLowerCase().includes('quota exceeded')) {
         isQuotaError = true;
+        isDatabaseError = true;
         message =
           'Kuota harian pembacaan/penulisan database cloud telah tercapai. Kuota akan direset otomatis pada hari berikutnya.';
       }
     }
 
-    return { hasError: true, message, isQuotaError };
+    return { hasError: true, message, isQuotaError, isDatabaseError };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
@@ -61,7 +70,9 @@ export class ErrorBoundary extends React.Component<
             <h2 className="font-display text-lg font-semibold text-slate-900">
               {this.state.isQuotaError
                 ? 'Kuota Database Harian Tercapai'
-                : 'Terjadi Gangguan Koneksi Database'}
+                : this.state.isDatabaseError
+                  ? 'Terjadi Gangguan Koneksi Database'
+                  : 'Terjadi Gangguan Tampilan Aplikasi'}
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
               {this.state.message}

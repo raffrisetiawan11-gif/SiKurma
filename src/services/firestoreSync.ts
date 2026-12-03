@@ -731,6 +731,7 @@ export function subscribeSchoolState(params: {
 
   let disposed = false;
   let configData: SchoolConfig | null = null;
+  let catalogLoaded = false;
   let classesMap: Record<string, Classroom> = {};
   let subjectsMap: Record<string, Subject> = {};
   let subjectOrder: string[] = [];
@@ -767,7 +768,7 @@ export function subscribeSchoolState(params: {
   };
 
   const emitState = () => {
-    if (disposed || !configData) return;
+    if (disposed || !configData || !catalogLoaded) return;
     const classes = Object.values(classesMap);
     const orderedIds = [
       ...subjectOrder.filter((id) => Boolean(subjectsMap[id])),
@@ -1007,14 +1008,15 @@ export function subscribeSchoolState(params: {
     onSnapshot(
       doc(db, 'school', 'catalog'),
       (snap) => {
+        catalogLoaded = true;
         if (snap.exists()) {
           const d = snap.data();
           classesMap = (d.classes ?? {}) as Record<string, Classroom>;
           subjectsMap = (d.subjects ?? {}) as Record<string, Subject>;
           subjectOrder = Array.isArray(d.subjectOrder) ? (d.subjectOrder as string[]) : [];
           syncDynamicListeners();
-          emitState();
         }
+        emitState();
       },
       (err) => forwardError(err, 'school/catalog'),
     ),
@@ -1743,13 +1745,26 @@ export async function addAssessmentDoc(
     nextMap[item.id] = item;
   }
 
+  const ref = doc(db, 'subjectData', payload.subjectId);
+  const sub = currentDb.subjects.find((s) => s.id === payload.subjectId);
   try {
-    await updateDoc(doc(db, 'subjectData', payload.subjectId), {
-      assessments: nextMap,
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        subjectId: payload.subjectId,
+        assessments: nextMap,
+        submittedClassIds: sub?.submittedClassIds ?? [],
+        ...(sub ? { weights: buildSubjectWeights(sub) } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        assessments: nextMap,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `subjectData/${payload.subjectId}`);
+    handleFirestoreError(err, OperationType.WRITE, `subjectData/${payload.subjectId}`);
   }
 }
 
@@ -1775,27 +1790,37 @@ export async function applyAssessmentTemplateDoc(
     }
   }
 
-  const ops: BatchWriteOp[] = [];
   const ts = serverTimestamp();
+  const batch = writeBatch(db);
   for (const sid of affectedSubjectIds) {
     const sub = currentDb.subjects.find((s) => s.id === sid);
     const asMap: Record<string, AssessmentColumn> = {};
     for (const a of clone.assessments) {
       if (a.subjectId === sid) asMap[a.id] = sanitizeAssessment(a);
     }
-    ops.push({
-      type: 'set',
-      ref: doc(db, 'subjectData', sid),
-      data: {
+    const ref = doc(db, 'subjectData', sid);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      batch.update(ref, {
+        assessments: asMap,
+        updatedAt: ts,
+      });
+    } else {
+      batch.set(ref, {
         subjectId: sid,
         assessments: asMap,
         submittedClassIds: sub?.submittedClassIds ?? [],
         ...(sub ? { weights: buildSubjectWeights(sub) } : {}),
         updatedAt: ts,
-      },
-    });
+      });
+    }
   }
-  await commitChunkedOperations(ops, 'subjectData/apply-template');
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'subjectData/apply-template');
+  }
 }
 
 export async function updateAssessmentDoc(
@@ -1858,14 +1883,31 @@ export async function toggleSubmitSubjectDoc(
   const nextSet = new Set(sub.submittedClassIds);
   if (submitted) nextSet.add(classId);
   else nextSet.delete(classId);
+  const nextSubmitted = Array.from(nextSet).slice(0, 60);
 
+  const ref = doc(db, 'subjectData', subjectId);
   try {
-    await updateDoc(doc(db, 'subjectData', subjectId), {
-      submittedClassIds: Array.from(nextSet).slice(0, 60),
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const asMap: Record<string, AssessmentColumn> = {};
+      for (const a of currentDb.assessments) {
+        if (a.subjectId === subjectId) asMap[a.id] = sanitizeAssessment(a);
+      }
+      await setDoc(ref, {
+        subjectId,
+        assessments: asMap,
+        submittedClassIds: nextSubmitted,
+        weights: buildSubjectWeights(sub),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        submittedClassIds: nextSubmitted,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `subjectData/${subjectId}`);
+    handleFirestoreError(err, OperationType.WRITE, `subjectData/${subjectId}`);
   }
 }
 
@@ -1877,6 +1919,7 @@ export async function updateSubjectWeightsDoc(
     bobotSumatifTengah: number;
     bobotSumatifAkhir: number;
   },
+  currentDb?: DatabaseState,
 ): Promise<void> {
   const cleanWeights: SubjectWeightsStored = {
     bobotFormatif: clampWeightNumber(weights.bobotFormatif, 0),
@@ -1884,13 +1927,30 @@ export async function updateSubjectWeightsDoc(
     bobotSumatifTengah: clampWeightNumber(weights.bobotSumatifTengah, 0),
     bobotSumatifAkhir: clampWeightNumber(weights.bobotSumatifAkhir, 0),
   };
+  const ref = doc(db, 'subjectData', subjectId);
   try {
-    await updateDoc(doc(db, 'subjectData', subjectId), {
-      weights: cleanWeights,
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const asMap: Record<string, AssessmentColumn> = {};
+      for (const a of currentDb?.assessments ?? []) {
+        if (a.subjectId === subjectId) asMap[a.id] = sanitizeAssessment(a);
+      }
+      const sub = currentDb?.subjects.find((s) => s.id === subjectId);
+      await setDoc(ref, {
+        subjectId,
+        assessments: asMap,
+        submittedClassIds: sub?.submittedClassIds ?? [],
+        weights: cleanWeights,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        weights: cleanWeights,
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `subjectData/${subjectId}`);
+    handleFirestoreError(err, OperationType.WRITE, `subjectData/${subjectId}`);
   }
 }
 

@@ -478,28 +478,18 @@ service cloud.firestore {
       allow create: if isValidId(subjectId) &&
         isValidSubjectData(incoming(), subjectId) &&
         incoming().updatedAt == request.time &&
-        isAdmin();
+        (isAdmin() || isGuruOfSubject(subjectId));
       allow update: if isValidId(subjectId) &&
         isValidSubjectData(incoming(), subjectId) &&
         incoming().subjectId == existing().subjectId &&
         incoming().updatedAt == request.time &&
         (
-          (
-            isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'assessments', 'submittedClassIds', 'weights', 'updatedAt'
-            ])
-          ) ||
-          (
-            isGuruOfSubject(subjectId) &&
-            (
-              incoming().diff(existing()).affectedKeys().hasOnly(['assessments', 'updatedAt']) ||
-              incoming().diff(existing()).affectedKeys().hasOnly(['submittedClassIds', 'updatedAt']) ||
-              incoming().diff(existing()).affectedKeys().hasOnly(['weights', 'updatedAt']) ||
-              incoming().diff(existing()).affectedKeys().hasOnly(['assessments', 'submittedClassIds', 'updatedAt'])
-            )
-          )
-        );
+          isAdmin() ||
+          isGuruOfSubject(subjectId)
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'assessments', 'submittedClassIds', 'weights', 'updatedAt'
+        ]);
       allow delete: if isAdmin() && isValidId(subjectId);
     }
 

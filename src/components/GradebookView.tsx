@@ -328,6 +328,7 @@ export function GradebookView({
   };
 
   const handleSave = async () => {
+    if (!selectedClassId || !selectedSubjectId) return;
     setSaving(true);
     try {
       await onSaveGrades(
@@ -538,6 +539,16 @@ export function GradebookView({
     );
   };
 
+  const filteredMobileSummaries = useMemo(() => {
+    const q = mobileStudentSearch.trim().toLowerCase();
+    if (!q) return liveSummaries;
+    return liveSummaries.filter(
+      ({ student }) =>
+        student.nama.toLowerCase().includes(q) ||
+        student.nis.toLowerCase().includes(q),
+    );
+  }, [liveSummaries, mobileStudentSearch]);
+
   if (currentUser?.role === 'guru' && allowedSubjects.length === 0) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
@@ -570,16 +581,6 @@ export function GradebookView({
 
   const activeMobileFocusCol =
     orderedCols.find((c) => c.id === mobileFocusColId) ?? orderedCols[0] ?? null;
-
-  const filteredMobileSummaries = useMemo(() => {
-    const q = mobileStudentSearch.trim().toLowerCase();
-    if (!q) return liveSummaries;
-    return liveSummaries.filter(
-      ({ student }) =>
-        student.nama.toLowerCase().includes(q) ||
-        student.nis.toLowerCase().includes(q),
-    );
-  }, [liveSummaries, mobileStudentSearch]);
 
   const handleExportPDF = () => {
     if (!currentClass || !currentSubject) return;

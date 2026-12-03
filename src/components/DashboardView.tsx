@@ -6,12 +6,18 @@ import {
   Minus,
   SlidersHorizontal,
 } from 'lucide-react';
-import type { ActiveTab, DatabaseState, RoleMode } from '../types/curriculum.ts';
+import type {
+  ActiveTab,
+  DatabaseState,
+  RoleMode,
+  UserAccount,
+} from '../types/curriculum.ts';
 import { calculateStudentSubjectSummary } from '../utils/calculations.ts';
 
 interface DashboardViewProps {
   db: DatabaseState;
   roleMode: RoleMode;
+  currentUser?: UserAccount | null;
   onNavigateToGradebook: (classId: string, subjectId: string) => void;
   onNavigateTab: (tab: ActiveTab) => void;
 }
@@ -19,6 +25,7 @@ interface DashboardViewProps {
 export function DashboardView({
   db,
   roleMode,
+  currentUser,
   onNavigateToGradebook,
   onNavigateTab,
 }: DashboardViewProps) {
@@ -103,6 +110,9 @@ export function DashboardView({
 
   const classMap = new Map(db.classes.map((c) => [c.id, c.nama]));
   const subjectMap = new Map(db.subjects.map((s) => [s.id, s.nama]));
+  const canAccessSubject = (subjectId: string) =>
+    currentUser?.role !== 'guru' ||
+    (currentUser.subjectIds ?? []).includes(subjectId);
 
   return (
     <div className="space-y-8">
@@ -205,104 +215,32 @@ export function DashboardView({
 
         {/* Mobile Subject Card List */}
         <div className="md:hidden divide-y divide-slate-200">
-          {stats.matrix.map(({ subject, classCells }) => (
-            <div key={subject.id} className="p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-medium text-sm text-slate-900 truncate">
-                    {subject.nama}
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">
-                    {subject.kode} · {subject.guruPengampu}
-                  </p>
-                </div>
-                <span className="text-xs font-mono text-slate-600 tabular-nums shrink-0">
-                  KKTP {subject.kktp}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {classCells.map((cell) => {
-                  const statusIcon = cell.isSubmitted ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                  ) : cell.filledStudents > 0 ? (
-                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  ) : (
-                    <Minus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  );
-
-                  const statusText = cell.isSubmitted
-                    ? 'Terkumpul'
-                    : cell.filledStudents > 0
-                      ? `Draf (${cell.filledStudents}/${cell.totalStudents})`
-                      : 'Belum diisi';
-
-                  const statusColor = cell.isSubmitted
-                    ? 'text-teal-700'
-                    : cell.filledStudents > 0
-                      ? 'text-amber-700'
-                      : 'text-slate-500';
-
-                  return (
-                    <button
-                      key={cell.classId}
-                      type="button"
-                      onClick={() =>
-                        onNavigateToGradebook(cell.classId, subject.id)
-                      }
-                      className="min-h-[44px] text-left p-2.5 rounded-lg border border-slate-200 active:bg-teal-50/50 hover:border-teal-400 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-semibold text-slate-900">
-                          Kelas {cell.className}
+          {stats.matrix.map(({ subject, classCells }) => {
+            const allowed = canAccessSubject(subject.id);
+            return (
+              <div key={subject.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="font-medium text-sm text-slate-900 truncate">
+                        {subject.nama}
+                      </p>
+                      {currentUser?.role === 'guru' && allowed && (
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
+                          Mapel Anda
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      </div>
-                      <div className={`mt-1 flex items-center gap-1 text-[11px] font-medium ${statusColor}`}>
-                        {statusIcon}
-                        <span className="truncate">{statusText}</span>
-                      </div>
-                      <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
-                        Rata:{' '}
-                        <strong className="font-mono text-slate-800">
-                          {cell.avg !== null ? cell.avg.toFixed(1) : '—'}
-                        </strong>{' '}
-                        · Tuntas {cell.tuntasCount}/{cell.totalStudents}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Desktop Matrix Table */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
-                <th className="py-3 px-6 min-w-[220px]">Mata Pelajaran & Guru</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">KKTP</th>
-                {db.classes.map((cls) => (
-                  <th key={cls.id} className="py-3 px-4 min-w-[175px]">
-                    Kelas {cls.nama}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 text-sm">
-              {stats.matrix.map(({ subject, classCells }) => (
-                <tr key={subject.id} className="hover:bg-slate-50/60 transition-colors">
-                  <td className="py-3.5 px-6 align-top">
-                    <p className="font-medium text-slate-900">{subject.nama}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">
                       {subject.kode} · {subject.guruPengampu}
                     </p>
-                  </td>
-                  <td className="py-3.5 px-4 text-right align-top font-mono text-xs text-slate-600 tabular-nums">
-                    {subject.kktp}
-                  </td>
+                  </div>
+                  <span className="text-xs font-mono text-slate-600 tabular-nums shrink-0">
+                    KKTP {subject.kktp}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
                   {classCells.map((cell) => {
                     const statusIcon = cell.isSubmitted ? (
                       <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
@@ -325,41 +263,151 @@ export function DashboardView({
                         : 'text-slate-500';
 
                     return (
-                      <td key={cell.classId} className="py-3 px-4 align-top">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onNavigateToGradebook(cell.classId, subject.id)
+                      <button
+                        key={cell.classId}
+                        type="button"
+                        disabled={!allowed}
+                        onClick={() => {
+                          if (allowed) {
+                            onNavigateToGradebook(cell.classId, subject.id);
                           }
-                          className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-teal-400 hover:bg-teal-50/30 transition-colors group"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusColor}`}
-                            >
-                              {statusIcon}
-                              <span>{statusText}</span>
-                            </span>
-                            <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 transition-colors" />
-                          </div>
-                          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500 tabular-nums">
-                            <span>
-                              Rata:{' '}
-                              <strong className="font-mono text-slate-800">
-                                {cell.avg !== null ? cell.avg.toFixed(1) : '—'}
-                              </strong>
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              Tuntas {cell.tuntasCount}/{cell.totalStudents}
-                            </span>
-                          </div>
-                        </button>
-                      </td>
+                        }}
+                        className={`min-h-[44px] text-left p-2.5 rounded-lg border transition-colors ${
+                          allowed
+                            ? 'border-slate-200 active:bg-teal-50/50 hover:border-teal-400'
+                            : 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-slate-900">
+                            Kelas {cell.className}
+                          </span>
+                          {allowed && (
+                            <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                        </div>
+                        <div className={`mt-1 flex items-center gap-1 text-[11px] font-medium ${statusColor}`}>
+                          {statusIcon}
+                          <span className="truncate">{statusText}</span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-500 tabular-nums">
+                          Rata:{' '}
+                          <strong className="font-mono text-slate-800">
+                            {cell.avg !== null ? cell.avg.toFixed(1) : '—'}
+                          </strong>{' '}
+                          · Tuntas {cell.tuntasCount}/{cell.totalStudents}
+                        </div>
+                      </button>
                     );
                   })}
-                </tr>
-              ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Matrix Table */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
+                <th className="py-3 px-6 min-w-[220px]">Mata Pelajaran & Guru</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">KKTP</th>
+                {db.classes.map((cls) => (
+                  <th key={cls.id} className="py-3 px-4 min-w-[175px]">
+                    Kelas {cls.nama}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-sm">
+              {stats.matrix.map(({ subject, classCells }) => {
+                const allowed = canAccessSubject(subject.id);
+                return (
+                  <tr key={subject.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="py-3.5 px-6 align-top">
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-medium text-slate-900">{subject.nama}</p>
+                        {currentUser?.role === 'guru' && allowed && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                            Mapel Anda
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {subject.kode} · {subject.guruPengampu}
+                      </p>
+                    </td>
+                    <td className="py-3.5 px-4 text-right align-top font-mono text-xs text-slate-600 tabular-nums">
+                      {subject.kktp}
+                    </td>
+                    {classCells.map((cell) => {
+                      const statusIcon = cell.isSubmitted ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                      ) : cell.filledStudents > 0 ? (
+                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      ) : (
+                        <Minus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      );
+
+                      const statusText = cell.isSubmitted
+                        ? 'Terkumpul'
+                        : cell.filledStudents > 0
+                          ? `Draf (${cell.filledStudents}/${cell.totalStudents})`
+                          : 'Belum diisi';
+
+                      const statusColor = cell.isSubmitted
+                        ? 'text-teal-700'
+                        : cell.filledStudents > 0
+                          ? 'text-amber-700'
+                          : 'text-slate-500';
+
+                      return (
+                        <td key={cell.classId} className="py-3 px-4 align-top">
+                          <button
+                            type="button"
+                            disabled={!allowed}
+                            onClick={() => {
+                              if (allowed) {
+                                onNavigateToGradebook(cell.classId, subject.id);
+                              }
+                            }}
+                            className={`w-full text-left p-2.5 rounded-lg border transition-colors group ${
+                              allowed
+                                ? 'border-slate-200 hover:border-teal-400 hover:bg-teal-50/30'
+                                : 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusColor}`}
+                              >
+                                {statusIcon}
+                                <span>{statusText}</span>
+                              </span>
+                              {allowed && (
+                                <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 transition-colors" />
+                              )}
+                            </div>
+                            <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+                              <span>
+                                Rata:{' '}
+                                <strong className="font-mono text-slate-800">
+                                  {cell.avg !== null ? cell.avg.toFixed(1) : '—'}
+                                </strong>
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                Tuntas {cell.tuntasCount}/{cell.totalStudents}
+                              </span>
+                            </div>
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -376,13 +424,15 @@ export function DashboardView({
               Catatan penyesuaian nilai akhir siswa yang tetap menjaga nilai murni asli.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('katrol_nilai')}
-            className="text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap shrink-0"
-          >
-            Kelola Katrol
-          </button>
+          {roleMode === 'kurikulum' && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('katrol_nilai')}
+              className="text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap shrink-0"
+            >
+              Kelola Katrol
+            </button>
+          )}
         </div>
 
         {db.katrolLogs.length === 0 ? (

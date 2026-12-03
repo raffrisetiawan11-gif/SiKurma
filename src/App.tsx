@@ -83,6 +83,11 @@ export default function App() {
 
   const unsubscribeSchoolRef = useRef<(() => void) | null>(null);
   const greetedUidRef = useRef<string | null>(null);
+  const currentUserRef = useRef<UserAccount | null>(null);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   const pushToast = useCallback(
     (type: ToastMessage['type'], text: string) => {
@@ -101,16 +106,31 @@ export default function App() {
 
   const applyLoadedState = useCallback((data: DatabaseState) => {
     setDb(data);
-    setSelectedClassId((prev) =>
-      data.classes.some((c) => c.id === prev)
-        ? prev
-        : data.classes[0]?.id ?? '',
-    );
-    setSelectedSubjectId((prev) =>
-      data.subjects.some((s) => s.id === prev)
-        ? prev
-        : data.subjects[0]?.id ?? '',
-    );
+    const activeUser = currentUserRef.current;
+
+    setSelectedClassId((prev) => {
+      if (data.classes.some((c) => c.id === prev)) return prev;
+      if (
+        activeUser?.role === 'guru' &&
+        activeUser.waliClassId &&
+        data.classes.some((c) => c.id === activeUser.waliClassId)
+      ) {
+        return activeUser.waliClassId;
+      }
+      return data.classes[0]?.id ?? '';
+    });
+
+    setSelectedSubjectId((prev) => {
+      if (activeUser?.role === 'guru') {
+        const guruAllowed = data.subjects.filter((s) =>
+          activeUser.subjectIds.includes(s.id),
+        );
+        if (guruAllowed.some((s) => s.id === prev)) return prev;
+        if (guruAllowed.length > 0) return guruAllowed[0].id;
+      }
+      if (data.subjects.some((s) => s.id === prev)) return prev;
+      return data.subjects[0]?.id ?? '';
+    });
   }, []);
 
   useEffect(() => {
@@ -139,6 +159,7 @@ export default function App() {
           resolved.user.role === 'kurikulum',
         );
 
+        currentUserRef.current = resolved.user;
         setCurrentUser(resolved.user);
         setRoleMode(resolved.user.role);
 
@@ -161,8 +182,21 @@ export default function App() {
           inviteId: resolved.inviteId,
           onStateChange: applyLoadedState,
           onUserChange: (nextUser) => {
+            currentUserRef.current = nextUser;
             setCurrentUser(nextUser);
             setRoleMode((prev) => (nextUser.role === 'kurikulum' ? prev : 'guru'));
+            if (nextUser.role === 'guru') {
+              setActiveTab((prev) =>
+                prev === 'master_data' || prev === 'katrol_nilai'
+                  ? 'input_nilai'
+                  : prev,
+              );
+              if (nextUser.subjectIds.length > 0) {
+                setSelectedSubjectId((prev) =>
+                  nextUser.subjectIds.includes(prev) ? prev : nextUser.subjectIds[0],
+                );
+              }
+            }
           },
           onRevoked: async (reason) => {
             setAuthError(reason);
@@ -390,6 +424,7 @@ export default function App() {
             <DashboardView
               db={db}
               roleMode={effectiveRole}
+              currentUser={currentUser}
               onNavigateTab={setActiveTab}
               onNavigateToGradebook={(classId, subjectId) => {
                 setSelectedClassId(classId);
@@ -453,7 +488,7 @@ export default function App() {
               }
               onUpdateSubjectWeights={(subjectId, weights) =>
                 runMutation(
-                  () => updateSubjectWeightsDoc(subjectId, weights),
+                  () => updateSubjectWeightsDoc(subjectId, weights, db),
                   'Bobot penilaian mata pelajaran berhasil diperbarui.',
                 )
               }
