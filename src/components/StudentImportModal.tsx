@@ -15,6 +15,7 @@ import {
   parsePastedText,
   parseSpreadsheetFile,
 } from '../utils/studentExcel.ts';
+import { normalizeNoAbsen } from '../utils/studentOrder.ts';
 import { Modal } from './UiPrimitives.tsx';
 
 interface StudentImportModalProps {
@@ -28,6 +29,7 @@ interface StudentImportModalProps {
     autoCreateClasses: boolean;
     skipDuplicates: boolean;
     rows: Array<{
+      noAbsen?: number;
       nis?: string;
       nisn?: string;
       nama: string;
@@ -56,6 +58,7 @@ export function StudentImportModal({
 
   const [parsed, setParsed] = useState<ParsedGridResult | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({
+    absenCol: null,
     nisCol: null,
     nisnCol: null,
     namaCol: null,
@@ -133,6 +136,10 @@ export function StudentImportModal({
       .map((row, idx) => {
         const nama = (row[mapping.namaCol!] ?? '').trim();
         if (!nama) return null;
+        const noAbsen =
+          mapping.absenCol !== null
+            ? normalizeNoAbsen(row[mapping.absenCol])
+            : undefined;
         const nis =
           mapping.nisCol !== null ? (row[mapping.nisCol] ?? '').trim() : '';
         const nisn =
@@ -173,6 +180,7 @@ export function StudentImportModal({
 
         return {
           rowNum: idx + 1,
+          noAbsen,
           nis,
           nisn,
           nama,
@@ -207,6 +215,7 @@ export function StudentImportModal({
         autoCreateClasses,
         skipDuplicates,
         rows: previewItems.map((item) => ({
+          noAbsen: item.noAbsen,
           nis: item.nis,
           nisn: item.nisn,
           nama: item.nama,
@@ -376,9 +385,10 @@ export function StudentImportModal({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {(
                   [
+                    ['absenCol', 'No. Absen'],
                     ['namaCol', 'Nama Siswa *'],
                     ['nisCol', 'NIS'],
                     ['nisnCol', 'NISN'],
@@ -529,7 +539,7 @@ export function StudentImportModal({
                           }
                         >
                           <td className="py-1.5 px-3 text-center font-mono tabular-nums">
-                            {item.rowNum}
+                            {item.noAbsen ?? item.rowNum}
                           </td>
                           <td className="py-1.5 px-3 font-mono tabular-nums">
                             {item.nis || '—'}

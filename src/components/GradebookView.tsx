@@ -28,6 +28,7 @@ import {
   formatPrintDateDMY,
 } from '../utils/calculations.ts';
 import { exportGradebookPDF } from '../utils/gradebookPrintPdf.ts';
+import { getStudentsForClass } from '../utils/studentOrder.ts';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
 interface GradebookViewProps {
@@ -118,7 +119,7 @@ export function GradebookView({
   const currentSubject = allowedSubjects.find((s) => s.id === selectedSubjectId);
 
   const classStudents = useMemo(
-    () => db.students.filter((s) => s.classId === selectedClassId),
+    () => getStudentsForClass(db.students, selectedClassId),
     [db.students, selectedClassId],
   );
 
@@ -419,7 +420,7 @@ export function GradebookView({
   // Compute live summaries from draftScores
   const liveSummaries = useMemo(() => {
     if (!currentSubject) return [];
-    return classStudents.map((stu) => {
+    return classStudents.map((stu, idx) => {
       const existingRec = db.grades.find(
         (g) =>
           g.classId === selectedClassId &&
@@ -450,6 +451,7 @@ export function GradebookView({
           };
 
       return {
+        absenNo: stu.noAbsen ?? idx + 1,
         student: stu,
         summary: calculateStudentSubjectSummary(
           stu,
@@ -507,10 +509,10 @@ export function GradebookView({
       'Deskripsi Capaian Kompetensi',
     ];
 
-    const rows = liveSummaries.map(({ student, summary }, idx) => {
+    const rows = liveSummaries.map(({ absenNo, student, summary }) => {
       const stuDraft = draftScores[student.id] ?? {};
       return [
-        idx + 1,
+        absenNo,
         student.nis,
         student.nisn,
         student.nama,
@@ -1163,7 +1165,7 @@ export function GradebookView({
               </div>
             ) : mobileEntryMode === 'focus' && activeMobileFocusCol ? (
               <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
-                {filteredMobileSummaries.map(({ student, summary }, rowIdx) => {
+                {filteredMobileSummaries.map(({ absenNo, student, summary }, rowIdx) => {
                   const valStr =
                     draftScores[student.id]?.[activeMobileFocusCol.id] ?? '';
                   const numVal =
@@ -1181,7 +1183,7 @@ export function GradebookView({
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-900 truncate">
                           <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
-                            {rowIdx + 1}.
+                            {absenNo}.
                           </span>
                           {student.nama}
                         </p>
@@ -1232,7 +1234,7 @@ export function GradebookView({
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredMobileSummaries.map(({ student, summary }, rowIdx) => {
+                {filteredMobileSummaries.map(({ absenNo, student, summary }) => {
                   const stuDraft = draftScores[student.id] ?? {};
                   return (
                     <div
@@ -1243,7 +1245,7 @@ export function GradebookView({
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-slate-900 leading-snug">
                             <span className="font-mono text-xs font-normal text-slate-400 mr-1.5 tabular-nums">
-                              {rowIdx + 1}.
+                              {absenNo}.
                             </span>
                             {student.nama}
                           </p>
@@ -1524,7 +1526,7 @@ export function GradebookView({
               </thead>
 
               <tbody className="divide-y divide-slate-200 text-sm">
-                {liveSummaries.map(({ student, summary }, rowIdx) => {
+                {liveSummaries.map(({ absenNo, student, summary }, rowIdx) => {
                   const stuDraft = draftScores[student.id] ?? {};
                   const sumatifParts = [
                     summary.avgSumatifLM,
@@ -1548,7 +1550,7 @@ export function GradebookView({
                       className="hover:bg-slate-50/70 transition-colors"
                     >
                       <td className="py-2 px-3 text-center font-mono text-xs text-slate-500 sticky left-0 z-10 bg-white border-r border-slate-200 tabular-nums">
-                        {rowIdx + 1}
+                        {absenNo}
                       </td>
                       <td className="py-2 px-3 font-mono text-xs text-slate-500 sticky left-10 z-10 bg-white border-r border-slate-200 tabular-nums">
                         {student.nis || '-'}
@@ -1711,7 +1713,7 @@ export function GradebookView({
               </tr>
             </thead>
             <tbody>
-              {liveSummaries.map(({ student, summary }, rowIdx) => {
+              {liveSummaries.map(({ absenNo, student, summary }) => {
                 const stuDraft = draftScores[student.id] ?? {};
                 const sumatifParts = [
                   summary.avgSumatifLM,
@@ -1732,7 +1734,7 @@ export function GradebookView({
                 return (
                   <tr key={student.id}>
                     <td className="border border-slate-400 py-1 px-1.5 text-center font-mono tabular-nums">
-                      {rowIdx + 1}
+                      {absenNo}
                     </td>
                     <td className="border border-slate-400 py-1 px-1.5 text-center font-mono tabular-nums">
                       {student.nis || '-'}

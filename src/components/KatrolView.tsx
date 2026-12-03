@@ -16,6 +16,7 @@ import {
   exportToCSV,
   type StudentSubjectSummary,
 } from '../utils/calculations.ts';
+import { getStudentsForClass } from '../utils/studentOrder.ts';
 import { ConfirmDialog } from './UiPrimitives.tsx';
 
 interface KatrolViewProps {
@@ -59,7 +60,7 @@ export function KatrolView({
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const classStudents = useMemo(
-    () => db.students.filter((s) => s.classId === selectedClassId),
+    () => getStudentsForClass(db.students, selectedClassId),
     [db.students, selectedClassId],
   );
 
@@ -208,7 +209,7 @@ export function KatrolView({
       'Status KKTP Sesudah',
     ];
     const rows = previewRows.map((r, idx) => [
-      idx + 1,
+      r.student.noAbsen ?? idx + 1,
       r.student.nis,
       r.student.nama,
       r.nilaiMurni ?? '',
@@ -594,7 +595,7 @@ export function KatrolView({
                       return (
                         <div key={row.student.id} className="px-4 py-3 flex items-center justify-between text-xs text-slate-400">
                           <span>
-                            {idx + 1}. {row.student.nama}
+                            {row.student.noAbsen ?? idx + 1}. {row.student.nama}
                           </span>
                           <span>Belum dinilai</span>
                         </div>
@@ -620,7 +621,7 @@ export function KatrolView({
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-slate-900 truncate">
                             <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
-                              {idx + 1}.
+                              {row.student.noAbsen ?? idx + 1}.
                             </span>
                             {row.student.nama}
                           </p>
@@ -673,7 +674,7 @@ export function KatrolView({
                         return (
                           <tr key={row.student.id} className="text-slate-400">
                             <td className="py-2.5 px-4 text-center font-mono text-xs tabular-nums">
-                              {idx + 1}
+                              {row.student.noAbsen ?? idx + 1}
                             </td>
                             <td className="py-2.5 px-4">{row.student.nama}</td>
                             <td className="py-2.5 px-4 text-right font-mono">—</td>
@@ -704,7 +705,7 @@ export function KatrolView({
                           className="hover:bg-slate-50/70 transition-colors"
                         >
                           <td className="py-2.5 px-4 text-center font-mono text-xs text-slate-500 tabular-nums">
-                            {idx + 1}
+                            {row.student.noAbsen ?? idx + 1}
                           </td>
                           <td className="py-2.5 px-4 font-medium text-slate-900">
                             {row.student.nama}

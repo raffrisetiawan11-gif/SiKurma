@@ -31,6 +31,11 @@ import {
   downloadStudentTemplateXLSX,
   exportStudentsXLSX,
 } from '../utils/studentExcel.ts';
+import {
+  getStudentsForClass,
+  normalizeNoAbsen,
+  sortStudentsByAbsen,
+} from '../utils/studentOrder.ts';
 import { sortSubjectsByCurriculum } from '../utils/subjectOrder.ts';
 import {
   buildMasterTeacherOptions,
@@ -55,6 +60,7 @@ interface MasterDataViewProps {
     autoCreateClasses: boolean;
     skipDuplicates: boolean;
     rows: Array<{
+      noAbsen?: number;
       nis?: string;
       nisn?: string;
       nama: string;
@@ -64,6 +70,11 @@ interface MasterDataViewProps {
   }) => Promise<void>;
   onUpdateStudent: (id: string, stu: Partial<Student>) => Promise<void>;
   onDeleteStudent: (id: string) => Promise<void>;
+  onReorderClassStudents: (
+    classId: string,
+    orderedStudentIds: string[],
+  ) => Promise<void>;
+  onSortClassStudentsAZ: (classId: string) => Promise<void>;
   onAddSubject: (sub: Omit<Subject, 'id' | 'submittedClassIds'>) => Promise<void>;
   onUpdateSubject: (id: string, sub: Partial<Subject>) => Promise<void>;
   onDeleteSubject: (id: string) => Promise<void>;
@@ -109,6 +120,8 @@ export function MasterDataView({
   onBulkAddStudents,
   onUpdateStudent,
   onDeleteStudent,
+  onReorderClassStudents,
+  onSortClassStudentsAZ,
   onAddSubject,
   onUpdateSubject,
   onDeleteSubject,
@@ -129,11 +142,13 @@ export function MasterDataView({
   // Student Modal
   const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [stuNoAbsen, setStuNoAbsen] = useState('');
   const [stuNis, setStuNis] = useState('');
   const [stuNisn, setStuNisn] = useState('');
   const [stuNama, setStuNama] = useState('');
   const [stuGender, setStuGender] = useState<'L' | 'P'>('L');
   const [stuClassId, setStuClassId] = useState(db.classes[0]?.id ?? '');
+  const [reorderingStudents, setReorderingStudents] = useState(false);
 
   // Bulk Import & Export Menu
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
@@ -286,33 +301,95 @@ export function MasterDataView({
     return missing;
   }, [db.assessments, db.classes, db.subjects]);
 
+  const classAbsenOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const cls of db.classes) {
+      const list = getStudentsForClass(db.students, cls.id);
+      list.forEach((stu, idx) => {
+        map.set(stu.id, stu.noAbsen ?? idx + 1);
+      });
+    }
+    return map;
+  }, [db.classes, db.students]);
+
+  const orderedAllStudents = useMemo(() => {
+    const byClasses = db.classes.flatMap((cls) =>
+      getStudentsForClass(db.students, cls.id),
+    );
+    const knownClassIds = new Set(db.classes.map((c) => c.id));
+    const orphans = sortStudentsByAbsen(
+      db.students.filter((s) => !knownClassIds.has(s.classId)),
+    );
+    return [...byClasses, ...orphans];
+  }, [db.classes, db.students]);
+
+  const classStudentList = useMemo(
+    () => (filterClassId ? getStudentsForClass(db.students, filterClassId) : []),
+    [db.students, filterClassId],
+  );
+
   const filteredStudents = useMemo(() => {
+    const base = filterClassId ? classStudentList : orderedAllStudents;
     const q = searchStudent.trim().toLowerCase();
-    return db.students.filter((s) => {
-      if (filterClassId && s.classId !== filterClassId) return false;
-      if (!q) return true;
-      return (
+    if (!q) return base;
+    return base.filter(
+      (s) =>
         s.nama.toLowerCase().includes(q) ||
         s.nis.toLowerCase().includes(q) ||
-        s.nisn.toLowerCase().includes(q)
+        s.nisn.toLowerCase().includes(q),
+    );
+  }, [classStudentList, filterClassId, orderedAllStudents, searchStudent]);
+
+  const canReorderSelectedClass =
+    Boolean(filterClassId) &&
+    searchStudent.trim() === '' &&
+    classStudentList.length >= 2;
+
+  const moveStudentOrder = async (fromIdx: number, toIdx: number) => {
+    if (
+      !filterClassId ||
+      toIdx < 0 ||
+      toIdx >= classStudentList.length ||
+      fromIdx === toIdx ||
+      reorderingStudents
+    ) {
+      return;
+    }
+    const next = [...classStudentList];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setReorderingStudents(true);
+    try {
+      await onReorderClassStudents(
+        filterClassId,
+        next.map((s) => s.id),
       );
-    });
-  }, [db.students, filterClassId, searchStudent]);
-
-
+    } finally {
+      setReorderingStudents(false);
+    }
+  };
 
   const openNewStudent = () => {
+    const targetClassId = filterClassId || db.classes[0]?.id || '';
+    const existing = getStudentsForClass(db.students, targetClassId);
+    const hasCustomAbsen = existing.some((s) => s.noAbsen !== undefined);
+    const maxAbsen = existing.reduce(
+      (max, s) => Math.max(max, s.noAbsen ?? 0),
+      0,
+    );
     setEditingStudent(null);
+    setStuNoAbsen(hasCustomAbsen ? String(maxAbsen + 1) : '');
     setStuNis('');
     setStuNisn('');
     setStuNama('');
     setStuGender('L');
-    setStuClassId(filterClassId || db.classes[0]?.id || '');
+    setStuClassId(targetClassId);
     setStudentModalOpen(true);
   };
 
   const openEditStudent = (s: Student) => {
     setEditingStudent(s);
+    setStuNoAbsen(s.noAbsen !== undefined ? String(s.noAbsen) : '');
     setStuNis(s.nis);
     setStuNisn(s.nisn);
     setStuNama(s.nama);
@@ -324,8 +401,10 @@ export function MasterDataView({
   const submitStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!stuNama.trim() || !stuClassId) return;
+    const cleanAbsen = normalizeNoAbsen(stuNoAbsen);
     if (editingStudent) {
       await onUpdateStudent(editingStudent.id, {
+        noAbsen: cleanAbsen,
         nis: stuNis.trim(),
         nisn: stuNisn.trim(),
         nama: stuNama.trim(),
@@ -334,6 +413,7 @@ export function MasterDataView({
       });
     } else {
       await onAddStudent({
+        ...(cleanAbsen !== undefined ? { noAbsen: cleanAbsen } : {}),
         nis: stuNis.trim(),
         nisn: stuNisn.trim(),
         nama: stuNama.trim(),
@@ -565,8 +645,9 @@ export function MasterDataView({
                     <button
                       type="button"
                       onClick={() => {
-                        const headers = ['NIS', 'NISN', 'Nama Siswa', 'L/P', 'Kelas'];
-                        const rows = filteredStudents.map((s) => [
+                        const headers = ['No', 'NIS', 'NISN', 'Nama Siswa', 'L/P', 'Kelas'];
+                        const rows = filteredStudents.map((s, idx) => [
+                          classAbsenOrderMap.get(s.id) ?? idx + 1,
                           s.nis,
                           s.nisn,
                           s.nama,
@@ -613,6 +694,26 @@ export function MasterDataView({
                 )}
               </div>
 
+              {filterClassId && classStudentList.length >= 2 && (
+                <button
+                  type="button"
+                  disabled={reorderingStudents}
+                  onClick={async () => {
+                    setReorderingStudents(true);
+                    try {
+                      await onSortClassStudentsAZ(filterClassId);
+                    } finally {
+                      setReorderingStudents(false);
+                    }
+                  }}
+                  title="Urutkan ulang nomor absen siswa kelas ini sesuai abjad nama (A–Z)"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                >
+                  <ArrowUpDown className="w-4 h-4 text-teal-700 shrink-0" />
+                  <span>Urutkan Absen (A–Z)</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setBulkModalOpen(true)}
@@ -648,7 +749,7 @@ export function MasterDataView({
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900 truncate">
                       <span className="font-mono text-xs text-slate-400 mr-1.5 tabular-nums">
-                        {idx + 1}.
+                        {classAbsenOrderMap.get(stu.id) ?? idx + 1}.
                       </span>
                       {stu.nama}
                     </p>
@@ -657,11 +758,38 @@ export function MasterDataView({
                       {stu.nis || '—'}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {canReorderSelectedClass && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={idx === 0 || reorderingStudents}
+                          onClick={() => moveStudentOrder(idx, idx - 1)}
+                          className="min-w-[36px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg disabled:opacity-30"
+                          title="Geser absen ke atas"
+                          aria-label={`Geser ${stu.nama} ke atas`}
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            idx === filteredStudents.length - 1 ||
+                            reorderingStudents
+                          }
+                          onClick={() => moveStudentOrder(idx, idx + 1)}
+                          className="min-w-[36px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg disabled:opacity-30"
+                          title="Geser absen ke bawah"
+                          aria-label={`Geser ${stu.nama} ke bawah`}
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditStudent(stu)}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg active:bg-slate-100"
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg active:bg-slate-100"
                       title="Edit siswa"
                       aria-label={`Edit ${stu.nama}`}
                     >
@@ -676,7 +804,7 @@ export function MasterDataView({
                           label: stu.nama,
                         })
                       }
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-red-600 rounded-lg active:bg-red-50"
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-red-600 rounded-lg active:bg-red-50"
                       title="Hapus siswa"
                       aria-label={`Hapus ${stu.nama}`}
                     >
@@ -693,7 +821,7 @@ export function MasterDataView({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <th className="py-3 px-4 w-12 text-center">No</th>
+                    <th className="py-3 px-4 w-24 text-center">No. Absen</th>
                     <th className="py-3 px-4">NIS</th>
                     <th className="py-3 px-4">NISN</th>
                     <th className="py-3 px-4">Nama Lengkap Siswa</th>
@@ -718,8 +846,37 @@ export function MasterDataView({
                         key={stu.id}
                         className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-2.5 px-4 text-center font-mono text-xs text-slate-500 tabular-nums">
-                          {idx + 1}
+                        <td className="py-2.5 px-4 text-center font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                          <div className="inline-flex items-center justify-center gap-1">
+                            {canReorderSelectedClass && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={idx === 0 || reorderingStudents}
+                                  onClick={() => moveStudentOrder(idx, idx - 1)}
+                                  className="p-0.5 text-slate-400 hover:text-slate-800 rounded hover:bg-slate-100 disabled:opacity-25 disabled:pointer-events-none"
+                                  title="Naikkan urutan absen"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    idx === filteredStudents.length - 1 ||
+                                    reorderingStudents
+                                  }
+                                  onClick={() => moveStudentOrder(idx, idx + 1)}
+                                  className="p-0.5 text-slate-400 hover:text-slate-800 rounded hover:bg-slate-100 disabled:opacity-25 disabled:pointer-events-none"
+                                  title="Turunkan urutan absen"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                            <span className="min-w-[20px] font-medium text-slate-700">
+                              {classAbsenOrderMap.get(stu.id) ?? idx + 1}
+                            </span>
+                          </div>
                         </td>
                         <td className="py-2.5 px-4 font-mono text-xs text-slate-600 tabular-nums">
                           {stu.nis || '—'}
@@ -1610,7 +1767,21 @@ export function MasterDataView({
         title={editingStudent ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}
       >
         <form onSubmit={submitStudent} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                No. Absen (Opsional)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={stuNoAbsen}
+                onChange={(e) => setStuNoAbsen(e.target.value)}
+                placeholder="Otomatis A–Z"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 NIS

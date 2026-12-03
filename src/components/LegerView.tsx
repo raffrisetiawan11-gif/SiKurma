@@ -7,6 +7,7 @@ import {
   formatNipLabel,
   formatPrintDateDMY,
 } from '../utils/calculations.ts';
+import { getStudentsForClass } from '../utils/studentOrder.ts';
 
 interface LegerViewProps {
   db: DatabaseState;
@@ -29,7 +30,7 @@ export function LegerView({
   const currentClass = db.classes.find((c) => c.id === selectedClassId);
 
   const classStudents = useMemo(
-    () => db.students.filter((s) => s.classId === selectedClassId),
+    () => getStudentsForClass(db.students, selectedClassId),
     [db.students, selectedClassId],
   );
 
@@ -136,7 +137,7 @@ export function LegerView({
     ];
 
     const rows = filteredAndSortedRows.map((row, idx) => [
-      idx + 1,
+      sortMode === 'absen' ? (row.student.noAbsen ?? idx + 1) : idx + 1,
       row.student.nis,
       row.student.nisn,
       row.student.nama,
@@ -356,7 +357,7 @@ export function LegerView({
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900 leading-snug">
                     <span className="font-mono text-xs font-normal text-slate-400 mr-1.5 tabular-nums">
-                      {idx + 1}.
+                      {sortMode === 'absen' ? (row.student.noAbsen ?? idx + 1) : idx + 1}.
                     </span>
                     {row.student.nama}
                   </p>
@@ -484,7 +485,7 @@ export function LegerView({
                     className="hover:bg-slate-50/70 transition-colors"
                   >
                     <td className="py-2.5 px-3 text-center font-mono text-xs text-slate-500 sticky left-0 z-10 bg-white border-r border-slate-200 tabular-nums">
-                      {idx + 1}
+                      {sortMode === 'absen' ? (row.student.noAbsen ?? idx + 1) : idx + 1}
                     </td>
                     <td className="py-2.5 px-3 font-mono text-xs text-slate-500 sticky left-10 z-10 bg-white border-r border-slate-200 tabular-nums">
                       {row.student.nis || '-'}

@@ -16,6 +16,7 @@ import type {
   UserAccount,
 } from '../types/curriculum.ts';
 import { calculateStudentSubjectSummary } from '../utils/calculations.ts';
+import { getStudentsForClass } from '../utils/studentOrder.ts';
 
 interface AbsensiWaliViewProps {
   db: DatabaseState;
@@ -78,7 +79,7 @@ export function AbsensiWaliView({
   const currentClass = allowedClasses.find((c) => c.id === selectedClassId);
 
   const classStudents = useMemo(
-    () => db.students.filter((s) => s.classId === selectedClassId),
+    () => getStudentsForClass(db.students, selectedClassId),
     [db.students, selectedClassId],
   );
 
@@ -302,7 +303,7 @@ export function AbsensiWaliView({
         catatanWali: '',
       };
       return {
-        No: idx + 1,
+        No: stu.noAbsen ?? idx + 1,
         NIS: stu.nis || '',
         NISN: stu.nisn || '',
         'Nama Siswa': stu.nama,
@@ -676,7 +677,7 @@ export function AbsensiWaliView({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 leading-snug">
                       <span className="font-mono text-xs font-normal text-slate-400 mr-1.5 tabular-nums">
-                        {idx + 1}.
+                        {stu.noAbsen ?? idx + 1}.
                       </span>
                       {stu.nama}
                     </p>
@@ -864,7 +865,7 @@ export function AbsensiWaliView({
                   return (
                     <tr key={stu.id} className="hover:bg-slate-50/70">
                       <td className="py-2 px-3 text-center font-mono text-xs text-slate-500 border-r border-slate-200 tabular-nums">
-                        {idx + 1}
+                        {stu.noAbsen ?? idx + 1}
                       </td>
                       <td className="py-2 px-3 font-mono text-xs text-slate-600 border-r border-slate-200 tabular-nums">
                         {stu.nis || '-'}

@@ -24,7 +24,9 @@ import {
   deleteStudentDoc,
   deleteSubjectDoc,
   ensureInitialFirestoreDatabase,
+  reorderClassStudentsDoc,
   reorderSubjectsDoc,
+  resetClassAbsenAlphabeticalDoc,
   resetKatrolDoc,
   resolveSignedInStaff,
   saveGradesBatchDoc,
@@ -641,6 +643,18 @@ export default function App() {
                 runMutation(
                   () => deleteStudentDoc(id, db),
                   'Data siswa dihapus.',
+                )
+              }
+              onReorderClassStudents={(classId, orderedStudentIds) =>
+                runMutation(
+                  () => reorderClassStudentsDoc(classId, orderedStudentIds, db),
+                  'Urutan absen siswa berhasil diperbarui.',
+                )
+              }
+              onSortClassStudentsAZ={(classId) =>
+                runMutation(
+                  () => resetClassAbsenAlphabeticalDoc(classId, db),
+                  'Daftar absen siswa diurutkan sesuai abjad nama (A–Z).',
                 )
               }
               onAddSubject={(sub: Omit<Subject, 'id' | 'submittedClassIds'>) =>

@@ -9,6 +9,10 @@ import type {
   Student,
   Subject,
 } from '../types/curriculum.ts';
+import {
+  normalizeNoAbsen,
+  sortStudentsByAbsen,
+} from './studentOrder.ts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -72,12 +76,14 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
     };
   });
 
-  const students: Student[] = raw.students.map((item, idx) => {
+  const rawStudents: Student[] = raw.students.map((item, idx) => {
     if (!isRecord(item) || !item.id || !item.nama || !item.classId) {
       throw new Error(`Data siswa pada baris ${idx + 1} tidak valid.`);
     }
+    const noAbsen = normalizeNoAbsen(item.noAbsen);
     return {
       id: String(item.id),
+      ...(noAbsen !== undefined ? { noAbsen } : {}),
       nis: String(item.nis ?? '').trim().slice(0, 30),
       nisn: String(item.nisn ?? '').trim().slice(0, 30),
       nama: String(item.nama).trim().slice(0, 120),
@@ -85,6 +91,18 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
       classId: String(item.classId),
     };
   });
+
+  const students: Student[] = [];
+  for (const cls of classes) {
+    students.push(
+      ...sortStudentsByAbsen(rawStudents.filter((s) => s.classId === cls.id)),
+    );
+  }
+  const knownClassIds = new Set(classes.map((c) => c.id));
+  const orphanStudents = rawStudents.filter((s) => !knownClassIds.has(s.classId));
+  if (orphanStudents.length > 0) {
+    students.push(...sortStudentsByAbsen(orphanStudents));
+  }
 
   const subjects: Subject[] = raw.subjects.map((item, idx) => {
     if (!isRecord(item) || !item.id || !item.nama) {

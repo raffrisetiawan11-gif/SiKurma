@@ -42,6 +42,7 @@ export interface Classroom {
 
 export interface Student {
   id: string;
+  noAbsen?: number;
   nis: string;
   nisn: string;
   nama: string;

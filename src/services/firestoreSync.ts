@@ -36,6 +36,10 @@ import {
   backfillEmptySubjectsAndClasses,
   fillMissingAssessmentsForPairs,
 } from '../utils/defaultAssessments.ts';
+import {
+  normalizeNoAbsen,
+  sortStudentsByAbsen,
+} from '../utils/studentOrder.ts';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'raffri.setiawan11@guru.smp.belajar.id';
 
@@ -165,8 +169,10 @@ function sanitizeSubject(sub: Subject): Subject {
 }
 
 function sanitizeStudent(stu: Student): Student {
+  const cleanAbsen = normalizeNoAbsen(stu.noAbsen);
   return {
     id: sanitizeId(stu.id, 'stu'),
+    ...(cleanAbsen !== undefined ? { noAbsen: cleanAbsen } : {}),
     nis: String(stu.nis ?? '').trim().slice(0, 30),
     nisn: String(stu.nisn ?? '').trim().slice(0, 30),
     nama: (String(stu.nama ?? 'Siswa').trim().slice(0, 120) || 'Siswa'),
@@ -793,7 +799,10 @@ export function subscribeSchoolState(params: {
     });
     const students: Student[] = [];
     for (const cls of classes) {
-      students.push(...Object.values(studentsByClass[cls.id] ?? {}));
+      const classList = Object.values(studentsByClass[cls.id] ?? {}).map((s) =>
+        sanitizeStudent({ ...s, classId: s.classId || cls.id }),
+      );
+      students.push(...sortStudentsByAbsen(classList));
     }
     const ptsMeta: Record<string, PtsStudentMeta> = {};
     for (const cls of classes) {
@@ -1366,6 +1375,7 @@ export async function bulkAddStudentsDoc(
     autoCreateClasses: boolean;
     skipDuplicates: boolean;
     rows: Array<{
+      noAbsen?: number;
       nis?: string;
       nisn?: string;
       nama: string;
@@ -1436,6 +1446,7 @@ export async function bulkAddStudentsDoc(
     }
     const stu = sanitizeStudent({
       id: makeId('stu'),
+      noAbsen: normalizeNoAbsen(r.noAbsen),
       nis: cleanNis,
       nisn: cleanNisn,
       nama: cleanName,
@@ -1569,6 +1580,87 @@ export async function deleteStudentDoc(
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `classStudents/${target.classId}`);
+  }
+}
+
+export async function reorderClassStudentsDoc(
+  classId: string,
+  orderedStudentIds: string[],
+  currentDb: DatabaseState,
+): Promise<void> {
+  const classStudents = currentDb.students.filter((s) => s.classId === classId);
+  if (classStudents.length === 0) return;
+
+  const byId = new Map(classStudents.map((s) => [s.id, s]));
+  const ordered: Student[] = [];
+  const seen = new Set<string>();
+  for (const sid of orderedStudentIds) {
+    const stu = byId.get(sid);
+    if (stu && !seen.has(sid)) {
+      ordered.push(stu);
+      seen.add(sid);
+    }
+  }
+  for (const stu of sortStudentsByAbsen(classStudents)) {
+    if (!seen.has(stu.id)) {
+      ordered.push(stu);
+      seen.add(stu.id);
+    }
+  }
+
+  const roster: Record<string, Student> = {};
+  ordered.forEach((stu, idx) => {
+    roster[stu.id] = sanitizeStudent({
+      ...stu,
+      noAbsen: idx + 1,
+    });
+  });
+
+  try {
+    await setDoc(doc(db, 'classStudents', classId), {
+      classId,
+      students: roster,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `classStudents/${classId}`);
+  }
+}
+
+export async function resetClassAbsenAlphabeticalDoc(
+  classId: string,
+  currentDb: DatabaseState,
+): Promise<void> {
+  const classStudents = currentDb.students.filter((s) => s.classId === classId);
+  if (classStudents.length === 0) return;
+
+  const sorted = [...classStudents].sort((a, b) => {
+    const nameCmp = a.nama.trim().localeCompare(b.nama.trim(), 'id', {
+      sensitivity: 'base',
+      numeric: true,
+    });
+    if (nameCmp !== 0) return nameCmp;
+    const nisCmp = a.nis.trim().localeCompare(b.nis.trim(), 'id', { numeric: true });
+    if (nisCmp !== 0) return nisCmp;
+    return a.id.localeCompare(b.id);
+  });
+
+  const roster: Record<string, Student> = {};
+  sorted.forEach((stu, idx) => {
+    roster[stu.id] = sanitizeStudent({
+      ...stu,
+      noAbsen: idx + 1,
+    });
+  });
+
+  try {
+    await setDoc(doc(db, 'classStudents', classId), {
+      classId,
+      students: roster,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `classStudents/${classId}`);
   }
 }
 

@@ -21,6 +21,7 @@ import {
   formatPrintDateDMY,
   type StudentSubjectSummary,
 } from '../utils/calculations.ts';
+import { getStudentsForClass } from '../utils/studentOrder.ts';
 
 interface RaporPtsViewProps {
   db: DatabaseState;
@@ -89,7 +90,7 @@ export function RaporPtsView({
   const currentClass = allowedClasses.find((c) => c.id === selectedClassId);
 
   const classStudents = useMemo(
-    () => db.students.filter((s) => s.classId === selectedClassId),
+    () => getStudentsForClass(db.students, selectedClassId),
     [db.students, selectedClassId],
   );
 
@@ -445,7 +446,7 @@ export function RaporPtsView({
               >
                 {classStudents.map((stu, idx) => (
                   <option key={stu.id} value={stu.id}>
-                    {idx + 1}. {stu.nama} ({stu.nis || '-'})
+                    {stu.noAbsen ?? idx + 1}. {stu.nama} ({stu.nis || '-'})
                   </option>
                 ))}
               </select>

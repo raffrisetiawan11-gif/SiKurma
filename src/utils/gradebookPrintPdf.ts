@@ -114,7 +114,7 @@ export function exportGradebookPDF({
           : 'Perlu Bimbingan';
 
     return [
-      String(idx + 1),
+      String(student.noAbsen ?? idx + 1),
       student.nis || '-',
       student.nama,
       ...orderedCols.map((col) => draftRow[col.id] || '-'),

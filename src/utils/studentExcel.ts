@@ -1,7 +1,9 @@
 import * as XLSX from 'xlsx';
 import type { Classroom, Student } from '../types/curriculum.ts';
+import { sortStudentsByAbsen } from './studentOrder.ts';
 
 export interface ColumnMapping {
+  absenCol: number | null;
   nisCol: number | null;
   nisnCol: number | null;
   namaCol: number | null;
@@ -36,16 +38,17 @@ export function downloadStudentTemplateXLSX(classes: Classroom[]): void {
   const sampleClass2 = classes[1]?.nama ?? sampleClass1;
 
   const sheetData = [
-    ['NIS', 'NISN', 'Nama Lengkap', 'L/P', 'Kelas'],
-    ['26051', '0134508801', 'Contoh: Anisa Rahmawati', 'P', sampleClass1],
-    ['26052', '0134508802', 'Contoh: Bima Sakti Pratama', 'L', sampleClass1],
-    ['26053', '0134508803', 'Contoh: Citra Dewi Lestari', 'P', sampleClass2],
+    ['No', 'NIS', 'NISN', 'Nama Lengkap', 'L/P', 'Kelas'],
+    ['1', '26051', '0134508801', 'Contoh: Anisa Rahmawati', 'P', sampleClass1],
+    ['2', '26052', '0134508802', 'Contoh: Bima Sakti Pratama', 'L', sampleClass1],
+    ['1', '26053', '0134508803', 'Contoh: Citra Dewi Lestari', 'P', sampleClass2],
   ];
 
   const guideData = [
     ['PANDUAN PENGISIAN TEMPLATE DATA SISWA'],
     [''],
     ['Kolom', 'Keterangan', 'Wajib?'],
+    ['No', 'Nomor urut absen siswa di kelasnya (1, 2, 3, ...). Kosongkan jika ingin diurutkan otomatis sesuai abjad nama.', 'Opsional'],
     ['NIS', 'Nomor Induk Siswa sekolah (boleh dikosongkan)', 'Opsional'],
     ['NISN', 'Nomor Induk Siswa Nasional 10 digit (disarankan format teks agar angka 0 di depan tidak hilang)', 'Opsional'],
     ['Nama Lengkap', 'Nama lengkap siswa sesuai daftar absensi/Dapodik', 'Wajib'],
@@ -56,6 +59,7 @@ export function downloadStudentTemplateXLSX(classes: Classroom[]): void {
   const wb = XLSX.utils.book_new();
   const wsData = XLSX.utils.aoa_to_sheet(sheetData);
   wsData['!cols'] = [
+    { wch: 6 },
     { wch: 14 },
     { wch: 16 },
     { wch: 34 },
@@ -82,7 +86,7 @@ export function exportStudentsXLSX(
   const buildRows = (list: Student[]) => [
     ['No', 'NIS', 'NISN', 'Nama Lengkap', 'L/P', 'Kelas'],
     ...list.map((s, idx) => [
-      idx + 1,
+      s.noAbsen ?? idx + 1,
       s.nis || '',
       s.nisn || '',
       s.nama,
@@ -102,7 +106,9 @@ export function exportStudentsXLSX(
 
   if (filterClassId) {
     const cls = classMap.get(filterClassId);
-    const list = students.filter((s) => s.classId === filterClassId);
+    const list = sortStudentsByAbsen(
+      students.filter((s) => s.classId === filterClassId),
+    );
     const ws = XLSX.utils.aoa_to_sheet(buildRows(list));
     ws['!cols'] = colWidths;
     const sheetName = (cls?.nama ?? 'Siswa').slice(0, 31);
@@ -111,12 +117,20 @@ export function exportStudentsXLSX(
     return;
   }
 
-  const wsAll = XLSX.utils.aoa_to_sheet(buildRows(students));
+  const orderedAll: Student[] = [];
+  for (const cls of classes) {
+    orderedAll.push(
+      ...sortStudentsByAbsen(students.filter((s) => s.classId === cls.id)),
+    );
+  }
+  const wsAll = XLSX.utils.aoa_to_sheet(buildRows(orderedAll));
   wsAll['!cols'] = colWidths;
   XLSX.utils.book_append_sheet(wb, wsAll, 'Semua Siswa');
 
   for (const cls of classes) {
-    const list = students.filter((s) => s.classId === cls.id);
+    const list = sortStudentsByAbsen(
+      students.filter((s) => s.classId === cls.id),
+    );
     if (list.length === 0) continue;
     const wsCls = XLSX.utils.aoa_to_sheet(buildRows(list));
     wsCls['!cols'] = colWidths;
@@ -142,7 +156,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedGridResult
       headers: [],
       dataRows: [],
       hasHeaderRow: false,
-      mapping: { nisCol: null, nisnCol: null, namaCol: null, genderCol: null, classCol: null },
+      mapping: { absenCol: null, nisCol: null, nisnCol: null, namaCol: null, genderCol: null, classCol: null },
     };
   }
   const sheet = wb.Sheets[firstSheetName];
@@ -166,7 +180,7 @@ export function parsePastedText(rawText: string): ParsedGridResult {
       headers: [],
       dataRows: [],
       hasHeaderRow: false,
-      mapping: { nisCol: null, nisnCol: null, namaCol: null, genderCol: null, classCol: null },
+      mapping: { absenCol: null, nisCol: null, nisnCol: null, namaCol: null, genderCol: null, classCol: null },
     };
   }
 
@@ -189,7 +203,7 @@ export function analyzeGrid(grid: string[][]): ParsedGridResult {
       headers: [],
       dataRows: [],
       hasHeaderRow: false,
-      mapping: { nisCol: null, nisnCol: null, namaCol: null, genderCol: null, classCol: null },
+      mapping: { absenCol: null, nisCol: null, nisnCol: null, namaCol: null, genderCol: null, classCol: null },
     };
   }
 
@@ -228,6 +242,7 @@ export function analyzeGrid(grid: string[][]): ParsedGridResult {
   const dataRows = hasHeaderRow ? padded.slice(1) : padded;
 
   const mapping: ColumnMapping = {
+    absenCol: null,
     nisCol: null,
     nisnCol: null,
     namaCol: null,
@@ -244,6 +259,16 @@ export function analyzeGrid(grid: string[][]): ParsedGridResult {
         (h === 'nis' || h.includes('nipd') || (h.includes('nis') && !h.includes('nisn')))
       ) {
         mapping.nisCol = idx;
+      } else if (
+        mapping.absenCol === null &&
+        (h === 'no' ||
+          h === 'no.' ||
+          h.includes('absen') ||
+          h === 'no urut' ||
+          h === 'no. urut' ||
+          h === 'urut')
+      ) {
+        mapping.absenCol = idx;
       } else if (
         mapping.namaCol === null &&
         (h.includes('nama') || h.includes('peserta didik') || h === 'siswa')
@@ -297,7 +322,10 @@ export function analyzeGrid(grid: string[][]): ParsedGridResult {
           /^(vii|viii|ix|x|xi|xii|7|8|9|10|11|12)[-\s]?[a-z0-9]{1,3}$/i.test(v),
         );
 
-        if (isRowNumber) continue;
+        if (isRowNumber) {
+          if (mapping.absenCol === null) mapping.absenCol = c;
+          continue;
+        }
         if (isGender && mapping.genderCol === null) {
           mapping.genderCol = c;
         } else if (isTenDigit && mapping.nisnCol === null) {
