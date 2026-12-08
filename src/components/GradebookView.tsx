@@ -46,6 +46,7 @@ interface GradebookViewProps {
       scores: Record<string, number | null>;
       catatanGuru?: string;
     }>,
+    options?: { silent?: boolean },
   ) => Promise<void>;
   onAddAssessment: (
     payload: Omit<AssessmentColumn, 'id'> & { applyToAllClasses?: boolean },
@@ -68,6 +69,7 @@ interface GradebookViewProps {
   onUpdateSubjectWeights: (
     subjectId: string,
     weights: {
+      kktp: number;
       bobotFormatif: number;
       bobotSumatifLM: number;
       bobotSumatifTengah: number;
@@ -158,8 +160,122 @@ export function GradebookView({
   const [saving, setSaving] = useState(false);
   const [showDeskripsi, setShowDeskripsi] = useState(true);
 
-  // Sync draft state when class, subject, or db.grades changes
+  const activeContextKey = `${selectedClassId}__${selectedSubjectId}`;
+  const hydratedContextRef = useRef<string>('');
+  const hasUnsavedRef = useRef(false);
+  const savingRef = useRef(false);
+  const draftVersionRef = useRef(0);
+  const pendingFlushRef = useRef<{
+    contextKey: string;
+    classId: string;
+    subjectId: string;
+    records: Array<{
+      studentId: string;
+      scores: Record<string, number | null>;
+      catatanGuru?: string;
+    }>;
+  } | null>(null);
+  const onSaveGradesRef = useRef(onSaveGrades);
+  onSaveGradesRef.current = onSaveGrades;
+
+  // Keep latest flush payload synced whenever drafts change
   useEffect(() => {
+    if (!hasUnsavedChanges || !selectedClassId || !selectedSubjectId) {
+      pendingFlushRef.current = null;
+      return;
+    }
+    const records = classStudents.map((stu) => {
+      const stuDraft = draftScores[stu.id] ?? {};
+      const scores: Record<string, number | null> = {};
+      for (const col of classAssessments) {
+        const raw = stuDraft[col.id];
+        if (raw === undefined || raw.trim() === '') {
+          scores[col.id] = null;
+        } else {
+          const num = Number(raw);
+          scores[col.id] = Number.isNaN(num)
+            ? null
+            : Math.max(0, Math.min(100, num));
+        }
+      }
+      return {
+        studentId: stu.id,
+        scores,
+        catatanGuru: draftNotes[stu.id] ?? '',
+      };
+    });
+    pendingFlushRef.current = {
+      contextKey: activeContextKey,
+      classId: selectedClassId,
+      subjectId: selectedSubjectId,
+      records,
+    };
+  }, [
+    activeContextKey,
+    classAssessments,
+    classStudents,
+    draftNotes,
+    draftScores,
+    hasUnsavedChanges,
+    selectedClassId,
+    selectedSubjectId,
+  ]);
+
+  // Flush any pending unsaved changes on unmount
+  useEffect(() => {
+    return () => {
+      const pending = pendingFlushRef.current;
+      if (pending && hasUnsavedRef.current) {
+        void onSaveGradesRef
+          .current(pending.classId, pending.subjectId, pending.records, {
+            silent: true,
+          })
+          .catch(() => {});
+      }
+    };
+  }, []);
+
+  // Sync draft state when class, subject, or db.grades changes (never clobber active typing)
+  useEffect(() => {
+    const contextChanged = hydratedContextRef.current !== activeContextKey;
+    if (contextChanged) {
+      const pending = pendingFlushRef.current;
+      if (
+        pending &&
+        pending.contextKey !== activeContextKey &&
+        hasUnsavedRef.current
+      ) {
+        void onSaveGradesRef
+          .current(pending.classId, pending.subjectId, pending.records, {
+            silent: true,
+          })
+          .catch(() => {});
+      }
+      hydratedContextRef.current = activeContextKey;
+      hasUnsavedRef.current = false;
+      setHasUnsavedChanges(false);
+    } else if (hasUnsavedRef.current || savingRef.current) {
+      // Preserve in-flight drafts; only ensure newly added students/columns have keys
+      setDraftScores((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const stu of classStudents) {
+          if (!next[stu.id]) {
+            next[stu.id] = {};
+            changed = true;
+          }
+          for (const col of classAssessments) {
+            if (next[stu.id][col.id] === undefined) {
+              next[stu.id] = { ...next[stu.id], [col.id]: '' };
+              changed = true;
+            }
+          }
+        }
+        return changed ? next : prev;
+      });
+      return;
+    }
+
     const nextScores: Record<string, Record<string, string>> = {};
     const nextNotes: Record<string, string> = {};
 
@@ -180,8 +296,10 @@ export function GradebookView({
     }
     setDraftScores(nextScores);
     setDraftNotes(nextNotes);
+    hasUnsavedRef.current = false;
     setHasUnsavedChanges(false);
   }, [
+    activeContextKey,
     classStudents,
     classAssessments,
     db.grades,
@@ -212,8 +330,9 @@ export function GradebookView({
   const [pasteTargetColId, setPasteTargetColId] = useState('');
   const [pasteText, setPasteText] = useState('');
 
-  // Subject Weights Modal
+  // Subject KKTP & Weights Modal
   const [weightsModalOpen, setWeightsModalOpen] = useState(false);
+  const [wKktp, setWKktp] = useState(75);
   const [wFormatif, setWFormatif] = useState(30);
   const [wLm, setWLm] = useState(30);
   const [wPts, setWPts] = useState(20);
@@ -252,6 +371,8 @@ export function GradebookView({
     if (raw !== '' && !/^\d{0,3}(\.\d?)?$/.test(raw)) return;
     if (raw !== '' && Number(raw) > 100) return;
 
+    draftVersionRef.current += 1;
+    hasUnsavedRef.current = true;
     setDraftScores((prev) => ({
       ...prev,
       [studentId]: {
@@ -328,20 +449,40 @@ export function GradebookView({
     });
   };
 
-  const handleSave = async () => {
-    if (!selectedClassId || !selectedSubjectId) return;
+  const handleSave = async (silent = false) => {
+    if (!selectedClassId || !selectedSubjectId || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
+    const saveVersion = draftVersionRef.current;
     try {
       await onSaveGrades(
         selectedClassId,
         selectedSubjectId,
         parsedRecordsForSave(),
+        { silent },
       );
-      setHasUnsavedChanges(false);
+      if (draftVersionRef.current === saveVersion) {
+        hasUnsavedRef.current = false;
+        setHasUnsavedChanges(false);
+        pendingFlushRef.current = null;
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
+
+  // Debounced auto-save after 1.2s of inactivity
+  useEffect(() => {
+    if (!hasUnsavedChanges || saving || !selectedClassId || !selectedSubjectId) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void handleSave(true).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasUnsavedChanges, saving, selectedClassId, selectedSubjectId, draftScores, draftNotes]);
 
   const handleOpenNewAssessment = () => {
     setEditingAssessment(null);
@@ -412,6 +553,8 @@ export function GradebookView({
       });
       return next;
     });
+    draftVersionRef.current += 1;
+    hasUnsavedRef.current = true;
     setHasUnsavedChanges(true);
     setPasteModalOpen(false);
     setPasteText('');
@@ -603,6 +746,7 @@ export function GradebookView({
 
   const handleOpenWeightsModal = () => {
     if (!currentSubject) return;
+    setWKktp(currentSubject.kktp);
     setWFormatif(currentSubject.bobotFormatif);
     setWLm(currentSubject.bobotSumatifLM);
     setWPts(currentSubject.bobotSumatifTengah ?? 0);
@@ -616,6 +760,7 @@ export function GradebookView({
     const clampW = (v: number) =>
       Math.max(0, Math.min(100, Number.isFinite(v) ? v : 0));
     const clean = {
+      kktp: Math.round(clampW(wKktp)),
       bobotFormatif: clampW(wFormatif),
       bobotSumatifLM: clampW(wLm),
       bobotSumatifTengah: clampW(wPts),
@@ -693,23 +838,29 @@ export function GradebookView({
 
           <button
             type="button"
-            onClick={handleSave}
+            onClick={() => void handleSave(false)}
             disabled={saving || !hasUnsavedChanges}
             className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
               hasUnsavedChanges
                 ? 'bg-teal-700 text-white active:bg-teal-800'
-                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                : 'bg-slate-100 text-slate-600 cursor-default'
             }`}
           >
             <Save className="w-4 h-4 shrink-0" />
-            <span>{saving ? 'Menyimpan...' : 'Simpan Nilai'}</span>
+            <span>
+              {saving
+                ? 'Menyimpan...'
+                : hasUnsavedChanges
+                  ? 'Simpan Nilai'
+                  : 'Tersimpan'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={async () => {
               if (hasUnsavedChanges) {
-                await handleSave();
+                await handleSave(true);
               }
               await onToggleSubmit(
                 selectedSubjectId,
@@ -757,7 +908,7 @@ export function GradebookView({
                   className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
                 >
                   <SlidersHorizontal className="w-4 h-4 text-teal-700 shrink-0" />
-                  <span>Atur Bobot Penilaian</span>
+                  <span>Atur KKTP &amp; Bobot</span>
                 </button>
                 {orderedCols.length > 0 && (
                   <button
@@ -865,23 +1016,29 @@ export function GradebookView({
 
           <button
             type="button"
-            onClick={handleSave}
+            onClick={() => void handleSave(false)}
             disabled={saving || !hasUnsavedChanges}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
               hasUnsavedChanges
                 ? 'bg-teal-700 text-white hover:bg-teal-800'
-                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                : 'bg-slate-100 text-slate-600 cursor-default'
             }`}
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Menyimpan...' : 'Simpan Nilai'}</span>
+            <span>
+              {saving
+                ? 'Menyimpan...'
+                : hasUnsavedChanges
+                  ? 'Simpan Nilai'
+                  : 'Tersimpan Otomatis'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={async () => {
               if (hasUnsavedChanges) {
-                await handleSave();
+                await handleSave(true);
               }
               await onToggleSubmit(
                 selectedSubjectId,
@@ -966,9 +1123,17 @@ export function GradebookView({
             ) : null}
           </span>
           <span aria-hidden="true">·</span>
-          <span>
-            KKTP: <strong className="text-slate-900">{currentSubject.kktp}</strong>
-          </span>
+          <button
+            type="button"
+            onClick={handleOpenWeightsModal}
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-800 hover:text-teal-900 border border-slate-200 hover:border-teal-200 transition-colors cursor-pointer"
+            title="Klik untuk mengedit KKTP mata pelajaran ini"
+          >
+            <span>
+              KKTP: <strong className="font-mono text-slate-900">{currentSubject.kktp}</strong>
+            </span>
+            <Pencil className="w-3 h-3 text-slate-500 shrink-0" />
+          </button>
           <span aria-hidden="true">·</span>
           <button
             type="button"
@@ -1332,20 +1497,22 @@ export function GradebookView({
         )}
       </div>
 
-      {/* Floating Mobile Save Bar when there are unsaved changes */}
+      {/* Floating Mobile Auto-Save Bar while changes are queued */}
       {hasUnsavedChanges && (
         <div className="md:hidden fixed bottom-16 inset-x-3 z-20 no-print">
           <div className="bg-slate-900 text-white rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
             <span className="text-xs font-medium leading-snug">
-              Perubahan nilai belum disimpan
+              {saving
+                ? 'Menyimpan otomatis ke cloud...'
+                : 'Menyimpan perubahan otomatis...'}
             </span>
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => void handleSave(false)}
               disabled={saving}
               className="min-h-[40px] px-4 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg whitespace-nowrap shrink-0"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Nilai'}
+              {saving ? 'Menyimpan...' : 'Simpan Sekarang'}
             </button>
           </div>
         </div>
@@ -1986,19 +2153,44 @@ export function GradebookView({
         </div>
       </Modal>
 
-      {/* Subject Weights Modal */}
+      {/* Subject KKTP & Weights Modal */}
       <Modal
         open={weightsModalOpen}
         onClose={() => setWeightsModalOpen(false)}
-        title="Atur Bobot Penilaian"
-        subtitle={`${currentSubject.nama} · KKTP ${currentSubject.kktp}`}
+        title="Atur KKTP & Bobot Penilaian"
+        subtitle={`${currentSubject.nama} · KKTP saat ini ${currentSubject.kktp}`}
       >
         <form onSubmit={handleSubmitWeightsModal} className="space-y-4">
           <p className="text-xs text-slate-600 leading-relaxed">
-            Atur persentase bobot penilaian untuk mata pelajaran{' '}
+            Atur nilai batas ketuntasan (KKTP) dan persentase bobot penilaian untuk mata pelajaran{' '}
             <strong className="text-slate-900">{currentSubject.nama}</strong>.
-            Pengaturan ini berlaku untuk seluruh kelas yang Anda ampu pada mapel ini.
+            Pengaturan ini berlaku untuk seluruh kelas pada mapel ini.
           </p>
+
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+            <label
+              htmlFor="gradebook-kktp-input"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              KKTP (Kriteria Ketercapaian Tujuan Pembelajaran)
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                id="gradebook-kktp-input"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                required
+                value={wKktp}
+                onChange={(e) => setWKktp(Number(e.target.value))}
+                className="w-28 min-h-[44px] sm:min-h-0 px-3 py-2 text-sm font-mono font-semibold bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+              <span className="text-[11px] text-slate-500 leading-snug">
+                Rentang 0–100. Siswa dengan nilai di bawah KKTP ditandai Perlu Bimbingan.
+              </span>
+            </div>
+          </div>
 
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2119,7 +2311,7 @@ export function GradebookView({
               disabled={savingWeights || wFormatif + wLm + wPts + wSas <= 0}
               className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50"
             >
-              {savingWeights ? 'Menyimpan...' : 'Simpan Bobot'}
+              {savingWeights ? 'Menyimpan...' : 'Simpan KKTP & Bobot'}
             </button>
           </div>
         </form>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   ChevronLeft,
@@ -28,8 +28,15 @@ interface RaporPtsViewProps {
   currentUser?: UserAccount | null;
   selectedClassId: string;
   onChangeClass: (classId: string) => void;
-  onSavePtsMeta: (studentId: string, meta: PtsStudentMeta) => Promise<void>;
-  onUpdateConfig: (cfg: SchoolConfig) => Promise<void>;
+  onSavePtsMeta: (
+    studentId: string,
+    meta: PtsStudentMeta,
+    options?: { silent?: boolean },
+  ) => Promise<void>;
+  onUpdateConfig: (
+    cfg: SchoolConfig,
+    options?: { silent?: boolean },
+  ) => Promise<void>;
   onOpenAbsensiWali?: () => void;
 }
 
@@ -107,6 +114,13 @@ export function RaporPtsView({
     db.config.tanggalRaporPts ?? formatTanggalIndonesiaDefault(),
   );
   const [savingPrintCfg, setSavingPrintCfg] = useState(false);
+  const [printCfgDirty, setPrintCfgDirty] = useState(false);
+  const printCfgDirtyRef = useRef(false);
+  const printCfgSavingRef = useRef(false);
+  const printCfgVersionRef = useRef(0);
+  const pendingPrintCfgRef = useRef<SchoolConfig | null>(null);
+  const onUpdateConfigRef = useRef(onUpdateConfig);
+  onUpdateConfigRef.current = onUpdateConfig;
 
   // Local state for student attendance + homeroom note
   const [sakit, setSakit] = useState(0);
@@ -114,17 +128,74 @@ export function RaporPtsView({
   const [alpha, setAlpha] = useState(0);
   const [catatanWali, setCatatanWali] = useState('');
   const [savingMeta, setSavingMeta] = useState(false);
+  const [metaDirty, setMetaDirty] = useState(false);
+  const metaDirtyRef = useRef(false);
+  const metaSavingRef = useRef(false);
+  const metaVersionRef = useRef(0);
+  const hydratedStudentRef = useRef<string>('');
+  const pendingMetaRef = useRef<{
+    studentId: string;
+    meta: PtsStudentMeta;
+  } | null>(null);
+  const onSaveMetaRef = useRef(onSavePtsMeta);
+  onSaveMetaRef.current = onSavePtsMeta;
 
   // Print scope: single student or all students in class
   const [printScope, setPrintScope] = useState<'single' | 'all'>('single');
   const [triggerPrintAll, setTriggerPrintAll] = useState(false);
 
   useEffect(() => {
+    if (printCfgDirtyRef.current || printCfgSavingRef.current) return;
     setKotaInput(db.config.kota ?? '');
     setTanggalInput(
       db.config.tanggalRaporPts ?? formatTanggalIndonesiaDefault(),
     );
   }, [db.config.kota, db.config.tanggalRaporPts]);
+
+  useEffect(() => {
+    if (!printCfgDirty) {
+      pendingPrintCfgRef.current = null;
+      return;
+    }
+    pendingPrintCfgRef.current = {
+      ...db.config,
+      kota: kotaInput.trim(),
+      tanggalRaporPts: tanggalInput.trim(),
+    };
+  }, [db.config, kotaInput, printCfgDirty, tanggalInput]);
+
+  useEffect(() => {
+    if (!metaDirty || !selectedStudentId) {
+      pendingMetaRef.current = null;
+      return;
+    }
+    pendingMetaRef.current = {
+      studentId: selectedStudentId,
+      meta: {
+        sakit,
+        izin,
+        alpha,
+        catatanWali: catatanWali.trim(),
+      },
+    };
+  }, [alpha, catatanWali, izin, metaDirty, sakit, selectedStudentId]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingMetaRef.current && metaDirtyRef.current) {
+        void onSaveMetaRef
+          .current(pendingMetaRef.current.studentId, pendingMetaRef.current.meta, {
+            silent: true,
+          })
+          .catch(() => {});
+      }
+      if (pendingPrintCfgRef.current && printCfgDirtyRef.current) {
+        void onUpdateConfigRef
+          .current(pendingPrintCfgRef.current, { silent: true })
+          .catch(() => {});
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!classStudents.some((s) => s.id === selectedStudentId)) {
@@ -133,6 +204,25 @@ export function RaporPtsView({
   }, [classStudents, selectedStudentId]);
 
   useEffect(() => {
+    const studentChanged = hydratedStudentRef.current !== selectedStudentId;
+    if (studentChanged) {
+      const pending = pendingMetaRef.current;
+      if (
+        pending &&
+        pending.studentId !== selectedStudentId &&
+        metaDirtyRef.current
+      ) {
+        void onSaveMetaRef
+          .current(pending.studentId, pending.meta, { silent: true })
+          .catch(() => {});
+      }
+      hydratedStudentRef.current = selectedStudentId;
+      metaDirtyRef.current = false;
+      setMetaDirty(false);
+    } else if (metaDirtyRef.current || metaSavingRef.current) {
+      return;
+    }
+
     const meta = db.ptsMeta?.[selectedStudentId];
     setSakit(meta?.sakit ?? 0);
     setIzin(meta?.izin ?? 0);
@@ -270,34 +360,76 @@ export function RaporPtsView({
 
   const currentIdx = classStudents.findIndex((s) => s.id === selectedStudentId);
 
-  const handleSavePrintConfig = async () => {
+  const handleSavePrintConfig = async (silent = false) => {
+    if (printCfgSavingRef.current) return;
+    printCfgSavingRef.current = true;
     setSavingPrintCfg(true);
+    const saveVersion = printCfgVersionRef.current;
     try {
-      await onUpdateConfig({
-        ...db.config,
-        kota: kotaInput.trim(),
-        tanggalRaporPts: tanggalInput.trim(),
-      });
+      await onUpdateConfig(
+        {
+          ...db.config,
+          kota: kotaInput.trim(),
+          tanggalRaporPts: tanggalInput.trim(),
+        },
+        { silent },
+      );
+      if (printCfgVersionRef.current === saveVersion) {
+        printCfgDirtyRef.current = false;
+        setPrintCfgDirty(false);
+        pendingPrintCfgRef.current = null;
+      }
     } finally {
+      printCfgSavingRef.current = false;
       setSavingPrintCfg(false);
     }
   };
 
-  const handleSaveStudentMeta = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedStudentId) return;
+  useEffect(() => {
+    if (!printCfgDirty || savingPrintCfg || isGuru) return;
+    const timer = window.setTimeout(() => {
+      void handleSavePrintConfig(true).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printCfgDirty, savingPrintCfg, isGuru, kotaInput, tanggalInput]);
+
+  const handleSaveStudentMeta = async (e?: React.FormEvent, silent = false) => {
+    e?.preventDefault();
+    if (!selectedStudentId || metaSavingRef.current) return;
+    metaSavingRef.current = true;
     setSavingMeta(true);
+    const saveVersion = metaVersionRef.current;
     try {
-      await onSavePtsMeta(selectedStudentId, {
-        sakit,
-        izin,
-        alpha,
-        catatanWali: catatanWali.trim(),
-      });
+      await onSavePtsMeta(
+        selectedStudentId,
+        {
+          sakit,
+          izin,
+          alpha,
+          catatanWali: catatanWali.trim(),
+        },
+        { silent },
+      );
+      if (metaVersionRef.current === saveVersion) {
+        metaDirtyRef.current = false;
+        setMetaDirty(false);
+        pendingMetaRef.current = null;
+      }
     } finally {
+      metaSavingRef.current = false;
       setSavingMeta(false);
     }
   };
+
+  useEffect(() => {
+    if (!metaDirty || savingMeta || !selectedStudentId) return;
+    const timer = window.setTimeout(() => {
+      void handleSaveStudentMeta(undefined, true).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metaDirty, savingMeta, selectedStudentId, sakit, izin, alpha, catatanWali]);
 
   const handleGenerateCatatan = () => {
     if (!currentReport) return;
@@ -307,26 +439,20 @@ export function RaporPtsView({
       .filter((s) => s.tuntas === false)
       .map((s) => s.nama);
 
+    let generated = '';
     if (avg === null) {
-      setCatatanWali(
-        `Terus tingkatkan semangat belajar ${firstName} pada seluruh mata pelajaran di paruh kedua semester ini.`,
-      );
-      return;
-    }
-
-    if (belumTuntas.length === 0) {
-      setCatatanWali(
-        `Capaian tengah semester ${firstName} sangat baik dan seluruh mata pelajaran telah melampaui KKTP. Pertahankan kedisiplinan serta keaktifan belajar hingga akhir semester.`,
-      );
+      generated = `Terus tingkatkan semangat belajar ${firstName} pada seluruh mata pelajaran di paruh kedua semester ini.`;
+    } else if (belumTuntas.length === 0) {
+      generated = `Capaian tengah semester ${firstName} sangat baik dan seluruh mata pelajaran telah melampaui KKTP. Pertahankan kedisiplinan serta keaktifan belajar hingga akhir semester.`;
     } else if (belumTuntas.length <= 2) {
-      setCatatanWali(
-        `Secara umum perkembangan belajar ${firstName} sudah baik. Perlu penguatan dan pendampingan tambahan pada mata pelajaran ${belumTuntas.join(' dan ')} agar tuntas sebelum akhir semester.`,
-      );
+      generated = `Secara umum perkembangan belajar ${firstName} sudah baik. Perlu penguatan dan pendampingan tambahan pada mata pelajaran ${belumTuntas.join(' dan ')} agar tuntas sebelum akhir semester.`;
     } else {
-      setCatatanWali(
-        `${firstName} perlu meningkatkan kedisiplinan belajar, mengerjakan tugas formatif secara rutin, dan mengikuti remedial pada ${belumTuntas.slice(0, 3).join(', ')}.`,
-      );
+      generated = `${firstName} perlu meningkatkan kedisiplinan belajar, mengerjakan tugas formatif secara rutin, dan mengikuti remedial pada ${belumTuntas.slice(0, 3).join(', ')}.`;
     }
+    metaVersionRef.current += 1;
+    metaDirtyRef.current = true;
+    setMetaDirty(true);
+    setCatatanWali(generated);
   };
 
   if (isGuru && !currentUser?.waliClassId) {
@@ -533,7 +659,12 @@ export function RaporPtsView({
               <input
                 type="text"
                 value={kotaInput}
-                onChange={(e) => setKotaInput(e.target.value)}
+                onChange={(e) => {
+                  printCfgVersionRef.current += 1;
+                  printCfgDirtyRef.current = true;
+                  setPrintCfgDirty(true);
+                  setKotaInput(e.target.value);
+                }}
                 placeholder="Contoh: Surabaya"
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
@@ -545,19 +676,30 @@ export function RaporPtsView({
               <input
                 type="text"
                 value={tanggalInput}
-                onChange={(e) => setTanggalInput(e.target.value)}
+                onChange={(e) => {
+                  printCfgVersionRef.current += 1;
+                  printCfgDirtyRef.current = true;
+                  setPrintCfgDirty(true);
+                  setTanggalInput(e.target.value);
+                }}
                 placeholder="15/10/2026"
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
             <button
               type="button"
-              disabled={savingPrintCfg}
-              onClick={handleSavePrintConfig}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+              disabled={savingPrintCfg || !printCfgDirty}
+              onClick={() => void handleSavePrintConfig(false)}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 disabled:opacity-70 whitespace-nowrap"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{savingPrintCfg ? 'Menyimpan...' : 'Simpan Tanggal & Kota'}</span>
+              <span>
+                {savingPrintCfg
+                  ? 'Menyimpan...'
+                  : printCfgDirty
+                    ? 'Simpan Tanggal & Kota'
+                    : 'Tersimpan Otomatis'}
+              </span>
             </button>
           </div>
         )}
@@ -612,7 +754,12 @@ export function RaporPtsView({
                   min={0}
                   max={365}
                   value={sakit}
-                  onChange={(e) => setSakit(Number(e.target.value))}
+                  onChange={(e) => {
+                    metaVersionRef.current += 1;
+                    metaDirtyRef.current = true;
+                    setMetaDirty(true);
+                    setSakit(Number(e.target.value));
+                  }}
                   className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
@@ -626,7 +773,12 @@ export function RaporPtsView({
                   min={0}
                   max={365}
                   value={izin}
-                  onChange={(e) => setIzin(Number(e.target.value))}
+                  onChange={(e) => {
+                    metaVersionRef.current += 1;
+                    metaDirtyRef.current = true;
+                    setMetaDirty(true);
+                    setIzin(Number(e.target.value));
+                  }}
                   className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
@@ -640,7 +792,12 @@ export function RaporPtsView({
                   min={0}
                   max={365}
                   value={alpha}
-                  onChange={(e) => setAlpha(Number(e.target.value))}
+                  onChange={(e) => {
+                    metaVersionRef.current += 1;
+                    metaDirtyRef.current = true;
+                    setMetaDirty(true);
+                    setAlpha(Number(e.target.value));
+                  }}
                   className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
@@ -653,7 +810,12 @@ export function RaporPtsView({
               <input
                 type="text"
                 value={catatanWali}
-                onChange={(e) => setCatatanWali(e.target.value)}
+                onChange={(e) => {
+                  metaVersionRef.current += 1;
+                  metaDirtyRef.current = true;
+                  setMetaDirty(true);
+                  setCatatanWali(e.target.value);
+                }}
                 placeholder="Tuliskan apresiasi atau arahan perkembangan belajar tengah semester..."
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
@@ -662,11 +824,21 @@ export function RaporPtsView({
             <div className="lg:col-span-2 lg:pt-5 flex justify-end">
               <button
                 type="submit"
-                disabled={savingMeta}
-                className="w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
+                disabled={savingMeta || !metaDirty}
+                className={`w-full min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg whitespace-nowrap ${
+                  metaDirty
+                    ? 'text-white bg-slate-900 hover:bg-slate-800'
+                    : 'text-slate-600 bg-slate-100 cursor-default'
+                } disabled:opacity-70`}
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>{savingMeta ? 'Menyimpan...' : 'Simpan'}</span>
+                <span>
+                  {savingMeta
+                    ? 'Menyimpan...'
+                    : metaDirty
+                      ? 'Simpan'
+                      : 'Tersimpan'}
+                </span>
               </button>
             </div>
           </div>

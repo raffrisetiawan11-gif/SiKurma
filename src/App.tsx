@@ -444,10 +444,12 @@ export default function App() {
               selectedSubjectId={selectedSubjectId}
               onChangeClass={setSelectedClassId}
               onChangeSubject={setSelectedSubjectId}
-              onSaveGrades={(classId, subjectId, records) =>
+              onSaveGrades={(classId, subjectId, records, options) =>
                 runMutation(
                   () => saveGradesBatchDoc(classId, subjectId, records, db),
-                  'Nilai siswa berhasil disimpan ke cloud.',
+                  options?.silent
+                    ? undefined
+                    : 'Nilai siswa berhasil disimpan ke cloud.',
                 )
               }
               onAddAssessment={(
@@ -491,7 +493,7 @@ export default function App() {
               onUpdateSubjectWeights={(subjectId, weights) =>
                 runMutation(
                   () => updateSubjectWeightsDoc(subjectId, weights, db),
-                  'Bobot penilaian mata pelajaran berhasil diperbarui.',
+                  'KKTP & bobot penilaian mata pelajaran berhasil diperbarui.',
                 )
               }
             />
@@ -511,10 +513,12 @@ export default function App() {
               currentUser={currentUser}
               selectedClassId={selectedClassId}
               onChangeClass={setSelectedClassId}
-              onBatchSavePtsMeta={(records) =>
+              onBatchSavePtsMeta={(records, options) =>
                 runMutation(
                   () => savePtsMetaBatchDoc(records, db),
-                  'Seluruh data absensi & catatan wali kelas berhasil disimpan.',
+                  options?.silent
+                    ? undefined
+                    : 'Seluruh data absensi & catatan wali kelas berhasil disimpan.',
                 )
               }
               onOpenRaporPts={() => setActiveTab('rapor_pts')}
@@ -527,16 +531,20 @@ export default function App() {
               currentUser={currentUser}
               selectedClassId={selectedClassId}
               onChangeClass={setSelectedClassId}
-              onSavePtsMeta={(studentId, meta) =>
+              onSavePtsMeta={(studentId, meta, options) =>
                 runMutation(
                   () => savePtsMetaBatchDoc([{ studentId, ...meta }], db),
-                  'Absensi dan catatan wali kelas berhasil disimpan.',
+                  options?.silent
+                    ? undefined
+                    : 'Absensi dan catatan wali kelas berhasil disimpan.',
                 )
               }
-              onUpdateConfig={(cfg: SchoolConfig) =>
+              onUpdateConfig={(cfg: SchoolConfig, options) =>
                 runMutation(
                   () => updateSchoolConfigDoc(cfg, db),
-                  'Pengaturan kota & tanggal rapor berhasil disimpan.',
+                  options?.silent
+                    ? undefined
+                    : 'Pengaturan kota & tanggal rapor berhasil disimpan.',
                 )
               }
               onOpenAbsensiWali={() => setActiveTab('absensi_wali')}
@@ -584,10 +592,12 @@ export default function App() {
             <MasterDataView
               db={db}
               currentUser={currentUser}
-              onUpdateConfig={(cfg: SchoolConfig) =>
+              onUpdateConfig={(cfg: SchoolConfig, options) =>
                 runMutation(
                   () => updateSchoolConfigDoc(cfg, db),
-                  'Profil sekolah & data pimpinan berhasil diperbarui.',
+                  options?.silent
+                    ? undefined
+                    : 'Profil sekolah & data pimpinan berhasil diperbarui.',
                 )
               }
               onAddClass={(cls: Omit<Classroom, 'id'>) =>

@@ -25,6 +25,7 @@ interface AbsensiWaliViewProps {
   onChangeClass: (classId: string) => void;
   onBatchSavePtsMeta: (
     records: Array<PtsStudentMeta & { studentId: string }>,
+    options?: { silent?: boolean },
   ) => Promise<void>;
   onOpenRaporPts: () => void;
 }
@@ -95,8 +96,71 @@ export function AbsensiWaliView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
 
-  // Sync draft state when class or saved ptsMeta changes
+  const hydratedClassRef = useRef<string>('');
+  const dirtyRef = useRef(false);
+  const savingRef = useRef(false);
+  const draftVersionRef = useRef(0);
+  const pendingFlushRef = useRef<{
+    classId: string;
+    records: Array<PtsStudentMeta & { studentId: string }>;
+  } | null>(null);
+  const onBatchSaveRef = useRef(onBatchSavePtsMeta);
+  onBatchSaveRef.current = onBatchSavePtsMeta;
+
   useEffect(() => {
+    if (!dirty || !selectedClassId || classStudents.length === 0) {
+      pendingFlushRef.current = null;
+      return;
+    }
+    pendingFlushRef.current = {
+      classId: selectedClassId,
+      records: classStudents.map((stu) => {
+        const row = drafts[stu.id] ?? {
+          sakit: 0,
+          izin: 0,
+          alpha: 0,
+          catatanWali: '',
+        };
+        return {
+          studentId: stu.id,
+          sakit: row.sakit,
+          izin: row.izin,
+          alpha: row.alpha,
+          catatanWali: row.catatanWali.trim(),
+        };
+      }),
+    };
+  }, [classStudents, dirty, drafts, selectedClassId]);
+
+  useEffect(() => {
+    return () => {
+      const pending = pendingFlushRef.current;
+      if (pending && dirtyRef.current && pending.records.length > 0) {
+        void onBatchSaveRef.current(pending.records, { silent: true }).catch(() => {});
+      }
+    };
+  }, []);
+
+  // Sync draft state when class or saved ptsMeta changes (preserve active edits)
+  useEffect(() => {
+    const classChanged = hydratedClassRef.current !== selectedClassId;
+    if (classChanged) {
+      const pending = pendingFlushRef.current;
+      if (
+        pending &&
+        pending.classId !== selectedClassId &&
+        dirtyRef.current &&
+        pending.records.length > 0
+      ) {
+        void onBatchSaveRef.current(pending.records, { silent: true }).catch(() => {});
+      }
+      hydratedClassRef.current = selectedClassId;
+      dirtyRef.current = false;
+      setDirty(false);
+    } else if (dirtyRef.current || savingRef.current) {
+      return;
+    }
+
     const next: DraftMap = {};
     for (const stu of classStudents) {
       const existing = db.ptsMeta?.[stu.id];
@@ -108,6 +172,7 @@ export function AbsensiWaliView({
       };
     }
     setDrafts(next);
+    dirtyRef.current = false;
     setDirty(false);
   }, [classStudents, db.ptsMeta, selectedClassId]);
 
@@ -184,6 +249,8 @@ export function AbsensiWaliView({
     field: K,
     value: PtsStudentMeta[K],
   ) => {
+    draftVersionRef.current += 1;
+    dirtyRef.current = true;
     setDrafts((prev) => {
       const current = prev[studentId] ?? {
         sakit: 0,
@@ -253,10 +320,12 @@ export function AbsensiWaliView({
       return next;
     });
     if (filledCount > 0) {
+      draftVersionRef.current += 1;
+      dirtyRef.current = true;
       setDirty(true);
       setImportNotice({
         type: 'success',
-        text: `${filledCount} catatan wali kelas yang masih kosong berhasil diisi otomatis. Klik "Simpan Semua" untuk menyimpan.`,
+        text: `${filledCount} catatan wali kelas yang masih kosong berhasil diisi otomatis dan akan tersimpan otomatis.`,
       });
     } else {
       setImportNotice({
@@ -266,9 +335,11 @@ export function AbsensiWaliView({
     }
   };
 
-  const handleSaveAll = async () => {
-    if (classStudents.length === 0) return;
+  const handleSaveAll = async (silent = false) => {
+    if (classStudents.length === 0 || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
+    const saveVersion = draftVersionRef.current;
     try {
       const records = classStudents.map((stu) => {
         const row = drafts[stu.id] ?? {
@@ -285,13 +356,30 @@ export function AbsensiWaliView({
           catatanWali: row.catatanWali.trim(),
         };
       });
-      await onBatchSavePtsMeta(records);
-      setDirty(false);
-      setImportNotice(null);
+      await onBatchSavePtsMeta(records, { silent });
+      if (draftVersionRef.current === saveVersion) {
+        dirtyRef.current = false;
+        setDirty(false);
+        pendingFlushRef.current = null;
+        if (!silent) {
+          setImportNotice(null);
+        }
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
+
+  // Debounced auto-save after 1.2s of inactivity
+  useEffect(() => {
+    if (!dirty || saving || classStudents.length === 0) return;
+    const timer = window.setTimeout(() => {
+      void handleSaveAll(true).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, saving, classStudents, drafts]);
 
   const handleDownloadExcel = () => {
     if (!currentClass) return;
@@ -441,11 +529,13 @@ export function AbsensiWaliView({
         );
       }
 
+      draftVersionRef.current += 1;
+      dirtyRef.current = true;
       setDrafts(updates);
       setDirty(true);
       setImportNotice({
         type: 'success',
-        text: `${matchedCount} siswa berhasil dimuat dari file. Periksa kembali lalu klik "Simpan Semua".`,
+        text: `${matchedCount} siswa berhasil dimuat dari file dan akan tersimpan otomatis.`,
       });
     } catch (err) {
       setImportNotice({
@@ -511,12 +601,22 @@ export function AbsensiWaliView({
           </button>
           <button
             type="button"
-            onClick={handleSaveAll}
+            onClick={() => void handleSaveAll(false)}
             disabled={!dirty || saving || classStudents.length === 0}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap sm:order-last"
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg whitespace-nowrap sm:order-last ${
+              dirty
+                ? 'text-white bg-teal-700 hover:bg-teal-800'
+                : 'text-slate-600 bg-slate-100 cursor-default'
+            } disabled:opacity-70`}
           >
             <Save className="w-4 h-4 shrink-0" />
-            <span>{saving ? 'Menyimpan...' : 'Simpan Semua'}</span>
+            <span>
+              {saving
+                ? 'Menyimpan...'
+                : dirty
+                  ? 'Simpan Semua'
+                  : 'Tersimpan Otomatis'}
+            </span>
           </button>
           <button
             type="button"
@@ -622,11 +722,13 @@ export function AbsensiWaliView({
         {dirty && (
           <div className="hidden md:flex px-3 py-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg items-center justify-between gap-3">
             <span>
-              Terdapat perubahan absensi atau catatan wali kelas yang belum disimpan.
+              {saving
+                ? 'Menyimpan perubahan absensi & catatan otomatis...'
+                : 'Menyimpan perubahan absensi & catatan otomatis...'}
             </span>
             <button
               type="button"
-              onClick={handleSaveAll}
+              onClick={() => void handleSaveAll(false)}
               disabled={saving}
               className="px-3 py-1 text-xs font-semibold text-white bg-amber-700 rounded-md hover:bg-amber-800 whitespace-nowrap"
             >
@@ -789,20 +891,22 @@ export function AbsensiWaliView({
         )}
       </div>
 
-      {/* Floating Mobile Save Bar */}
+      {/* Floating Mobile Auto-Save Bar */}
       {dirty && (
         <div className="md:hidden fixed bottom-16 inset-x-3 z-20">
           <div className="bg-slate-900 text-white rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
             <span className="text-xs font-medium leading-snug">
-              Absensi / catatan belum disimpan
+              {saving
+                ? 'Menyimpan otomatis ke cloud...'
+                : 'Menyimpan absensi & catatan otomatis...'}
             </span>
             <button
               type="button"
-              onClick={handleSaveAll}
+              onClick={() => void handleSaveAll(false)}
               disabled={saving}
               className="min-h-[40px] px-4 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg whitespace-nowrap shrink-0"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Semua'}
+              {saving ? 'Menyimpan...' : 'Simpan Sekarang'}
             </button>
           </div>
         </div>

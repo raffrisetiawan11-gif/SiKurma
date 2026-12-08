@@ -2006,6 +2006,7 @@ export async function toggleSubmitSubjectDoc(
 export async function updateSubjectWeightsDoc(
   subjectId: string,
   weights: {
+    kktp?: number;
     bobotFormatif: number;
     bobotSumatifLM: number;
     bobotSumatifTengah: number;
@@ -2013,7 +2014,15 @@ export async function updateSubjectWeightsDoc(
   },
   currentDb?: DatabaseState,
 ): Promise<void> {
+  const existingSub = currentDb?.subjects.find((s) => s.id === subjectId);
+  const resolvedKktp =
+    typeof weights.kktp === 'number' && Number.isFinite(weights.kktp)
+      ? Math.round(clampWeightNumber(weights.kktp, 75))
+      : existingSub
+        ? Math.round(clampWeightNumber(existingSub.kktp, 75))
+        : undefined;
   const cleanWeights: SubjectWeightsStored = {
+    ...(resolvedKktp !== undefined ? { kktp: resolvedKktp } : {}),
     bobotFormatif: clampWeightNumber(weights.bobotFormatif, 0),
     bobotSumatifLM: clampWeightNumber(weights.bobotSumatifLM, 0),
     bobotSumatifTengah: clampWeightNumber(weights.bobotSumatifTengah, 0),
@@ -2027,11 +2036,10 @@ export async function updateSubjectWeightsDoc(
       for (const a of currentDb?.assessments ?? []) {
         if (a.subjectId === subjectId) asMap[a.id] = sanitizeAssessment(a);
       }
-      const sub = currentDb?.subjects.find((s) => s.id === subjectId);
       await setDoc(ref, {
         subjectId,
         assessments: asMap,
-        submittedClassIds: sub?.submittedClassIds ?? [],
+        submittedClassIds: existingSub?.submittedClassIds ?? [],
         weights: cleanWeights,
         updatedAt: serverTimestamp(),
       });

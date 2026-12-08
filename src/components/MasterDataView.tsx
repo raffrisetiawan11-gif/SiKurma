@@ -50,7 +50,10 @@ import { UserManagementTab } from './UserManagementTab.tsx';
 interface MasterDataViewProps {
   db: DatabaseState;
   currentUser: UserAccount | null;
-  onUpdateConfig: (cfg: SchoolConfig) => Promise<void>;
+  onUpdateConfig: (
+    cfg: SchoolConfig,
+    options?: { silent?: boolean },
+  ) => Promise<void>;
   onAddClass: (cls: Omit<Classroom, 'id'>) => Promise<void>;
   onUpdateClass: (id: string, cls: Partial<Classroom>) => Promise<void>;
   onDeleteClass: (id: string) => Promise<void>;
@@ -194,6 +197,14 @@ export function MasterDataView({
   // School Config Form
   const [cfgForm, setCfgForm] = useState<SchoolConfig>(db.config);
   const [savingCfg, setSavingCfg] = useState(false);
+  const [cfgDirty, setCfgDirty] = useState(false);
+  const cfgFormRef = useRef<SchoolConfig>(db.config);
+  const cfgDirtyRef = useRef(false);
+  const cfgSavingRef = useRef(false);
+  const cfgVersionRef = useRef(0);
+  const cfgDebounceTimerRef = useRef<number | null>(null);
+  const onUpdateConfigRef = useRef(onUpdateConfig);
+  onUpdateConfigRef.current = onUpdateConfig;
 
   // Backup & Restore State
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -213,13 +224,100 @@ export function MasterDataView({
   const [reorderingSubjects, setReorderingSubjects] = useState(false);
 
   useEffect(() => {
-    setCfgForm(db.config);
+    if (!cfgDirtyRef.current && !cfgSavingRef.current) {
+      cfgFormRef.current = db.config;
+      setCfgForm(db.config);
+    }
     setFilterClassId((prev) =>
       !prev || db.classes.some((c) => c.id === prev)
         ? prev
         : db.classes[0]?.id ?? '',
     );
   }, [db.config, db.classes]);
+
+  const performSaveConfig = async (silent: boolean) => {
+    if (cfgDebounceTimerRef.current !== null) {
+      window.clearTimeout(cfgDebounceTimerRef.current);
+      cfgDebounceTimerRef.current = null;
+    }
+    const candidate = cfgFormRef.current;
+    if (!candidate.namaSekolah.trim() || !candidate.tahunAjaran.trim()) {
+      return;
+    }
+    if (silent && (!cfgDirtyRef.current || cfgSavingRef.current)) {
+      return;
+    }
+    const saveVersion = cfgVersionRef.current;
+    cfgSavingRef.current = true;
+    setSavingCfg(true);
+    try {
+      await onUpdateConfigRef.current(candidate, { silent });
+      if (cfgVersionRef.current === saveVersion) {
+        cfgDirtyRef.current = false;
+        setCfgDirty(false);
+      }
+    } catch (err) {
+      console.error('Gagal menyimpan profil sekolah:', err);
+    } finally {
+      cfgSavingRef.current = false;
+      setSavingCfg(false);
+      if (cfgVersionRef.current !== saveVersion && cfgDirtyRef.current) {
+        if (cfgDebounceTimerRef.current !== null) {
+          window.clearTimeout(cfgDebounceTimerRef.current);
+        }
+        cfgDebounceTimerRef.current = window.setTimeout(() => {
+          cfgDebounceTimerRef.current = null;
+          void performSaveConfig(true);
+        }, 1200);
+      }
+    }
+  };
+
+  const updateCfgField = <K extends keyof SchoolConfig>(
+    key: K,
+    value: SchoolConfig[K],
+  ) => {
+    const next = { ...cfgFormRef.current, [key]: value };
+    cfgFormRef.current = next;
+    setCfgForm(next);
+    cfgVersionRef.current += 1;
+    cfgDirtyRef.current = true;
+    setCfgDirty(true);
+    if (cfgDebounceTimerRef.current !== null) {
+      window.clearTimeout(cfgDebounceTimerRef.current);
+    }
+    if (!next.namaSekolah.trim() || !next.tahunAjaran.trim()) {
+      cfgDebounceTimerRef.current = null;
+      return;
+    }
+    cfgDebounceTimerRef.current = window.setTimeout(() => {
+      cfgDebounceTimerRef.current = null;
+      void performSaveConfig(true);
+    }, 1200);
+  };
+
+  useEffect(() => {
+    if (subTab !== 'sekolah' && cfgDirtyRef.current) {
+      void performSaveConfig(true);
+    }
+  }, [subTab]);
+
+  useEffect(() => {
+    return () => {
+      if (cfgDebounceTimerRef.current !== null) {
+        window.clearTimeout(cfgDebounceTimerRef.current);
+        cfgDebounceTimerRef.current = null;
+      }
+      if (
+        cfgDirtyRef.current &&
+        !cfgSavingRef.current &&
+        cfgFormRef.current.namaSekolah.trim() &&
+        cfgFormRef.current.tahunAjaran.trim()
+      ) {
+        void onUpdateConfigRef.current(cfgFormRef.current, { silent: true });
+      }
+    };
+  }, []);
 
   const handleDownloadBackup = () => {
     const slug =
@@ -1390,12 +1488,7 @@ export function MasterDataView({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            setSavingCfg(true);
-            try {
-              await onUpdateConfig(cfgForm);
-            } finally {
-              setSavingCfg(false);
-            }
+            await performSaveConfig(false);
           }}
           className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-4"
         >
@@ -1411,9 +1504,7 @@ export function MasterDataView({
                 type="text"
                 required
                 value={cfgForm.namaSekolah}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, namaSekolah: e.target.value })
-                }
+                onChange={(e) => updateCfgField('namaSekolah', e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
@@ -1425,9 +1516,7 @@ export function MasterDataView({
               <input
                 type="text"
                 value={cfgForm.npsn}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, npsn: e.target.value })
-                }
+                onChange={(e) => updateCfgField('npsn', e.target.value)}
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
@@ -1438,10 +1527,9 @@ export function MasterDataView({
               </label>
               <input
                 type="text"
+                required
                 value={cfgForm.tahunAjaran}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, tahunAjaran: e.target.value })
-                }
+                onChange={(e) => updateCfgField('tahunAjaran', e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
@@ -1453,10 +1541,10 @@ export function MasterDataView({
               <select
                 value={cfgForm.semester}
                 onChange={(e) =>
-                  setCfgForm({
-                    ...cfgForm,
-                    semester: e.target.value as 'Ganjil' | 'Genap',
-                  })
+                  updateCfgField(
+                    'semester',
+                    e.target.value as 'Ganjil' | 'Genap',
+                  )
                 }
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
@@ -1472,9 +1560,7 @@ export function MasterDataView({
               <input
                 type="text"
                 value={cfgForm.faseDefault}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, faseDefault: e.target.value })
-                }
+                onChange={(e) => updateCfgField('faseDefault', e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
@@ -1486,9 +1572,7 @@ export function MasterDataView({
               <input
                 type="text"
                 value={cfgForm.kepalaSekolah}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, kepalaSekolah: e.target.value })
-                }
+                onChange={(e) => updateCfgField('kepalaSekolah', e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
@@ -1501,7 +1585,7 @@ export function MasterDataView({
                 type="text"
                 value={cfgForm.nipKepalaSekolah ?? ''}
                 onChange={(e) =>
-                  setCfgForm({ ...cfgForm, nipKepalaSekolah: e.target.value })
+                  updateCfgField('nipKepalaSekolah', e.target.value)
                 }
                 placeholder="196905141994121002"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
@@ -1515,9 +1599,7 @@ export function MasterDataView({
               <input
                 type="text"
                 value={cfgForm.wakaKurikulum}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, wakaKurikulum: e.target.value })
-                }
+                onChange={(e) => updateCfgField('wakaKurikulum', e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
@@ -1530,7 +1612,7 @@ export function MasterDataView({
                 type="text"
                 value={cfgForm.nipWakaKurikulum ?? ''}
                 onChange={(e) =>
-                  setCfgForm({ ...cfgForm, nipWakaKurikulum: e.target.value })
+                  updateCfgField('nipWakaKurikulum', e.target.value)
                 }
                 placeholder="198904122019031004"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
@@ -1538,13 +1620,24 @@ export function MasterDataView({
             </div>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">
+              {savingCfg
+                ? 'Menyimpan perubahan profil sekolah...'
+                : cfgDirty
+                  ? 'Perubahan belum tersimpan (otomatis menyimpan...)'
+                  : 'Semua perubahan profil sekolah tersimpan otomatis'}
+            </span>
             <button
               type="submit"
               disabled={savingCfg}
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
             >
-              {savingCfg ? 'Menyimpan...' : 'Simpan Profil Sekolah'}
+              {savingCfg
+                ? 'Menyimpan...'
+                : cfgDirty
+                  ? 'Simpan Profil Sekolah'
+                  : 'Tersimpan Otomatis'}
             </button>
           </div>
         </form>
