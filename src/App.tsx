@@ -3,9 +3,9 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   BookOpenCheck,
   CalendarCheck2,
-  FileSpreadsheet,
   LayoutDashboard,
   Menu,
+  NotebookPen,
 } from 'lucide-react';
 import { auth, googleProvider } from './firebase.ts';
 import {
@@ -23,14 +23,20 @@ import {
   deleteStaffInviteDoc,
   deleteStudentDoc,
   deleteSubjectDoc,
+  deleteTeacherJournalDoc,
+  deleteTeachingModuleDoc,
   ensureInitialFirestoreDatabase,
   reorderClassStudentsDoc,
   reorderSubjectsDoc,
   resetClassAbsenAlphabeticalDoc,
   resetKatrolDoc,
   resolveSignedInStaff,
+  saveDailyAttendanceDoc,
   saveGradesBatchDoc,
   savePtsMetaBatchDoc,
+  saveSubjectCurriculumDoc,
+  saveTeacherJournalDoc,
+  saveTeachingModuleDoc,
   seedFullDatabaseToFirestore,
   subscribeSchoolState,
   syncAllTeachersToCatalogDoc,
@@ -59,10 +65,12 @@ import type {
 import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
+import { JurnalGuruView } from './components/JurnalGuruView.tsx';
 import { KatrolView } from './components/KatrolView.tsx';
 import { LegerView } from './components/LegerView.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
+import { ModulAjarView } from './components/ModulAjarView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
@@ -369,6 +377,8 @@ export default function App() {
   const tabLabels: Record<ActiveTab, string> = {
     dashboard: 'Beranda & Pemantauan',
     input_nilai: 'Input Nilai Guru Mapel',
+    jurnal_guru: 'Jurnal Harian Mengajar',
+    modul_ajar: 'Generator Modul Ajar SMP (Fase D)',
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
@@ -503,6 +513,82 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'jurnal_guru' && (
+            <JurnalGuruView
+              db={db}
+              currentUser={currentUser}
+              selectedClassId={selectedClassId}
+              selectedSubjectId={selectedSubjectId}
+              onChangeClass={setSelectedClassId}
+              onChangeSubject={setSelectedSubjectId}
+              onSaveJournal={(payload) =>
+                runMutation(
+                  () => saveTeacherJournalDoc(payload, currentUser, db),
+                  payload.id
+                    ? 'Perubahan jurnal mengajar berhasil disimpan.'
+                    : 'Jurnal mengajar tatap muka berhasil disimpan ke cloud.',
+                )
+              }
+              onDeleteJournal={(journalId) =>
+                runMutation(
+                  () => deleteTeacherJournalDoc(journalId),
+                  'Catatan jurnal mengajar dihapus.',
+                )
+              }
+              onSaveSubjectCurriculum={(payload, options) =>
+                runMutation(
+                  () => saveSubjectCurriculumDoc(payload, currentUser, db),
+                  options?.silent
+                    ? undefined
+                    : 'Database CP & TP mata pelajaran berhasil disimpan ke cloud.',
+                )
+              }
+              onNotify={pushToast}
+            />
+          )}
+
+          {activeTab === 'modul_ajar' && (
+            <ModulAjarView
+              db={db}
+              currentUser={currentUser}
+              selectedSubjectId={selectedSubjectId}
+              onChangeSubject={setSelectedSubjectId}
+              onSaveModule={async (payload) => {
+                try {
+                  const id = await saveTeachingModuleDoc(payload, currentUser, db);
+                  pushToast(
+                    'success',
+                    payload.id
+                      ? 'Perubahan Modul Ajar berhasil disimpan & disinkronkan ke Bank TP.'
+                      : 'Modul Ajar berhasil disimpan ke arsip & disinkronkan ke Bank TP Fase D.',
+                  );
+                  return id;
+                } catch (err) {
+                  pushToast(
+                    'error',
+                    err instanceof Error ? err.message : 'Gagal menyimpan Modul Ajar.',
+                  );
+                  throw err;
+                }
+              }}
+              onDeleteModule={(moduleId) =>
+                runMutation(
+                  () => deleteTeachingModuleDoc(moduleId),
+                  'Arsip Modul Ajar dihapus dari cloud.',
+                )
+              }
+              onSaveSubjectCurriculum={(payload, options) =>
+                runMutation(
+                  () => saveSubjectCurriculumDoc(payload, currentUser, db),
+                  options?.silent
+                    ? undefined
+                    : 'Database CP & TP mata pelajaran berhasil disimpan ke cloud.',
+                )
+              }
+              onNotify={pushToast}
+            />
+          )}
+
           {activeTab === 'rekap_leger' && (
             <LegerView
               db={db}
@@ -523,6 +609,12 @@ export default function App() {
                   options?.silent
                     ? undefined
                     : 'Seluruh data absensi & catatan wali kelas berhasil disimpan.',
+                )
+              }
+              onSaveDailyAttendance={(payload) =>
+                runMutation(
+                  () => saveDailyAttendanceDoc(payload, currentUser, db),
+                  `Absensi harian tanggal ${payload.tanggal} berhasil disimpan ke cloud.`,
                 )
               }
               onOpenRaporPts={() => setActiveTab('rapor_pts')}
@@ -751,6 +843,15 @@ export default function App() {
                   throw err;
                 }
               }}
+              onSaveSubjectCurriculum={(payload, options) =>
+                runMutation(
+                  () => saveSubjectCurriculumDoc(payload, currentUser, db),
+                  options?.silent
+                    ? undefined
+                    : 'Database CP & TP mata pelajaran berhasil disimpan ke cloud.',
+                )
+              }
+              onNotify={pushToast}
             />
           )}
         </main>
@@ -779,11 +880,11 @@ export default function App() {
                 activeIconBg: 'bg-sky-100 text-sky-700',
               },
               {
-                id: 'rekap_leger',
-                label: 'Leger',
-                icon: FileSpreadsheet,
-                activeClass: 'text-indigo-700 font-semibold',
-                activeIconBg: 'bg-indigo-100 text-indigo-700',
+                id: 'jurnal_guru',
+                label: 'Jurnal',
+                icon: NotebookPen,
+                activeClass: 'text-cyan-700 font-semibold',
+                activeIconBg: 'bg-cyan-100 text-cyan-700',
               },
               {
                 id: 'absensi_wali',
@@ -830,19 +931,23 @@ export default function App() {
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
+              activeTab === 'modul_ajar' ||
+              activeTab === 'rekap_leger' ||
               activeTab === 'rapor_pts' ||
               activeTab === 'katrol_nilai' ||
               activeTab === 'master_data'
-                ? 'text-rose-700 font-semibold'
+                ? 'text-indigo-700 font-semibold'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
             <span
               className={`px-2.5 py-0.5 rounded-lg transition-colors ${
+                activeTab === 'modul_ajar' ||
+                activeTab === 'rekap_leger' ||
                 activeTab === 'rapor_pts' ||
                 activeTab === 'katrol_nilai' ||
                 activeTab === 'master_data'
-                  ? 'bg-rose-100 text-rose-700'
+                  ? 'bg-indigo-100 text-indigo-700'
                   : ''
               }`}
             >

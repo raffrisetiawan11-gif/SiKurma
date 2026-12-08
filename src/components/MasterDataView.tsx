@@ -43,6 +43,10 @@ import {
   normalizeNipValue,
   normalizeTeacherName,
 } from '../utils/teacherDirectory.ts';
+import {
+  CpTpManagerPanel,
+  type SaveSubjectCurriculumPayload,
+} from './CpTpManagerPanel.tsx';
 import { StudentImportModal } from './StudentImportModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 import { UserManagementTab } from './UserManagementTab.tsx';
@@ -108,9 +112,21 @@ interface MasterDataViewProps {
   ) => Promise<void>;
   onDeleteUser: (id: string) => Promise<void>;
   onSyncTeachers: () => Promise<void>;
+  onSaveSubjectCurriculum: (
+    payload: SaveSubjectCurriculumPayload,
+    options?: { silent?: boolean },
+  ) => Promise<void>;
+  onNotify?: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
-type MasterSubTab = 'siswa' | 'kelas' | 'mapel' | 'users' | 'sekolah' | 'backup';
+type MasterSubTab =
+  | 'siswa'
+  | 'kelas'
+  | 'mapel'
+  | 'cp_tp'
+  | 'users'
+  | 'sekolah'
+  | 'backup';
 
 export function MasterDataView({
   db,
@@ -135,6 +151,8 @@ export function MasterDataView({
   onUpdateUser,
   onDeleteUser,
   onSyncTeachers,
+  onSaveSubjectCurriculum,
+  onNotify,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
   const [filterClassId, setFilterClassId] = useState<string>(
@@ -643,6 +661,7 @@ export function MasterDataView({
               ['siswa', 'Siswa per Kelas'],
               ['kelas', 'Data Kelas'],
               ['mapel', 'Mata Pelajaran & Guru'],
+              ['cp_tp', 'Bank CP & TP (AI)'],
               ['users', 'Data Guru & Akun'],
               ['sekolah', 'Profil Sekolah'],
               ['backup', 'Backup & Pulihkan'],
@@ -1646,6 +1665,28 @@ export function MasterDataView({
             </button>
           </div>
         </form>
+      )}
+
+      {/* TAB 3B: DATABASE CLOUD CP & TP PER MAPEL */}
+      {subTab === 'cp_tp' && (
+        <CpTpManagerPanel
+          db={db}
+          currentUser={
+            currentUser ?? {
+              id: 'kurikulum',
+              username: 'kurikulum',
+              nama: db.config.wakaKurikulum || 'Urusan Kurikulum',
+              role: 'kurikulum',
+              subjectIds: [],
+              waliClassId: '',
+              active: true,
+              createdAt: '',
+            }
+          }
+          onSaveSubjectCurriculum={onSaveSubjectCurriculum}
+          onNotify={onNotify}
+          allowBatchAllSubjects
+        />
       )}
 
       {/* TAB 4: MASTER DATA GURU & AKUN PENGGUNA */}

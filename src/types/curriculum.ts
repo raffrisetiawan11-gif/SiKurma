@@ -11,6 +11,8 @@ export type RoleMode = 'kurikulum' | 'guru';
 export type ActiveTab =
   | 'dashboard'
   | 'input_nilai'
+  | 'jurnal_guru'
+  | 'modul_ajar'
   | 'rekap_leger'
   | 'absensi_wali'
   | 'rapor_pts'
@@ -132,6 +134,131 @@ export interface AuthStatus {
   envPasscodeConfigured: boolean;
 }
 
+export type JournalAbsentStatus = 'S' | 'I' | 'A';
+
+export interface JournalAbsentStudent {
+  studentId: string;
+  nama: string;
+  noAbsen?: number;
+  status: JournalAbsentStatus;
+}
+
+export interface TeacherJournalEntry {
+  id: string;
+  classId: string;
+  subjectId: string;
+  tanggal: string;
+  jamKe: string;
+  tp: string;
+  materi: string;
+  kegiatanPembelajaran: string;
+  absentStudents: JournalAbsentStudent[];
+  catatanKendala?: string;
+  refleksiTindakLanjut?: string;
+  fotoDataUrl: string;
+  guruUid: string;
+  guruNama: string;
+  guruNip: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DailyAttendanceStatus = 'S' | 'I' | 'A';
+
+export interface DailyAttendanceRecord {
+  pairId: string;
+  classId: string;
+  tanggal: string;
+  records: Record<string, DailyAttendanceStatus>;
+  recordedByUid: string;
+  recordedByNama: string;
+  updatedAt: string;
+}
+
+export type LearningModelType =
+  | 'Problem-Based Learning (PBL)'
+  | 'Project-Based Learning (PjBL)'
+  | 'Discovery Learning'
+  | 'Inquiry Learning'
+  | 'Cooperative Learning';
+
+export interface BankTpActivityVariation {
+  label: string;
+  pendahuluan: string;
+  inti: string;
+  penutup: string;
+}
+
+export interface BankTpItem {
+  id: string;
+  tingkat: '7' | '8' | '9';
+  subjectId: string;
+  subjectNama: string;
+  semester: 'Ganjil' | 'Genap';
+  kodeTp?: string;
+  tp: string;
+  materi: string;
+  kegiatanVariasi: BankTpActivityVariation[];
+  source: 'ai' | 'modul_ajar' | 'manual';
+  fromCloud?: boolean;
+  createdAt: string;
+}
+
+export interface TeachingModule {
+  id: string;
+  tingkat: '7' | '8' | '9';
+  fase: string;
+  subjectId: string;
+  subjectNama: string;
+  semester: 'Ganjil' | 'Genap';
+  tahunAjaran: string;
+  alokasiJp: string;
+  modelPembelajaran: LearningModelType;
+  kompetensiAwal: string;
+  profilPelajarPancasila: string[];
+  saranaPrasarana: string;
+  targetPesertaDidik: string;
+  topikMateri: string;
+  tujuanPembelajaran: string;
+  pemahamanBermakna: string;
+  pertanyaanPemantik: string[];
+  kegiatanPendahuluan: string;
+  kegiatanInti: string;
+  kegiatanPenutup: string;
+  asesmenDiagnostik: string;
+  asesmenFormatif: string;
+  asesmenSumatif: string;
+  rubrikPenilaian: string;
+  kktpDeskripsi: string;
+  lkpdJudul: string;
+  lkpdPetunjuk: string;
+  lkpdTugas: string;
+  guruUid: string;
+  guruNama: string;
+  guruNip: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CurriculumTpEntry {
+  id: string;
+  tingkat: '7' | '8' | '9';
+  semester: 'Ganjil' | 'Genap';
+  kodeTp: string;
+  materi: string;
+  tp: string;
+  alokasiJp: string;
+  source: 'ai' | 'manual' | 'modul_ajar';
+}
+
+export interface SubjectCurriculum {
+  subjectId: string;
+  cpFaseD: string;
+  tps: CurriculumTpEntry[];
+  updatedByNama: string;
+  updatedAt: string;
+}
+
 export interface DatabaseState {
   config: SchoolConfig;
   classes: Classroom[];
@@ -142,4 +269,8 @@ export interface DatabaseState {
   katrolLogs: KatrolLog[];
   ptsMeta?: Record<string, PtsStudentMeta>;
   users?: UserAccount[];
+  journals?: TeacherJournalEntry[];
+  dailyAttendance?: Record<string, DailyAttendanceRecord>;
+  teachingModules?: TeachingModule[];
+  subjectCurriculums?: Record<string, SubjectCurriculum>;
 }

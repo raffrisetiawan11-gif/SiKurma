@@ -8,6 +8,7 @@ import type {
   SchoolConfig,
   Student,
   Subject,
+  SubjectCurriculum,
 } from '../types/curriculum.ts';
 import {
   normalizeNoAbsen,
@@ -228,6 +229,43 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
     }
   }
 
+  const subjectCurriculums: Record<string, SubjectCurriculum> = {};
+  if (isRecord(raw.subjectCurriculums)) {
+    for (const [sid, val] of Object.entries(raw.subjectCurriculums)) {
+      if (!isRecord(val)) continue;
+      const rawTps = Array.isArray(val.tps) ? val.tps : [];
+      const tps = rawTps
+        .filter(isRecord)
+        .slice(0, 150)
+        .map((item, idx) => {
+          const tRaw = String(item.tingkat ?? '7').trim();
+          const tingkat: '7' | '8' | '9' = tRaw === '9' ? '9' : tRaw === '8' ? '8' : '7';
+          const semester: 'Ganjil' | 'Genap' = item.semester === 'Genap' ? 'Genap' : 'Ganjil';
+          const source: 'ai' | 'manual' | 'modul_ajar' =
+            item.source === 'manual' || item.source === 'modul_ajar' ? item.source : 'ai';
+          return {
+            id: String(item.id ?? `tp-${idx + 1}`).slice(0, 80),
+            tingkat,
+            semester,
+            kodeTp: String(item.kodeTp ?? `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`).slice(0, 30),
+            materi: String(item.materi ?? '').trim().slice(0, 220),
+            tp: String(item.tp ?? '').trim().slice(0, 380),
+            alokasiJp: String(item.alokasiJp ?? '4 JP').trim().slice(0, 40) || '4 JP',
+            source,
+          };
+        })
+        .filter((item) => item.materi && item.tp);
+
+      subjectCurriculums[sid] = {
+        subjectId: String(val.subjectId ?? sid),
+        cpFaseD: String(val.cpFaseD ?? '').trim().slice(0, 4000),
+        tps,
+        updatedByNama: String(val.updatedByNama ?? 'Urusan Kurikulum').trim().slice(0, 120) || 'Urusan Kurikulum',
+        updatedAt: String(val.updatedAt ?? new Date().toISOString()),
+      };
+    }
+  }
+
   return {
     config,
     classes,
@@ -237,5 +275,6 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
     grades,
     katrolLogs,
     ptsMeta,
+    ...(Object.keys(subjectCurriculums).length > 0 ? { subjectCurriculums } : {}),
   };
 }

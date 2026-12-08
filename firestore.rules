@@ -110,6 +110,15 @@ service cloud.firestore {
         );
     }
 
+    function isValidLongStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (
+          listVal.size() == 0 ||
+          (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= maxItemLen)
+        );
+    }
+
     // =========================================================================
     // Phase 2 & 4: Entity Validation Blueprints (Anti-Update-Gap)
     // =========================================================================
@@ -225,6 +234,23 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidClassDailyAttendance(data, pairId) {
+      return data.keys().hasAll([
+          'classId', 'tanggal', 'records', 'recordedByUid', 'recordedByNama', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'classId', 'tanggal', 'records', 'recordedByUid', 'recordedByNama', 'updatedAt'
+        ]) &&
+        isValidId(data.classId) &&
+        data.tanggal is string && data.tanggal.size() == 10 &&
+        data.tanggal.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        pairId == data.classId + '__' + data.tanggal &&
+        data.records is map && data.records.size() <= 200 &&
+        isValidId(data.recordedByUid) &&
+        data.recordedByNama is string && data.recordedByNama.size() >= 1 && data.recordedByNama.size() <= 120 &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidScoreOrWeight(val) {
       return (val is int || val is float) && val >= 0 && val <= 100;
     }
@@ -255,6 +281,18 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSubjectCurriculum(data, subjectId) {
+      return data.keys().hasAll(['subjectId', 'cpFaseD', 'tps', 'updatedByNama', 'updatedAt']) &&
+        data.keys().hasOnly(['subjectId', 'cpFaseD', 'tps', 'updatedByNama', 'updatedAt']) &&
+        data.subjectId == subjectId &&
+        isValidId(data.subjectId) &&
+        data.cpFaseD is string && data.cpFaseD.size() <= 4000 &&
+        data.tps is list && data.tps.size() <= 150 &&
+        (data.tps.size() == 0 || data.tps[0] is map) &&
+        data.updatedByNama is string && data.updatedByNama.size() >= 1 && data.updatedByNama.size() <= 120 &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidClassSubjectGrades(data, pairId) {
       return data.keys().hasAll(['classId', 'subjectId', 'records', 'katrolScores', 'updatedAt']) &&
         data.keys().hasOnly(['classId', 'subjectId', 'records', 'katrolScores', 'updatedAt']) &&
@@ -271,6 +309,98 @@ service cloud.firestore {
         data.keys().hasOnly(['items', 'updatedAt']) &&
         data.items is list && data.items.size() <= 50 &&
         (data.items.size() == 0 || data.items[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherJournal(data, journalId) {
+      return data.keys().hasAll([
+          'id', 'classId', 'subjectId', 'tanggal', 'jamKe', 'tp', 'materi',
+          'kegiatanPembelajaran', 'absentStudents', 'fotoDataUrl',
+          'guruUid', 'guruNama', 'guruNip', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'classId', 'subjectId', 'tanggal', 'jamKe', 'tp', 'materi',
+          'kegiatanPembelajaran', 'absentStudents', 'catatanKendala', 'refleksiTindakLanjut',
+          'fotoDataUrl', 'guruUid', 'guruNama', 'guruNip', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == journalId &&
+        isValidId(data.id) &&
+        isValidId(data.classId) &&
+        isValidId(data.subjectId) &&
+        data.tanggal is string && data.tanggal.size() == 10 &&
+        data.tanggal.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.jamKe is string && data.jamKe.size() <= 30 &&
+        data.tp is string && data.tp.size() >= 1 && data.tp.size() <= 400 &&
+        data.materi is string && data.materi.size() >= 1 && data.materi.size() <= 240 &&
+        data.kegiatanPembelajaran is string && data.kegiatanPembelajaran.size() >= 1 && data.kegiatanPembelajaran.size() <= 2000 &&
+        data.absentStudents is list && data.absentStudents.size() <= 60 &&
+        (data.absentStudents.size() == 0 || data.absentStudents[0] is map) &&
+        (!('catatanKendala' in data) || (data.catatanKendala is string && data.catatanKendala.size() <= 1000)) &&
+        (!('refleksiTindakLanjut' in data) || (data.refleksiTindakLanjut is string && data.refleksiTindakLanjut.size() <= 1000)) &&
+        data.fotoDataUrl is string && data.fotoDataUrl.size() <= 220000 &&
+        isValidId(data.guruUid) &&
+        data.guruNama is string && data.guruNama.size() >= 1 && data.guruNama.size() <= 120 &&
+        data.guruNip is string && data.guruNip.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeachingModule(data, moduleId) {
+      return data.keys().hasAll([
+          'id', 'tingkat', 'fase', 'subjectId', 'subjectNama', 'semester',
+          'tahunAjaran', 'alokasiJp', 'modelPembelajaran', 'kompetensiAwal',
+          'profilPelajarPancasila', 'saranaPrasarana', 'targetPesertaDidik',
+          'topikMateri', 'tujuanPembelajaran', 'pemahamanBermakna',
+          'pertanyaanPemantik', 'kegiatanPendahuluan', 'kegiatanInti',
+          'kegiatanPenutup', 'asesmenDiagnostik', 'asesmenFormatif',
+          'asesmenSumatif', 'rubrikPenilaian', 'kktpDeskripsi',
+          'lkpdJudul', 'lkpdPetunjuk', 'lkpdTugas',
+          'guruUid', 'guruNama', 'guruNip', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'tingkat', 'fase', 'subjectId', 'subjectNama', 'semester',
+          'tahunAjaran', 'alokasiJp', 'modelPembelajaran', 'kompetensiAwal',
+          'profilPelajarPancasila', 'saranaPrasarana', 'targetPesertaDidik',
+          'topikMateri', 'tujuanPembelajaran', 'pemahamanBermakna',
+          'pertanyaanPemantik', 'kegiatanPendahuluan', 'kegiatanInti',
+          'kegiatanPenutup', 'asesmenDiagnostik', 'asesmenFormatif',
+          'asesmenSumatif', 'rubrikPenilaian', 'kktpDeskripsi',
+          'lkpdJudul', 'lkpdPetunjuk', 'lkpdTugas',
+          'guruUid', 'guruNama', 'guruNip', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == moduleId &&
+        isValidId(data.id) &&
+        (data.tingkat == '7' || data.tingkat == '8' || data.tingkat == '9') &&
+        data.fase is string && data.fase.size() >= 1 && data.fase.size() <= 30 &&
+        isValidId(data.subjectId) &&
+        data.subjectNama is string && data.subjectNama.size() >= 1 && data.subjectNama.size() <= 120 &&
+        (data.semester == 'Ganjil' || data.semester == 'Genap') &&
+        data.tahunAjaran is string && data.tahunAjaran.size() >= 1 && data.tahunAjaran.size() <= 30 &&
+        data.alokasiJp is string && data.alokasiJp.size() >= 1 && data.alokasiJp.size() <= 80 &&
+        data.modelPembelajaran is string && data.modelPembelajaran.size() >= 1 && data.modelPembelajaran.size() <= 80 &&
+        data.kompetensiAwal is string && data.kompetensiAwal.size() <= 2000 &&
+        isValidLongStringList(data.profilPelajarPancasila, 8, 120) &&
+        data.saranaPrasarana is string && data.saranaPrasarana.size() <= 2000 &&
+        data.targetPesertaDidik is string && data.targetPesertaDidik.size() <= 2000 &&
+        data.topikMateri is string && data.topikMateri.size() >= 1 && data.topikMateri.size() <= 240 &&
+        data.tujuanPembelajaran is string && data.tujuanPembelajaran.size() >= 1 && data.tujuanPembelajaran.size() <= 1200 &&
+        data.pemahamanBermakna is string && data.pemahamanBermakna.size() <= 2000 &&
+        isValidLongStringList(data.pertanyaanPemantik, 10, 400) &&
+        data.kegiatanPendahuluan is string && data.kegiatanPendahuluan.size() >= 1 && data.kegiatanPendahuluan.size() <= 4000 &&
+        data.kegiatanInti is string && data.kegiatanInti.size() >= 1 && data.kegiatanInti.size() <= 8000 &&
+        data.kegiatanPenutup is string && data.kegiatanPenutup.size() >= 1 && data.kegiatanPenutup.size() <= 4000 &&
+        data.asesmenDiagnostik is string && data.asesmenDiagnostik.size() <= 3000 &&
+        data.asesmenFormatif is string && data.asesmenFormatif.size() <= 3000 &&
+        data.asesmenSumatif is string && data.asesmenSumatif.size() <= 3000 &&
+        data.rubrikPenilaian is string && data.rubrikPenilaian.size() <= 6000 &&
+        data.kktpDeskripsi is string && data.kktpDeskripsi.size() <= 3000 &&
+        data.lkpdJudul is string && data.lkpdJudul.size() <= 240 &&
+        data.lkpdPetunjuk is string && data.lkpdPetunjuk.size() <= 3000 &&
+        data.lkpdTugas is string && data.lkpdTugas.size() <= 8000 &&
+        isValidId(data.guruUid) &&
+        data.guruNama is string && data.guruNama.size() >= 1 && data.guruNama.size() <= 120 &&
+        data.guruNip is string && data.guruNip.size() <= 40 &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -472,6 +602,35 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(classId);
     }
 
+    match /classDailyAttendance/{pairId} {
+      allow get: if isActiveStaff() && isValidId(pairId);
+      allow list: if isActiveStaff() && (
+        isAdmin() ||
+        myInviteData().role == 'kurikulum' ||
+        myInviteData().waliClassId == resource.data.classId ||
+        exists(/databases/$(database)/documents/classStudents/$(resource.data.classId))
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(pairId) &&
+        isValidClassDailyAttendance(incoming(), pairId) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/classStudents/$(incoming().classId)) &&
+        isWaliOfClass(incoming().classId);
+      allow update: if isVerifiedUser() &&
+        isValidId(pairId) &&
+        isValidClassDailyAttendance(incoming(), pairId) &&
+        incoming().classId == existing().classId &&
+        incoming().tanggal == existing().tanggal &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'records', 'recordedByUid', 'recordedByNama', 'updatedAt'
+        ]) &&
+        isWaliOfClass(existing().classId);
+      allow delete: if isAdmin() && isValidId(pairId);
+    }
+
     match /subjectData/{subjectId} {
       allow get: if isActiveStaff() && isValidId(subjectId);
       allow list: if false;
@@ -489,6 +648,24 @@ service cloud.firestore {
         ) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'assessments', 'submittedClassIds', 'weights', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(subjectId);
+    }
+
+    match /subjectCurriculum/{subjectId} {
+      allow get: if isActiveStaff() && isValidId(subjectId);
+      allow list: if false;
+      allow create: if isValidId(subjectId) &&
+        isValidSubjectCurriculum(incoming(), subjectId) &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isGuruOfSubject(subjectId));
+      allow update: if isValidId(subjectId) &&
+        isValidSubjectCurriculum(incoming(), subjectId) &&
+        incoming().subjectId == existing().subjectId &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isGuruOfSubject(subjectId)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'cpFaseD', 'tps', 'updatedByNama', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(subjectId);
     }
@@ -524,6 +701,132 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdmin() && isValidId(pairId);
+    }
+
+    match /teacherJournals/{journalId} {
+      allow get: if isValidId(journalId) && (
+        isAdmin() ||
+        (
+          isActiveStaff() && (
+            myInviteData().role == 'kurikulum' ||
+            (
+              resource != null &&
+              (
+                existing().guruUid == request.auth.uid ||
+                existing().subjectId in myInviteData().subjectIds
+              )
+            )
+          )
+        )
+      );
+      allow list: if isActiveStaff() && (
+        isAdmin() ||
+        myInviteData().role == 'kurikulum' ||
+        resource.data.guruUid == request.auth.uid ||
+        resource.data.subjectId in myInviteData().subjectIds
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(journalId) &&
+        isValidTeacherJournal(incoming(), journalId) &&
+        incoming().guruUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/classStudents/$(incoming().classId)) &&
+        isGuruOfSubject(incoming().subjectId);
+      allow update: if isVerifiedUser() &&
+        isValidId(journalId) &&
+        isValidTeacherJournal(incoming(), journalId) &&
+        incoming().id == existing().id &&
+        incoming().guruUid == existing().guruUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'classId', 'subjectId', 'tanggal', 'jamKe', 'tp', 'materi',
+          'kegiatanPembelajaran', 'absentStudents', 'catatanKendala',
+          'refleksiTindakLanjut', 'fotoDataUrl',
+          'guruNama', 'guruNip', 'updatedAt'
+        ]) &&
+        (
+          isAdmin() ||
+          (
+            existing().guruUid == request.auth.uid &&
+            isGuruOfSubject(existing().subjectId) &&
+            isGuruOfSubject(incoming().subjectId)
+          )
+        );
+      allow delete: if isValidId(journalId) && (
+        isAdmin() ||
+        (
+          isActiveStaff() &&
+          existing().guruUid == request.auth.uid &&
+          isGuruOfSubject(existing().subjectId)
+        )
+      );
+    }
+
+    match /teachingModules/{moduleId} {
+      allow get: if isValidId(moduleId) && (
+        isAdmin() ||
+        (
+          isActiveStaff() && (
+            myInviteData().role == 'kurikulum' ||
+            (
+              resource != null &&
+              (
+                existing().guruUid == request.auth.uid ||
+                existing().subjectId in myInviteData().subjectIds
+              )
+            )
+          )
+        )
+      );
+      allow list: if isActiveStaff() && (
+        isAdmin() ||
+        myInviteData().role == 'kurikulum' ||
+        resource.data.guruUid == request.auth.uid ||
+        resource.data.subjectId in myInviteData().subjectIds
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(moduleId) &&
+        isValidTeachingModule(incoming(), moduleId) &&
+        incoming().guruUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isGuruOfSubject(incoming().subjectId);
+      allow update: if isVerifiedUser() &&
+        isValidId(moduleId) &&
+        isValidTeachingModule(incoming(), moduleId) &&
+        incoming().id == existing().id &&
+        incoming().guruUid == existing().guruUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tingkat', 'fase', 'subjectId', 'subjectNama', 'semester',
+          'tahunAjaran', 'alokasiJp', 'modelPembelajaran', 'kompetensiAwal',
+          'profilPelajarPancasila', 'saranaPrasarana', 'targetPesertaDidik',
+          'topikMateri', 'tujuanPembelajaran', 'pemahamanBermakna',
+          'pertanyaanPemantik', 'kegiatanPendahuluan', 'kegiatanInti',
+          'kegiatanPenutup', 'asesmenDiagnostik', 'asesmenFormatif',
+          'asesmenSumatif', 'rubrikPenilaian', 'kktpDeskripsi',
+          'lkpdJudul', 'lkpdPetunjuk', 'lkpdTugas',
+          'guruNama', 'guruNip', 'updatedAt'
+        ]) &&
+        (
+          isAdmin() ||
+          (
+            existing().guruUid == request.auth.uid &&
+            isGuruOfSubject(existing().subjectId) &&
+            isGuruOfSubject(incoming().subjectId)
+          )
+        );
+      allow delete: if isValidId(moduleId) && (
+        isAdmin() ||
+        (
+          isActiveStaff() &&
+          existing().guruUid == request.auth.uid &&
+          isGuruOfSubject(existing().subjectId)
+        )
+      );
     }
   }
 }

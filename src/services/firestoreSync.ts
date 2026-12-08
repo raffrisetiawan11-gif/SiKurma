@@ -1,11 +1,17 @@
 import type { User as FirebaseUser } from 'firebase/auth';
 import {
+  Timestamp,
+  collection,
+  deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -19,16 +25,23 @@ import {
 import type {
   AssessmentColumn,
   Classroom,
+  CurriculumTpEntry,
+  DailyAttendanceRecord,
+  DailyAttendanceStatus,
   DatabaseState,
   GradeRecord,
   KatrolLog,
   KatrolMethod,
   KatrolParams,
+  LearningModelType,
   PtsStudentMeta,
   RoleMode,
   SchoolConfig,
   Student,
   Subject,
+  SubjectCurriculum,
+  TeacherJournalEntry,
+  TeachingModule,
   UserAccount,
 } from '../types/curriculum.ts';
 import { validateAndNormalizeDatabase } from '../utils/backupValidation.ts';
@@ -218,6 +231,30 @@ function sanitizePtsMeta(meta?: Partial<PtsStudentMeta>): PtsStudentMeta {
     izin: Math.max(0, Math.min(365, Math.round(Number(meta?.izin ?? 0)) || 0)),
     alpha: Math.max(0, Math.min(365, Math.round(Number(meta?.alpha ?? 0)) || 0)),
     catatanWali: String(meta?.catatanWali ?? '').trim().slice(0, 600),
+  };
+}
+
+function sanitizeCurriculumTpEntry(
+  raw: Partial<CurriculumTpEntry>,
+  idx: number,
+): CurriculumTpEntry {
+  const tRaw = String(raw.tingkat ?? '7').trim();
+  const tingkat: '7' | '8' | '9' = tRaw === '9' ? '9' : tRaw === '8' ? '8' : '7';
+  const semester: 'Ganjil' | 'Genap' = raw.semester === 'Genap' ? 'Genap' : 'Ganjil';
+  const source: 'ai' | 'manual' | 'modul_ajar' =
+    raw.source === 'manual' || raw.source === 'modul_ajar' ? raw.source : 'ai';
+  return {
+    id: sanitizeId(String(raw.id ?? `tp-${idx + 1}`), 'tp'),
+    tingkat,
+    semester,
+    kodeTp:
+      String(raw.kodeTp ?? `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`)
+        .trim()
+        .slice(0, 30) || `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`,
+    materi: String(raw.materi ?? '').trim().slice(0, 220),
+    tp: String(raw.tp ?? '').trim().slice(0, 380),
+    alokasiJp: String(raw.alokasiJp ?? '4 JP').trim().slice(0, 40) || '4 JP',
+    source,
   };
 }
 
@@ -609,6 +646,23 @@ export async function seedFullDatabaseToFirestore(
         updatedAt: ts,
       },
     });
+    const sc = state.subjectCurriculums?.[subjectId];
+    if (sc) {
+      ops.push({
+        type: 'set',
+        ref: doc(db, 'subjectCurriculum', subjectId),
+        data: {
+          subjectId,
+          cpFaseD: String(sc.cpFaseD ?? '').trim().slice(0, 4000),
+          tps: (sc.tps ?? [])
+            .slice(0, 150)
+            .map((entry, idx) => sanitizeCurriculumTpEntry(entry, idx))
+            .filter((entry) => entry.materi && entry.tp),
+          updatedByNama: String(sc.updatedByNama ?? 'Urusan Kurikulum').trim().slice(0, 120) || 'Urusan Kurikulum',
+          updatedAt: ts,
+        },
+      });
+    }
   }
 
   // Partition grades per {classId}__{subjectId}
@@ -671,6 +725,7 @@ export async function seedFullDatabaseToFirestore(
     for (const oldSub of previousDb.subjects) {
       if (!subjectsMap[oldSub.id]) {
         ops.push({ type: 'delete', ref: doc(db, 'subjectData', oldSub.id) });
+        ops.push({ type: 'delete', ref: doc(db, 'subjectCurriculum', oldSub.id) });
       }
     }
     const existingPairs = new Set(
@@ -761,8 +816,121 @@ export function subscribeSchoolState(params: {
 
   const classSubs = new Map<string, Unsubscribe[]>();
   const subjectSubs = new Map<string, Unsubscribe>();
+  const curriculumSubs = new Map<string, Unsubscribe>();
+  const curriculumBySubject: Record<string, SubjectCurriculum> = {};
   const gradeSubs = new Map<string, Unsubscribe>();
+  const journalSubs = new Map<string, Unsubscribe>();
+  const journalsByBucket = new Map<string, TeacherJournalEntry[]>();
+  const moduleSubs = new Map<string, Unsubscribe>();
+  const modulesByBucket = new Map<string, TeachingModule[]>();
+  const dailyAttendanceByClass = new Map<string, Record<string, DailyAttendanceRecord>>();
   const rootSubs: Unsubscribe[] = [];
+
+  const toIsoString = (val: unknown): string => {
+    if (val instanceof Timestamp) return val.toDate().toISOString();
+    if (
+      typeof val === 'object' &&
+      val !== null &&
+      'toDate' in val &&
+      typeof (val as { toDate?: unknown }).toDate === 'function'
+    ) {
+      return (val as { toDate: () => Date }).toDate().toISOString();
+    }
+    return typeof val === 'string' ? val : '';
+  };
+
+  const parseJournalDoc = (id: string, d: Record<string, unknown>): TeacherJournalEntry => {
+    const rawAbsent = Array.isArray(d.absentStudents) ? d.absentStudents : [];
+    const absentStudents = rawAbsent
+      .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+      .slice(0, 60)
+      .map((item) => {
+        const status: 'S' | 'I' | 'A' =
+          item.status === 'S' || item.status === 'I' || item.status === 'A'
+            ? item.status
+            : 'A';
+        const noAbsen = normalizeNoAbsen(item.noAbsen);
+        return {
+          studentId: String(item.studentId ?? ''),
+          nama: String(item.nama ?? '').slice(0, 120),
+          ...(noAbsen !== undefined ? { noAbsen } : {}),
+          status,
+        };
+      });
+
+    return {
+      id: String(d.id ?? id),
+      classId: String(d.classId ?? ''),
+      subjectId: String(d.subjectId ?? ''),
+      tanggal: String(d.tanggal ?? '').slice(0, 10),
+      jamKe: String(d.jamKe ?? '').slice(0, 30),
+      tp: String(d.tp ?? '').slice(0, 400),
+      materi: String(d.materi ?? '').slice(0, 240),
+      kegiatanPembelajaran: String(d.kegiatanPembelajaran ?? '').slice(0, 2000),
+      absentStudents,
+      catatanKendala: typeof d.catatanKendala === 'string' ? d.catatanKendala.slice(0, 1000) : '',
+      refleksiTindakLanjut:
+        typeof d.refleksiTindakLanjut === 'string' ? d.refleksiTindakLanjut.slice(0, 1000) : '',
+      fotoDataUrl: String(d.fotoDataUrl ?? ''),
+      guruUid: String(d.guruUid ?? ''),
+      guruNama: String(d.guruNama ?? '').slice(0, 120),
+      guruNip: sanitizeNip(d.guruNip),
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
+
+  const parseTeachingModuleDoc = (id: string, d: Record<string, unknown>): TeachingModule => {
+    const tingkatRaw = String(d.tingkat ?? '7');
+    const tingkat: '7' | '8' | '9' =
+      tingkatRaw === '8' || tingkatRaw === '9' ? tingkatRaw : '7';
+    const validModel: LearningModelType =
+      d.modelPembelajaran === 'Project-Based Learning (PjBL)' ||
+      d.modelPembelajaran === 'Discovery Learning' ||
+      d.modelPembelajaran === 'Inquiry Learning' ||
+      d.modelPembelajaran === 'Cooperative Learning'
+        ? d.modelPembelajaran
+        : 'Problem-Based Learning (PBL)';
+    return {
+      id: String(d.id ?? id),
+      tingkat,
+      fase: String(d.fase ?? 'Fase D').slice(0, 30),
+      subjectId: String(d.subjectId ?? ''),
+      subjectNama: String(d.subjectNama ?? '').slice(0, 120),
+      semester: d.semester === 'Genap' ? 'Genap' : 'Ganjil',
+      tahunAjaran: String(d.tahunAjaran ?? '').slice(0, 30),
+      alokasiJp: String(d.alokasiJp ?? '2 JP').slice(0, 80),
+      modelPembelajaran: validModel,
+      kompetensiAwal: String(d.kompetensiAwal ?? '').slice(0, 2000),
+      profilPelajarPancasila: Array.isArray(d.profilPelajarPancasila)
+        ? d.profilPelajarPancasila.map((v) => String(v ?? '').slice(0, 120)).filter(Boolean).slice(0, 8)
+        : [],
+      saranaPrasarana: String(d.saranaPrasarana ?? '').slice(0, 2000),
+      targetPesertaDidik: String(d.targetPesertaDidik ?? '').slice(0, 2000),
+      topikMateri: String(d.topikMateri ?? '').slice(0, 240),
+      tujuanPembelajaran: String(d.tujuanPembelajaran ?? '').slice(0, 1200),
+      pemahamanBermakna: String(d.pemahamanBermakna ?? '').slice(0, 2000),
+      pertanyaanPemantik: Array.isArray(d.pertanyaanPemantik)
+        ? d.pertanyaanPemantik.map((v) => String(v ?? '').slice(0, 400)).filter(Boolean).slice(0, 10)
+        : [],
+      kegiatanPendahuluan: String(d.kegiatanPendahuluan ?? '').slice(0, 4000),
+      kegiatanInti: String(d.kegiatanInti ?? '').slice(0, 8000),
+      kegiatanPenutup: String(d.kegiatanPenutup ?? '').slice(0, 4000),
+      asesmenDiagnostik: String(d.asesmenDiagnostik ?? '').slice(0, 3000),
+      asesmenFormatif: String(d.asesmenFormatif ?? '').slice(0, 3000),
+      asesmenSumatif: String(d.asesmenSumatif ?? '').slice(0, 3000),
+      rubrikPenilaian: String(d.rubrikPenilaian ?? '').slice(0, 6000),
+      kktpDeskripsi: String(d.kktpDeskripsi ?? '').slice(0, 3000),
+      lkpdJudul: String(d.lkpdJudul ?? '').slice(0, 240),
+      lkpdPetunjuk: String(d.lkpdPetunjuk ?? '').slice(0, 3000),
+      lkpdTugas: String(d.lkpdTugas ?? '').slice(0, 8000),
+      guruUid: String(d.guruUid ?? ''),
+      guruNama: String(d.guruNama ?? '').slice(0, 120),
+      guruNip: sanitizeNip(d.guruNip),
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
 
   const forwardError = (err: unknown, path: string) => {
     if (disposed) return;
@@ -837,6 +1005,33 @@ export function subscribeSchoolState(params: {
       }
     }
 
+    const journalMap = new Map<string, TeacherJournalEntry>();
+    for (const list of journalsByBucket.values()) {
+      for (const j of list) {
+        journalMap.set(j.id, j);
+      }
+    }
+    const journals = Array.from(journalMap.values()).sort((a, b) => {
+      if (a.tanggal !== b.tanggal) return b.tanggal.localeCompare(a.tanggal);
+      if (a.updatedAt !== b.updatedAt) return b.updatedAt.localeCompare(a.updatedAt);
+      return b.id.localeCompare(a.id);
+    });
+
+    const dailyAttendance: Record<string, DailyAttendanceRecord> = {};
+    for (const bucket of dailyAttendanceByClass.values()) {
+      Object.assign(dailyAttendance, bucket);
+    }
+
+    const moduleMap = new Map<string, TeachingModule>();
+    for (const list of modulesByBucket.values()) {
+      for (const mod of list) {
+        moduleMap.set(mod.id, mod);
+      }
+    }
+    const teachingModules = Array.from(moduleMap.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+
     onStateChange({
       config: configData,
       classes,
@@ -847,6 +1042,10 @@ export function subscribeSchoolState(params: {
       katrolLogs,
       ptsMeta,
       users: staffList,
+      journals,
+      dailyAttendance,
+      teachingModules,
+      subjectCurriculums: { ...curriculumBySubject },
     });
   };
 
@@ -861,6 +1060,7 @@ export function subscribeSchoolState(params: {
         classSubs.delete(cid);
         delete studentsByClass[cid];
         delete ptsByClass[cid];
+        dailyAttendanceByClass.delete(cid);
       }
     }
 
@@ -891,7 +1091,39 @@ export function subscribeSchoolState(params: {
           },
           (err) => forwardError(err, `classPtsMeta/${cid}`),
         );
-        classSubs.set(cid, [unsubStudents, unsubPts]);
+        const unsubDaily = onSnapshot(
+          query(
+            collection(db, 'classDailyAttendance'),
+            where('classId', '==', cid),
+            limit(120),
+          ),
+          (snap) => {
+            const bucket: Record<string, DailyAttendanceRecord> = {};
+            for (const d of snap.docs) {
+              const raw = d.data() as Record<string, unknown>;
+              const rawRecords = (raw.records ?? {}) as Record<string, unknown>;
+              const cleanRecs: Record<string, DailyAttendanceStatus> = {};
+              for (const [stuId, st] of Object.entries(rawRecords)) {
+                if (st === 'S' || st === 'I' || st === 'A') {
+                  cleanRecs[stuId] = st;
+                }
+              }
+              bucket[d.id] = {
+                pairId: d.id,
+                classId: String(raw.classId ?? cid),
+                tanggal: String(raw.tanggal ?? '').slice(0, 10),
+                records: cleanRecs,
+                recordedByUid: String(raw.recordedByUid ?? ''),
+                recordedByNama: String(raw.recordedByNama ?? ''),
+                updatedAt: toIsoString(raw.updatedAt),
+              };
+            }
+            dailyAttendanceByClass.set(cid, bucket);
+            emitState();
+          },
+          (err) => forwardError(err, `classDailyAttendance/${cid}`),
+        );
+        classSubs.set(cid, [unsubStudents, unsubPts, unsubDaily]);
       }
     }
 
@@ -942,6 +1174,49 @@ export function subscribeSchoolState(params: {
           (err) => forwardError(err, `subjectData/${sid}`),
         );
         subjectSubs.set(sid, unsub);
+      }
+    }
+
+    // Cleanup removed subject curriculum listeners
+    for (const [sid, unsub] of curriculumSubs.entries()) {
+      if (!subjectsMap[sid]) {
+        unsub();
+        curriculumSubs.delete(sid);
+        delete curriculumBySubject[sid];
+      }
+    }
+
+    // Add missing subject curriculum listeners
+    for (const sid of subjectIds) {
+      if (!curriculumSubs.has(sid)) {
+        const unsub = onSnapshot(
+          doc(db, 'subjectCurriculum', sid),
+          (snap) => {
+            if (snap.exists()) {
+              const d = snap.data() as Record<string, unknown>;
+              const rawTps = Array.isArray(d.tps) ? d.tps : [];
+              const tps = rawTps
+                .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+                .slice(0, 150)
+                .map((item, idx) =>
+                  sanitizeCurriculumTpEntry(item as Partial<CurriculumTpEntry>, idx),
+                )
+                .filter((item) => item.materi && item.tp);
+              curriculumBySubject[sid] = {
+                subjectId: sid,
+                cpFaseD: String(d.cpFaseD ?? '').slice(0, 4000),
+                tps,
+                updatedByNama: String(d.updatedByNama ?? '').slice(0, 120),
+                updatedAt: toIsoString(d.updatedAt),
+              };
+            } else {
+              delete curriculumBySubject[sid];
+            }
+            emitState();
+          },
+          (err) => forwardError(err, `subjectCurriculum/${sid}`),
+        );
+        curriculumSubs.set(sid, unsub);
       }
     }
 
@@ -1077,6 +1352,95 @@ export function subscribeSchoolState(params: {
     );
   }
 
+  const syncJournalListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
+    const desiredKeys = new Set<string>();
+    if (role === 'kurikulum') {
+      desiredKeys.add('ALL');
+    } else {
+      for (const sid of assignedSubjectIds.slice(0, 50)) {
+        if (sid) desiredKeys.add(`SUB:${sid}`);
+      }
+    }
+
+    for (const [key, unsub] of journalSubs.entries()) {
+      if (!desiredKeys.has(key)) {
+        unsub();
+        journalSubs.delete(key);
+        journalsByBucket.delete(key);
+      }
+    }
+
+    for (const key of desiredKeys) {
+      if (journalSubs.has(key)) continue;
+      const q =
+        key === 'ALL'
+          ? query(collection(db, 'teacherJournals'), limit(300))
+          : query(
+              collection(db, 'teacherJournals'),
+              where('subjectId', '==', key.slice(4)),
+              limit(150),
+            );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) =>
+            parseJournalDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          journalsByBucket.set(key, items);
+          emitState();
+        },
+        (err) => forwardError(err, 'teacherJournals'),
+      );
+      journalSubs.set(key, unsub);
+    }
+  };
+
+  const syncModuleListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
+    const desiredKeys = new Set<string>();
+    if (role === 'kurikulum') {
+      desiredKeys.add('ALL');
+    } else {
+      for (const sid of assignedSubjectIds.slice(0, 50)) {
+        if (sid) desiredKeys.add(`SUB:${sid}`);
+      }
+    }
+
+    for (const [key, unsub] of moduleSubs.entries()) {
+      if (!desiredKeys.has(key)) {
+        unsub();
+        moduleSubs.delete(key);
+        modulesByBucket.delete(key);
+      }
+    }
+
+    for (const key of desiredKeys) {
+      if (moduleSubs.has(key)) continue;
+      const q =
+        key === 'ALL'
+          ? query(collection(db, 'teachingModules'), limit(150))
+          : query(
+              collection(db, 'teachingModules'),
+              where('subjectId', '==', key.slice(4)),
+              limit(80),
+            );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) =>
+            parseTeachingModuleDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          modulesByBucket.set(key, items);
+          emitState();
+        },
+        (err) => forwardError(err, 'teachingModules'),
+      );
+      moduleSubs.set(key, unsub);
+    }
+  };
+
+  syncJournalListeners(currentUser.role, currentUser.subjectIds ?? []);
+  syncModuleListeners(currentUser.role, currentUser.subjectIds ?? []);
+
   // Real-time permission revocation/update listener for invited staff
   if (inviteId) {
     rootSubs.push(
@@ -1092,12 +1456,16 @@ export function subscribeSchoolState(params: {
             onRevoked('Akun Anda telah dinonaktifkan oleh Urusan Kurikulum.');
             return;
           }
+          const nextRole: RoleMode = inv.role === 'kurikulum' ? 'kurikulum' : 'guru';
+          const nextSubjects = Array.isArray(inv.subjectIds) ? inv.subjectIds : [];
+          syncJournalListeners(nextRole, nextSubjects);
+          syncModuleListeners(nextRole, nextSubjects);
           onUserChange({
             ...currentUser,
             nama: inv.nama,
             nip: sanitizeNip(inv.nip),
-            role: inv.role === 'kurikulum' ? 'kurikulum' : 'guru',
-            subjectIds: Array.isArray(inv.subjectIds) ? inv.subjectIds : [],
+            role: nextRole,
+            subjectIds: nextSubjects,
             waliClassId: inv.waliClassId ?? '',
             active: inv.active,
           });
@@ -1118,7 +1486,10 @@ export function subscribeSchoolState(params: {
     rootSubs.forEach((u) => u());
     classSubs.forEach((list) => list.forEach((u) => u()));
     subjectSubs.forEach((u) => u());
+    curriculumSubs.forEach((u) => u());
     gradeSubs.forEach((u) => u());
+    journalSubs.forEach((u) => u());
+    moduleSubs.forEach((u) => u());
   };
 }
 
@@ -1774,6 +2145,7 @@ export async function deleteSubjectDoc(
       },
     },
     { type: 'delete', ref: doc(db, 'subjectData', id) },
+    { type: 'delete', ref: doc(db, 'subjectCurriculum', id) },
   ];
   for (const cls of currentDb.classes) {
     if (currentDb.grades.some((g) => g.classId === cls.id && g.subjectId === id)) {
@@ -2792,6 +3164,359 @@ export async function deleteStaffInviteDoc(inviteId: string): Promise<void> {
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `staffAccess/${inviteId}`);
+  }
+}
+
+export async function saveTeacherJournalDoc(
+  payload: {
+    id?: string;
+    classId: string;
+    subjectId: string;
+    tanggal: string;
+    jamKe: string;
+    tp: string;
+    materi: string;
+    kegiatanPembelajaran: string;
+    absentStudents: Array<{
+      studentId: string;
+      nama: string;
+      noAbsen?: number;
+      status: 'S' | 'I' | 'A';
+    }>;
+    catatanKendala?: string;
+    refleksiTindakLanjut?: string;
+    fotoDataUrl: string;
+  },
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+
+  const classId = sanitizeId(payload.classId, 'cls');
+  const subjectId = sanitizeId(payload.subjectId, 'sub');
+  if (!currentDb.classes.some((c) => c.id === classId)) {
+    throw new Error('Kelas tidak ditemukan.');
+  }
+  const subject = currentDb.subjects.find((s) => s.id === subjectId);
+  if (!subject) {
+    throw new Error('Mata pelajaran tidak ditemukan.');
+  }
+
+  const tanggalRaw = String(payload.tanggal ?? '').trim();
+  const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(tanggalRaw)
+    ? tanggalRaw
+    : new Date().toISOString().slice(0, 10);
+  const jamKe = String(payload.jamKe ?? '').trim().slice(0, 30);
+  const tp = String(payload.tp ?? '').trim().slice(0, 400);
+  const materi = String(payload.materi ?? '').trim().slice(0, 240);
+  const kegiatanPembelajaran = String(payload.kegiatanPembelajaran ?? '').trim().slice(0, 2000);
+  const catatanKendala = String(payload.catatanKendala ?? '').trim().slice(0, 1000);
+  const refleksiTindakLanjut = String(payload.refleksiTindakLanjut ?? '').trim().slice(0, 1000);
+
+  if (!tp) throw new Error('Tujuan Pembelajaran (TP) wajib diisi.');
+  if (!materi) throw new Error('Materi pembelajaran wajib diisi.');
+  if (!kegiatanPembelajaran) throw new Error('Kegiatan pembelajaran wajib diisi.');
+
+  const fotoDataUrl = String(payload.fotoDataUrl ?? '').trim();
+  if (fotoDataUrl.length > 220000) {
+    throw new Error('Ukuran foto terlalu besar setelah dikompresi. Silakan pilih foto lain.');
+  }
+  if (fotoDataUrl && !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(fotoDataUrl)) {
+    throw new Error('Format foto kegiatan harus berupa gambar JPG, PNG, atau WebP.');
+  }
+
+  const cleanAbsent = (payload.absentStudents ?? []).slice(0, 60).map((item) => {
+    const cleanNo = normalizeNoAbsen(item.noAbsen);
+    const status: 'S' | 'I' | 'A' =
+      item.status === 'S' || item.status === 'I' || item.status === 'A'
+        ? item.status
+        : 'A';
+    return {
+      studentId: sanitizeId(item.studentId, 'stu'),
+      nama: String(item.nama ?? '').trim().slice(0, 120) || 'Siswa',
+      ...(cleanNo !== undefined ? { noAbsen: cleanNo } : {}),
+      status,
+    };
+  });
+
+  const resolvedGuruNama =
+    currentUser.role === 'guru'
+      ? (currentUser.nama || subject.guruPengampu || 'Guru Mapel').trim().slice(0, 120)
+      : (currentUser.nama || subject.guruPengampu || 'Urusan Kurikulum').trim().slice(0, 120);
+  const resolvedGuruNip = sanitizeNip(
+    currentUser.role === 'guru'
+      ? currentUser.nip || subject.nipGuru
+      : currentUser.nip || subject.nipGuru,
+  );
+
+  const isEditing = Boolean(payload.id);
+  const journalId = payload.id ? sanitizeId(payload.id, 'jrn') : makeId('jrn');
+  const path = `teacherJournals/${journalId}`;
+  const ref = doc(db, 'teacherJournals', journalId);
+  const ts = serverTimestamp();
+
+  if (!isEditing) {
+    try {
+      await setDoc(ref, {
+        id: journalId,
+        classId,
+        subjectId,
+        tanggal,
+        jamKe,
+        tp,
+        materi,
+        kegiatanPembelajaran,
+        absentStudents: cleanAbsent,
+        catatanKendala,
+        refleksiTindakLanjut,
+        fotoDataUrl,
+        guruUid: uid,
+        guruNama: resolvedGuruNama || 'Guru Mapel',
+        guruNip: resolvedGuruNip,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, {
+        classId,
+        subjectId,
+        tanggal,
+        jamKe,
+        tp,
+        materi,
+        kegiatanPembelajaran,
+        absentStudents: cleanAbsent,
+        catatanKendala,
+        refleksiTindakLanjut,
+        fotoDataUrl,
+        guruNama: resolvedGuruNama || 'Guru Mapel',
+        guruNip: resolvedGuruNip,
+        updatedAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+}
+
+export async function deleteTeacherJournalDoc(journalId: string): Promise<void> {
+  const cleanId = sanitizeId(journalId, 'jrn');
+  const path = `teacherJournals/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'teacherJournals', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveDailyAttendanceDoc(
+  payload: {
+    classId: string;
+    tanggal: string;
+    records: Record<string, DailyAttendanceStatus>;
+  },
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+
+  const classId = sanitizeId(payload.classId, 'cls');
+  if (!currentDb.classes.some((c) => c.id === classId)) {
+    throw new Error('Kelas tidak ditemukan.');
+  }
+
+  const tanggalRaw = String(payload.tanggal ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalRaw)) {
+    throw new Error('Format tanggal absensi harian tidak valid.');
+  }
+
+  const cleanRecords: Record<string, DailyAttendanceStatus> = {};
+  for (const [stuId, status] of Object.entries(payload.records ?? {}).slice(0, 200)) {
+    if (status === 'S' || status === 'I' || status === 'A') {
+      cleanRecords[sanitizeId(stuId, 'stu')] = status;
+    }
+  }
+
+  const pairId = `${classId}__${tanggalRaw}`;
+  const path = `classDailyAttendance/${pairId}`;
+  try {
+    await setDoc(doc(db, 'classDailyAttendance', pairId), {
+      classId,
+      tanggal: tanggalRaw,
+      records: cleanRecords,
+      recordedByUid: uid,
+      recordedByNama: (currentUser.nama || 'Wali Kelas').trim().slice(0, 120) || 'Wali Kelas',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function saveTeachingModuleDoc(
+  payload: Omit<TeachingModule, 'id' | 'guruUid' | 'guruNama' | 'guruNip' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+  },
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+
+  const subjectId = sanitizeId(payload.subjectId, 'sub');
+  const subject = currentDb.subjects.find((s) => s.id === subjectId);
+  if (!subject) throw new Error('Mata pelajaran tidak ditemukan.');
+
+  const isEditing = Boolean(payload.id);
+  const moduleId = payload.id ? sanitizeId(payload.id, 'mod') : makeId('mod');
+  const path = `teachingModules/${moduleId}`;
+  const ref = doc(db, 'teachingModules', moduleId);
+  const ts = serverTimestamp();
+
+  const resolvedGuruNama =
+    (currentUser.nama || subject.guruPengampu || 'Guru Mapel').trim().slice(0, 120) || 'Guru Mapel';
+  const resolvedGuruNip = sanitizeNip(currentUser.nip || subject.nipGuru);
+
+  const tingkat: '7' | '8' | '9' =
+    payload.tingkat === '8' || payload.tingkat === '9' ? payload.tingkat : '7';
+
+  const cleanDoc = {
+    tingkat,
+    fase: String(payload.fase || 'Fase D').trim().slice(0, 30) || 'Fase D',
+    subjectId,
+    subjectNama: String(payload.subjectNama || subject.nama).trim().slice(0, 120) || subject.nama,
+    semester: payload.semester === 'Genap' ? ('Genap' as const) : ('Ganjil' as const),
+    tahunAjaran:
+      String(payload.tahunAjaran || currentDb.config.tahunAjaran || '2026/2027')
+        .trim()
+        .slice(0, 30) || '2026/2027',
+    alokasiJp: String(payload.alokasiJp || '2 x 40 Menit (2 JP)').trim().slice(0, 80),
+    modelPembelajaran: String(payload.modelPembelajaran || 'Problem-Based Learning (PBL)')
+      .trim()
+      .slice(0, 80),
+    kompetensiAwal: String(payload.kompetensiAwal ?? '').trim().slice(0, 2000),
+    profilPelajarPancasila: (payload.profilPelajarPancasila ?? [])
+      .map((v) => String(v ?? '').trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 8),
+    saranaPrasarana: String(payload.saranaPrasarana ?? '').trim().slice(0, 2000),
+    targetPesertaDidik: String(payload.targetPesertaDidik ?? '').trim().slice(0, 2000),
+    topikMateri: String(payload.topikMateri ?? '').trim().slice(0, 240),
+    tujuanPembelajaran: String(payload.tujuanPembelajaran ?? '').trim().slice(0, 1200),
+    pemahamanBermakna: String(payload.pemahamanBermakna ?? '').trim().slice(0, 2000),
+    pertanyaanPemantik: (payload.pertanyaanPemantik ?? [])
+      .map((v) => String(v ?? '').trim().slice(0, 400))
+      .filter(Boolean)
+      .slice(0, 10),
+    kegiatanPendahuluan: String(payload.kegiatanPendahuluan ?? '').trim().slice(0, 4000),
+    kegiatanInti: String(payload.kegiatanInti ?? '').trim().slice(0, 8000),
+    kegiatanPenutup: String(payload.kegiatanPenutup ?? '').trim().slice(0, 4000),
+    asesmenDiagnostik: String(payload.asesmenDiagnostik ?? '').trim().slice(0, 3000),
+    asesmenFormatif: String(payload.asesmenFormatif ?? '').trim().slice(0, 3000),
+    asesmenSumatif: String(payload.asesmenSumatif ?? '').trim().slice(0, 3000),
+    rubrikPenilaian: String(payload.rubrikPenilaian ?? '').trim().slice(0, 6000),
+    kktpDeskripsi: String(payload.kktpDeskripsi ?? '').trim().slice(0, 3000),
+    lkpdJudul: String(payload.lkpdJudul ?? '').trim().slice(0, 240),
+    lkpdPetunjuk: String(payload.lkpdPetunjuk ?? '').trim().slice(0, 3000),
+    lkpdTugas: String(payload.lkpdTugas ?? '').trim().slice(0, 8000),
+    guruNama: resolvedGuruNama,
+    guruNip: resolvedGuruNip,
+    updatedAt: ts,
+  };
+
+  if (!cleanDoc.topikMateri) throw new Error('Topik/Materi Modul Ajar wajib diisi.');
+  if (!cleanDoc.tujuanPembelajaran) throw new Error('Tujuan Pembelajaran wajib diisi.');
+  if (!cleanDoc.kegiatanPendahuluan || !cleanDoc.kegiatanInti || !cleanDoc.kegiatanPenutup) {
+    throw new Error('Kegiatan Pembelajaran (Pendahuluan, Inti, Penutup) wajib diisi.');
+  }
+
+  if (!isEditing) {
+    try {
+      await setDoc(ref, {
+        id: moduleId,
+        ...cleanDoc,
+        guruUid: uid,
+        createdAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, cleanDoc);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return moduleId;
+}
+
+export async function deleteTeachingModuleDoc(moduleId: string): Promise<void> {
+  const cleanId = sanitizeId(moduleId, 'mod');
+  const path = `teachingModules/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'teachingModules', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveSubjectCurriculumDoc(
+  payload: {
+    subjectId: string;
+    cpFaseD: string;
+    tps: CurriculumTpEntry[];
+  },
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<void> {
+  const subjectId = sanitizeId(payload.subjectId, 'sub');
+  const subject = currentDb.subjects.find((s) => s.id === subjectId);
+  if (!subject) {
+    throw new Error('Mata pelajaran tidak ditemukan.');
+  }
+
+  const cpFaseD = String(payload.cpFaseD ?? '').trim().slice(0, 4000);
+  const tps = (payload.tps ?? [])
+    .slice(0, 150)
+    .map((entry, idx) => sanitizeCurriculumTpEntry(entry, idx))
+    .filter((entry) => entry.materi && entry.tp);
+
+  const updatedByNama =
+    (currentUser.nama || subject.guruPengampu || 'Guru Mapel')
+      .trim()
+      .slice(0, 120) || 'Guru Mapel';
+
+  const path = `subjectCurriculum/${subjectId}`;
+  const ref = doc(db, 'subjectCurriculum', subjectId);
+  const ts = serverTimestamp();
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        subjectId,
+        cpFaseD,
+        tps,
+        updatedByNama,
+        updatedAt: ts,
+      });
+    } else {
+      await updateDoc(ref, {
+        cpFaseD,
+        tps,
+        updatedByNama,
+        updatedAt: ts,
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 

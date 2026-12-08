@@ -12,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  DailyAttendanceStatus,
   DatabaseState,
   PtsStudentMeta,
   UserAccount,
@@ -28,6 +29,11 @@ interface AbsensiWaliViewProps {
     records: Array<PtsStudentMeta & { studentId: string }>,
     options?: { silent?: boolean },
   ) => Promise<void>;
+  onSaveDailyAttendance: (payload: {
+    classId: string;
+    tanggal: string;
+    records: Record<string, DailyAttendanceStatus>;
+  }) => Promise<void>;
   onOpenRaporPts: () => void;
 }
 
@@ -57,6 +63,7 @@ export function AbsensiWaliView({
   selectedClassId,
   onChangeClass,
   onBatchSavePtsMeta,
+  onSaveDailyAttendance,
   onOpenRaporPts,
 }: AbsensiWaliViewProps) {
   const isGuru = currentUser?.role === 'guru';
@@ -85,6 +92,13 @@ export function AbsensiWaliView({
     [db.students, selectedClassId],
   );
 
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [subMode, setSubMode] = useState<'harian' | 'rekap'>('harian');
+  const [dailyDate, setDailyDate] = useState<string>(todayStr);
+  const [dailyDraft, setDailyDraft] = useState<Record<string, DailyAttendanceStatus>>({});
+  const [dailyDirty, setDailyDirty] = useState(false);
+  const [dailySaving, setDailySaving] = useState(false);
+
   const [drafts, setDrafts] = useState<DraftMap>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,6 +110,100 @@ export function AbsensiWaliView({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
+
+  const dailyPairKey = selectedClassId && dailyDate ? `${selectedClassId}__${dailyDate}` : '';
+  const storedDailyEntry = dailyPairKey ? db.dailyAttendance?.[dailyPairKey] : undefined;
+
+  useEffect(() => {
+    setDailyDraft(storedDailyEntry?.records ?? {});
+    setDailyDirty(false);
+  }, [dailyPairKey, storedDailyEntry]);
+
+  const dailyStats = useMemo(() => {
+    let sakit = 0;
+    let izin = 0;
+    let alpha = 0;
+    for (const stu of classStudents) {
+      const st = dailyDraft[stu.id];
+      if (st === 'S') sakit += 1;
+      else if (st === 'I') izin += 1;
+      else if (st === 'A') alpha += 1;
+    }
+    const hadir = Math.max(0, classStudents.length - sakit - izin - alpha);
+    return { hadir, sakit, izin, alpha };
+  }, [classStudents, dailyDraft]);
+
+  const handleSetDailyStatus = (studentId: string, status: DailyAttendanceStatus | 'H') => {
+    setDailyDraft((prev) => {
+      const next = { ...prev };
+      if (status === 'H') {
+        delete next[studentId];
+      } else {
+        next[studentId] = status;
+      }
+      return next;
+    });
+    setDailyDirty(true);
+  };
+
+  const handleSaveDaily = async () => {
+    if (!selectedClassId || !dailyDate || dailySaving) return;
+    setDailySaving(true);
+    try {
+      await onSaveDailyAttendance({
+        classId: selectedClassId,
+        tanggal: dailyDate,
+        records: dailyDraft,
+      });
+      setDailyDirty(false);
+      setImportNotice({
+        type: 'success',
+        text: `Absensi harian tanggal ${dailyDate} tersimpan & otomatis tersambung ke Jurnal Mengajar Guru.`,
+      });
+    } finally {
+      setDailySaving(false);
+    }
+  };
+
+  const handleSyncDailyToSemester = async () => {
+    if (!selectedClassId || classStudents.length === 0) return;
+    const allClassDaily = Object.values(db.dailyAttendance ?? {}).filter(
+      (rec) => rec.classId === selectedClassId,
+    );
+    if (allClassDaily.length === 0) {
+      setImportNotice({
+        type: 'error',
+        text: 'Belum ada catatan Absensi Harian tersimpan untuk kelas ini.',
+      });
+      return;
+    }
+    const counts = new Map<string, { s: number; i: number; a: number }>();
+    for (const dayRec of allClassDaily) {
+      for (const [stuId, st] of Object.entries(dayRec.records ?? {})) {
+        const cur = counts.get(stuId) ?? { s: 0, i: 0, a: 0 };
+        if (st === 'S') cur.s += 1;
+        else if (st === 'I') cur.i += 1;
+        else if (st === 'A') cur.a += 1;
+        counts.set(stuId, cur);
+      }
+    }
+    const records = classStudents.map((stu) => {
+      const c = counts.get(stu.id) ?? { s: 0, i: 0, a: 0 };
+      const existing = drafts[stu.id] ?? db.ptsMeta?.[stu.id];
+      return {
+        studentId: stu.id,
+        sakit: c.s,
+        izin: c.i,
+        alpha: c.a,
+        catatanWali: (existing?.catatanWali ?? '').trim(),
+      };
+    });
+    await onBatchSavePtsMeta(records);
+    setImportNotice({
+      type: 'success',
+      text: `Rekap semester disinkronkan dari ${allClassDaily.length} hari absensi harian kelas ini.`,
+    });
+  };
 
   const hydratedClassRef = useRef<string>('');
   const dirtyRef = useRef(false);
@@ -583,69 +691,40 @@ export function AbsensiWaliView({
               Absensi &amp; Catatan Wali Kelas
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Isi rekap ketidakhadiran (Sakit, Izin, Alpha) dan catatan wali kelas sebelum mencetak rapor.
+              Catat absensi harian per tanggal (otomatis masuk ke Jurnal Guru) serta rekap semester &amp; catatan rapor.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleImportFile}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={handleFillEmptyAutoNotes}
-            disabled={classStudents.length === 0}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-800 bg-violet-50 border border-violet-200 rounded-xl hover:bg-violet-100 disabled:opacity-50 whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>Catatan Otomatis</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSaveAll(false)}
-            disabled={!dirty || saving || classStudents.length === 0}
-            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap sm:order-last transition-all ${
-              dirty
-                ? 'text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-xs'
-                : 'text-emerald-700 bg-emerald-50 border border-emerald-200 cursor-default'
-            } disabled:opacity-75`}
-          >
-            <Save className="w-4 h-4 shrink-0" />
-            <span>
-              {saving
-                ? 'Menyimpan...'
-                : dirty
-                  ? 'Simpan Semua'
-                  : 'Tersimpan Otomatis'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadExcel}
-            disabled={classStudents.length === 0}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 disabled:opacity-50 whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Unduh Excel</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={classStudents.length === 0}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 disabled:opacity-50 whitespace-nowrap"
-          >
-            <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span>Impor Excel</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 bg-slate-100 border border-slate-200 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setSubMode('harian')}
+              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                subMode === 'harian'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Absensi Harian
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubMode('rekap')}
+              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                subMode === 'rekap'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Rekap Semester &amp; Catatan
+            </button>
+          </div>
           <button
             type="button"
             onClick={onOpenRaporPts}
-            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 whitespace-nowrap"
+            className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 whitespace-nowrap"
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
             <span>Buka Rapor PTS</span>
@@ -660,107 +739,336 @@ export function AbsensiWaliView({
           className="h-1 w-full bg-gradient-to-r from-amber-500 via-orange-400 to-rose-400"
         />
         <div className="p-3.5 sm:p-4 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-end">
-          <div>
-            <label
-              htmlFor="absensi-class"
-              className="block text-xs font-medium text-slate-500 mb-1"
-            >
-              Pilih Kelas
-            </label>
-            <select
-              id="absensi-class"
-              value={selectedClassId}
-              onChange={(e) => onChangeClass(e.target.value)}
-              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            >
-              {allowedClasses.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  Kelas {cls.nama} — {cls.waliKelas}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-end">
+            <div>
+              <label
+                htmlFor="absensi-class"
+                className="block text-xs font-medium text-slate-500 mb-1"
+              >
+                Pilih Kelas
+              </label>
+              <select
+                id="absensi-class"
+                value={selectedClassId}
+                onChange={(e) => onChangeClass(e.target.value)}
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                {allowedClasses.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    Kelas {cls.nama} — {cls.waliKelas}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {subMode === 'harian' ? (
+              <div>
+                <label
+                  htmlFor="absensi-daily-date"
+                  className="block text-xs font-medium text-slate-500 mb-1"
+                >
+                  Tanggal Absensi Harian
+                </label>
+                <input
+                  id="absensi-daily-date"
+                  type="date"
+                  value={dailyDate}
+                  onChange={(e) => setDailyDate(e.target.value)}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 tabular-nums"
+                />
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="absensi-search"
+                  className="block text-xs font-medium text-slate-500 mb-1"
+                >
+                  Cari Siswa
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="absensi-search"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Nama atau NIS..."
+                    className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            {subMode === 'harian' ? (
+              <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-emerald-700">Hadir</p>
+                  <p className="font-mono text-sm font-bold text-emerald-900 tabular-nums">
+                    {dailyStats.hadir}
+                  </p>
+                </div>
+                <div className="bg-sky-50 border border-sky-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-sky-700">Sakit</p>
+                  <p className="font-mono text-sm font-bold text-sky-900 tabular-nums">
+                    {dailyStats.sakit}
+                  </p>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-amber-700">Izin</p>
+                  <p className="font-mono text-sm font-bold text-amber-900 tabular-nums">
+                    {dailyStats.izin}
+                  </p>
+                </div>
+                <div className="bg-rose-50 border border-rose-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-rose-700">Alpha</p>
+                  <p className="font-mono text-sm font-bold text-rose-900 tabular-nums">
+                    {dailyStats.alpha}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="bg-sky-50 border border-sky-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-sky-700">Sakit</p>
+                  <p className="font-mono text-sm font-bold text-sky-900 tabular-nums">
+                    {stats.totalSakit}
+                  </p>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-amber-700">Izin</p>
+                  <p className="font-mono text-sm font-bold text-amber-900 tabular-nums">
+                    {stats.totalIzin}
+                  </p>
+                </div>
+                <div className="bg-rose-50 border border-rose-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-rose-700">Alpha</p>
+                  <p className="font-mono text-sm font-bold text-rose-900 tabular-nums">
+                    {stats.totalAlpha}
+                  </p>
+                </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1.5">
+                  <p className="text-[11px] font-medium text-emerald-700">Catatan</p>
+                  <p className="font-mono text-sm font-bold text-emerald-900 tabular-nums">
+                    {stats.filledNotes}/{stats.totalStudents}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div>
-            <label
-              htmlFor="absensi-search"
-              className="block text-xs font-medium text-slate-500 mb-1"
+          {subMode === 'harian' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari nama atau NIS siswa..."
+                  className="w-full min-h-[40px] sm:min-h-0 pl-9 pr-3 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDailyDraft({});
+                    setDailyDirty(true);
+                  }}
+                  disabled={classStudents.length === 0}
+                  className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 disabled:opacity-50 whitespace-nowrap"
+                >
+                  Tandai Semua Hadir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSyncDailyToSemester()}
+                  disabled={classStudents.length === 0}
+                  className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 disabled:opacity-50 whitespace-nowrap"
+                >
+                  Hitung ke Rekap Semester
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveDaily()}
+                  disabled={dailySaving || classStudents.length === 0}
+                  className={`min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap transition-all ${
+                    dailyDirty || !storedDailyEntry
+                      ? 'text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-xs'
+                      : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                  }`}
+                >
+                  <Save className="w-4 h-4 shrink-0" />
+                  <span>
+                    {dailySaving
+                      ? 'Menyimpan...'
+                      : dailyDirty
+                        ? 'Simpan Absensi Harian'
+                        : storedDailyEntry
+                          ? 'Tersimpan di Cloud'
+                          : 'Simpan Absensi Harian'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleFillEmptyAutoNotes}
+                  disabled={classStudents.length === 0}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-violet-800 bg-violet-50 border border-violet-200 rounded-xl hover:bg-violet-100 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Catatan Otomatis</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadExcel}
+                  disabled={classStudents.length === 0}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>Unduh Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={classStudents.length === 0}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>Impor Excel</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSaveAll(false)}
+                disabled={!dirty || saving || classStudents.length === 0}
+                className={`min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap transition-all ${
+                  dirty
+                    ? 'text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-xs'
+                    : 'text-emerald-700 bg-emerald-50 border border-emerald-200 cursor-default'
+                } disabled:opacity-75`}
+              >
+                <Save className="w-4 h-4 shrink-0" />
+                <span>
+                  {saving
+                    ? 'Menyimpan...'
+                    : dirty
+                      ? 'Simpan Rekap'
+                      : 'Tersimpan Otomatis'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {subMode === 'rekap' && dirty && (
+            <div className="hidden md:flex px-3 py-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg items-center justify-between gap-3">
+              <span>Menyimpan perubahan absensi &amp; catatan otomatis...</span>
+              <button
+                type="button"
+                onClick={() => void handleSaveAll(false)}
+                disabled={saving}
+                className="px-3 py-1 text-xs font-semibold text-white bg-amber-700 rounded-md hover:bg-amber-800 whitespace-nowrap"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Sekarang'}
+              </button>
+            </div>
+          )}
+
+          {importNotice && (
+            <div
+              className={`px-3 py-2 text-xs rounded-lg border ${
+                importNotice.type === 'error'
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              }`}
             >
-              Cari Siswa
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                id="absensi-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Nama atau NIS..."
-                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
+              {importNotice.text}
             </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="bg-sky-50 border border-sky-200 rounded-xl px-2 py-1.5">
-              <p className="text-[11px] font-medium text-sky-700">Sakit</p>
-              <p className="font-mono text-sm font-bold text-sky-900 tabular-nums">
-                {stats.totalSakit}
-              </p>
-            </div>
-            <div className="bg-amber-50 border border-amber-200 rounded-xl px-2 py-1.5">
-              <p className="text-[11px] font-medium text-amber-700">Izin</p>
-              <p className="font-mono text-sm font-bold text-amber-900 tabular-nums">
-                {stats.totalIzin}
-              </p>
-            </div>
-            <div className="bg-rose-50 border border-rose-200 rounded-xl px-2 py-1.5">
-              <p className="text-[11px] font-medium text-rose-700">Alpha</p>
-              <p className="font-mono text-sm font-bold text-rose-900 tabular-nums">
-                {stats.totalAlpha}
-              </p>
-            </div>
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-2 py-1.5">
-              <p className="text-[11px] font-medium text-emerald-700">Catatan</p>
-              <p className="font-mono text-sm font-bold text-emerald-900 tabular-nums">
-                {stats.filledNotes}/{stats.totalStudents}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {dirty && (
-          <div className="hidden md:flex px-3 py-2 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg items-center justify-between gap-3">
-            <span>
-              {saving
-                ? 'Menyimpan perubahan absensi & catatan otomatis...'
-                : 'Menyimpan perubahan absensi & catatan otomatis...'}
-            </span>
-            <button
-              type="button"
-              onClick={() => void handleSaveAll(false)}
-              disabled={saving}
-              className="px-3 py-1 text-xs font-semibold text-white bg-amber-700 rounded-md hover:bg-amber-800 whitespace-nowrap"
-            >
-              {saving ? 'Menyimpan...' : 'Simpan Sekarang'}
-            </button>
-          </div>
-        )}
-
-        {importNotice && (
-          <div
-            className={`px-3 py-2 text-xs rounded-lg border ${
-              importNotice.type === 'error'
-                ? 'bg-rose-50 border-rose-200 text-rose-800'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-            }`}
-          >
-            {importNotice.text}
-          </div>
-        )}
+          )}
         </div>
       </div>
+
+      {subMode === 'harian' && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+          {classStudents.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
+            </div>
+          ) : filteredStudents.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              Tidak ada siswa yang sesuai dengan pencarian "{searchQuery}".
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {filteredStudents.map((stu, idx) => {
+                const st = dailyDraft[stu.id];
+                return (
+                  <div
+                    key={stu.id}
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/70"
+                  >
+                    <div className="min-w-0 flex items-center gap-3">
+                      <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-mono text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums">
+                        {stu.noAbsen ?? idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {stu.nama}
+                        </p>
+                        <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                          NIS {stu.nis || '-'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-4 sm:flex items-center gap-1.5 shrink-0">
+                      {(
+                        [
+                          { code: 'H', label: 'Hadir', active: 'bg-emerald-600 text-white border-emerald-600' },
+                          { code: 'S', label: 'Sakit', active: 'bg-sky-600 text-white border-sky-600' },
+                          { code: 'I', label: 'Izin', active: 'bg-amber-500 text-white border-amber-500' },
+                          { code: 'A', label: 'Alpha', active: 'bg-rose-600 text-white border-rose-600' },
+                        ] as const
+                      ).map((opt) => {
+                        const isActive = opt.code === 'H' ? !st : st === opt.code;
+                        return (
+                          <button
+                            key={opt.code}
+                            type="button"
+                            onClick={() => handleSetDailyStatus(stu.id, opt.code)}
+                            className={`min-h-[40px] sm:min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                              isActive
+                                ? opt.active
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subMode === 'rekap' && (
+        <>
 
       {/* Mobile Card View (< md) */}
       <div className="md:hidden space-y-3">
@@ -1097,6 +1405,8 @@ export function AbsensiWaliView({
       <p className="hidden md:block text-xs text-slate-500">
         Tips: Tekan tombol <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px]">Enter</kbd> untuk langsung turun ke siswa berikutnya pada kolom yang sama, atau gunakan tombol <strong>Unduh Excel</strong> &amp; <strong>Impor Excel</strong> untuk mengisi absensi satu kelas dari file spreadsheet wali kelas.
       </p>
+        </>
+      )}
     </div>
   );
 }

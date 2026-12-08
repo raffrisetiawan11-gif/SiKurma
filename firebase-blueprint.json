@@ -411,6 +411,374 @@
         }
       },
       "required": ["items", "updatedAt"]
+    },
+    "TeacherJournalDoc": {
+      "title": "TeacherJournalDoc",
+      "description": "Daily face-to-face classroom teaching journal entry created by subject teacher or Kurikulum.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Journal document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "classId": {
+          "type": "string",
+          "description": "Target classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "description": "Target subject ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "description": "Meeting date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "jamKe": {
+          "type": "string",
+          "description": "Lesson period range (optional).",
+          "maxLength": 30
+        },
+        "tp": {
+          "type": "string",
+          "description": "Tujuan Pembelajaran (Learning Objective).",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "materi": {
+          "type": "string",
+          "description": "Main teaching topic or material.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "kegiatanPembelajaran": {
+          "type": "string",
+          "description": "Summary of classroom teaching and learning activities.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "absentStudents": {
+          "type": "array",
+          "description": "List of absent students for the meeting (max 60)."
+        },
+        "catatanKendala": {
+          "type": "string",
+          "description": "Optional notes on classroom incidents or student obstacles.",
+          "maxLength": 1000
+        },
+        "refleksiTindakLanjut": {
+          "type": "string",
+          "description": "Optional teacher reflection and follow-up plan.",
+          "maxLength": 1000
+        },
+        "fotoDataUrl": {
+          "type": "string",
+          "description": "Compressed JPEG/WebP Data URL of teaching activity photo or empty string.",
+          "maxLength": 220000
+        },
+        "guruUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator teacher.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guruNama": {
+          "type": "string",
+          "description": "Teacher display name at entry time.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "guruNip": {
+          "type": "string",
+          "description": "Teacher NIP.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "subjectId",
+        "tanggal",
+        "jamKe",
+        "tp",
+        "materi",
+        "kegiatanPembelajaran",
+        "absentStudents",
+        "fotoDataUrl",
+        "guruUid",
+        "guruNama",
+        "guruNip",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassDailyAttendanceDoc": {
+      "title": "ClassDailyAttendanceDoc",
+      "description": "Daily S/I/A attendance record per class and date keyed by {classId}__{YYYY-MM-DD}.",
+      "type": "object",
+      "properties": {
+        "classId": {
+          "type": "string",
+          "description": "Target classroom ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "description": "Attendance date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "records": {
+          "type": "object",
+          "description": "Map keyed by studentId containing S, I, or A status (max 200)."
+        },
+        "recordedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff recording attendance.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedByNama": {
+          "type": "string",
+          "description": "Display name of the staff recording attendance.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["classId", "tanggal", "records", "recordedByUid", "recordedByNama", "updatedAt"]
+    },
+    "TeachingModuleDoc": {
+      "title": "TeachingModuleDoc",
+      "description": "Kurikulum Merdeka Fase D Modul Ajar archived by subject teacher or Kurikulum.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tingkat": {
+          "type": "string",
+          "enum": ["7", "8", "9"]
+        },
+        "fase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectNama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "semester": {
+          "type": "string",
+          "enum": ["Ganjil", "Genap"]
+        },
+        "tahunAjaran": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "alokasiJp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "modelPembelajaran": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kompetensiAwal": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "profilPelajarPancasila": {
+          "type": "array",
+          "description": "Profil Pelajar Pancasila dimensions (max 8)."
+        },
+        "saranaPrasarana": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "targetPesertaDidik": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "topikMateri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "tujuanPembelajaran": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "pemahamanBermakna": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "pertanyaanPemantik": {
+          "type": "array",
+          "description": "Pertanyaan pemantik items (max 10)."
+        },
+        "kegiatanPendahuluan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "kegiatanInti": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "kegiatanPenutup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "asesmenDiagnostik": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "asesmenFormatif": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "asesmenSumatif": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "rubrikPenilaian": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "kktpDeskripsi": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "lkpdJudul": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "lkpdPetunjuk": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "lkpdTugas": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "guruUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guruNama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "guruNip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id", "tingkat", "fase", "subjectId", "subjectNama", "semester",
+        "tahunAjaran", "alokasiJp", "modelPembelajaran", "kompetensiAwal",
+        "profilPelajarPancasila", "saranaPrasarana", "targetPesertaDidik",
+        "topikMateri", "tujuanPembelajaran", "pemahamanBermakna",
+        "pertanyaanPemantik", "kegiatanPendahuluan", "kegiatanInti",
+        "kegiatanPenutup", "asesmenDiagnostik", "asesmenFormatif",
+        "asesmenSumatif", "rubrikPenilaian", "kktpDeskripsi",
+        "lkpdJudul", "lkpdPetunjuk", "lkpdTugas",
+        "guruUid", "guruNama", "guruNip", "createdAt", "updatedAt"
+      ]
+    },
+    "SubjectCurriculumDoc": {
+      "title": "SubjectCurriculumDoc",
+      "description": "Cloud master bank of Capaian Pembelajaran (CP Fase D) and Tujuan Pembelajaran (TP) per subject.",
+      "type": "object",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "description": "Subject ID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cpFaseD": {
+          "type": "string",
+          "description": "General Fase D Capaian Pembelajaran summary for this subject.",
+          "maxLength": 4000
+        },
+        "tps": {
+          "type": "array",
+          "description": "Structured Tujuan Pembelajaran items per tingkat and semester (max 150)."
+        },
+        "updatedByNama": {
+          "type": "string",
+          "description": "Display name of the staff updating this CP/TP master.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["subjectId", "cpFaseD", "tps", "updatedByNama", "updatedAt"]
     }
   },
   "firestore": {
@@ -450,6 +818,10 @@
       "schema": { "$ref": "#/entities/ClassPtsMetaDoc" },
       "description": "Homeroom attendance and PTS notes partitioned by classId."
     },
+    "/classDailyAttendance/{pairId}": {
+      "schema": { "$ref": "#/entities/ClassDailyAttendanceDoc" },
+      "description": "Daily S/I/A attendance partitioned by {classId}__{YYYY-MM-DD}."
+    },
     "/subjectData/{subjectId}": {
       "schema": { "$ref": "#/entities/SubjectDataDoc" },
       "description": "Assessment columns and submission status partitioned by subjectId."
@@ -457,6 +829,18 @@
     "/classSubjectGrades/{pairId}": {
       "schema": { "$ref": "#/entities/ClassSubjectGradesDoc" },
       "description": "Student scores and katrol overrides keyed by {classId}__{subjectId}."
+    },
+    "/teacherJournals/{journalId}": {
+      "schema": { "$ref": "#/entities/TeacherJournalDoc" },
+      "description": "Daily face-to-face classroom teaching journals with optional compressed activity photo."
+    },
+    "/teachingModules/{moduleId}": {
+      "schema": { "$ref": "#/entities/TeachingModuleDoc" },
+      "description": "Kurikulum Merdeka Fase D Modul Ajar archive partitioned per module."
+    },
+    "/subjectCurriculum/{subjectId}": {
+      "schema": { "$ref": "#/entities/SubjectCurriculumDoc" },
+      "description": "Master CP Fase D and structured TP bank partitioned by subjectId."
     }
   }
 }

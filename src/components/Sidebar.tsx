@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BarChart3,
+  BookMarked,
   BookOpenCheck,
   CalendarCheck2,
   Database,
@@ -8,6 +9,7 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  NotebookPen,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -57,6 +59,24 @@ const NAV_ITEMS: Array<{
     activeText: 'text-sky-900',
     iconBg: 'bg-sky-50 text-sky-600',
     iconActiveBg: 'bg-sky-600 text-white',
+  },
+  {
+    id: 'jurnal_guru',
+    label: 'Jurnal Mengajar',
+    icon: NotebookPen,
+    activeBg: 'bg-cyan-50 border-cyan-200',
+    activeText: 'text-cyan-900',
+    iconBg: 'bg-cyan-50 text-cyan-700',
+    iconActiveBg: 'bg-cyan-600 text-white',
+  },
+  {
+    id: 'modul_ajar',
+    label: 'Modul Ajar (AI)',
+    icon: BookMarked,
+    activeBg: 'bg-indigo-50 border-indigo-200',
+    activeText: 'text-indigo-900',
+    iconBg: 'bg-indigo-50 text-indigo-600',
+    iconActiveBg: 'bg-indigo-600 text-white',
   },
   {
     id: 'rekap_leger',

@@ -1,3 +1,5 @@
+import 'dotenv/config';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
@@ -1377,46 +1379,90 @@ app.post('/api/restore', requireAuth, requireKurikulum, (req, res) => {
   }
 });
 
+interface VerifiedFirebaseUser {
+  email: string;
+  localId?: string;
+}
+
+async function verifyFirebaseBearerToken(
+  req: express.Request,
+  res: express.Response,
+): Promise<VerifiedFirebaseUser | null> {
+  const authHeader = req.headers.authorization ?? '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Token otentikasi Firebase diperlukan. Silakan masuk ulang.' });
+    return null;
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) {
+    res.status(401).json({ error: 'Token otentikasi Firebase kosong.' });
+    return null;
+  }
+
+  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  if (!fs.existsSync(cfgPath)) {
+    res.status(500).json({ error: 'Konfigurasi Firebase server tidak ditemukan.' });
+    return null;
+  }
+  const fbCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
+    apiKey?: string;
+  };
+  if (!fbCfg.apiKey) {
+    res.status(500).json({ error: 'API key Firebase tidak tersedia.' });
+    return null;
+  }
+
+  const verifyRes = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbCfg.apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    },
+  );
+  if (!verifyRes.ok) {
+    res.status(401).json({ error: 'Sesi Firebase tidak valid atau telah berakhir. Silakan masuk ulang.' });
+    return null;
+  }
+  const verifyData = (await verifyRes.json()) as {
+    users?: Array<{ email?: string; emailVerified?: boolean; localId?: string }>;
+  };
+  const fbUser = verifyData.users?.[0];
+  if (!fbUser?.emailVerified || !fbUser.email) {
+    res.status(403).json({ error: 'Email akun Google belum terverifikasi.' });
+    return null;
+  }
+  return {
+    email: fbUser.email.toLowerCase(),
+    localId: fbUser.localId,
+  };
+}
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error(
+      'GEMINI_API_KEY belum dikonfigurasi pada environment server. Silakan atur secret GEMINI_API_KEY terlebih dahulu.',
+    );
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
+function cleanPromptText(val: unknown, maxLen = 200): string {
+  return String(val ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 app.get('/api/bootstrap-db', async (req, res) => {
   try {
-    const authHeader = req.headers.authorization ?? '';
-    if (!authHeader.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Token Firebase diperlukan.' });
-      return;
-    }
-    const idToken = authHeader.slice(7).trim();
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (!fs.existsSync(cfgPath)) {
-      res.status(404).json({ error: 'Konfigurasi Firebase tidak ditemukan.' });
-      return;
-    }
-    const fbCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
-      apiKey?: string;
-    };
-    if (!fbCfg.apiKey) {
-      res.status(500).json({ error: 'API key Firebase tidak tersedia.' });
-      return;
-    }
-    const verifyRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbCfg.apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      },
-    );
-    if (!verifyRes.ok) {
-      res.status(401).json({ error: 'Token Firebase tidak valid.' });
-      return;
-    }
-    const verifyData = (await verifyRes.json()) as {
-      users?: Array<{ email?: string; emailVerified?: boolean }>;
-    };
-    const fbUser = verifyData.users?.[0];
-    if (
-      !fbUser?.emailVerified ||
-      fbUser.email?.toLowerCase() !== 'raffri.setiawan11@guru.smp.belajar.id'
-    ) {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+    if (fbUser.email !== 'raffri.setiawan11@guru.smp.belajar.id') {
       res.status(403).json({ error: 'Hanya admin utama yang dapat melakukan migrasi awal.' });
       return;
     }
@@ -1425,6 +1471,567 @@ app.get('/api/bootstrap-db', async (req, res) => {
   } catch (err) {
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Gagal membaca data migrasi.',
+    });
+  }
+});
+
+// =============================================================================
+// Server-Side Gemini AI Endpoints (Kurikulum Merdeka Fase D)
+// =============================================================================
+
+app.post('/api/ai/generate-tp', async (req, res) => {
+  try {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+
+    const body = (req.body ?? {}) as {
+      tingkatKelas?: string;
+      subjectName?: string;
+      semester?: string;
+      tahunAjaran?: string;
+    };
+
+    const tingkatRaw = cleanPromptText(body.tingkatKelas, 10);
+    const tingkat =
+      tingkatRaw === '8' || tingkatRaw === 'VIII'
+        ? '8'
+        : tingkatRaw === '9' || tingkatRaw === 'IX'
+          ? '9'
+          : '7';
+    const subjectName = cleanPromptText(body.subjectName, 120);
+    const semester = cleanPromptText(body.semester, 20) === 'Genap' ? 'Genap' : 'Ganjil';
+    const tahunAjaran = cleanPromptText(body.tahunAjaran, 30) || '2026/2027';
+
+    if (!subjectName) {
+      res.status(400).json({ error: 'Nama mata pelajaran wajib diisi.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Anda adalah pakar pengembang Kurikulum Merdeka SMP (Fase D) Kemendikbudristek terbaru (BSKAP No. 032/H/KR/2024).
+Susunlah daftar 9 (sembilan) Tujuan Pembelajaran (TP) dan Topik Materi Pokok untuk:
+- Jenjang/Fase: SMP Kelas ${tingkat} (Fase D)
+- Mata Pelajaran: ${subjectName}
+- Semester: ${semester}
+- Tahun Ajaran: ${tahunAjaran}
+
+Ketentuan setiap item:
+1. "tp": Rumusan Tujuan Pembelajaran spesifik, terukur, memuat kompetensi & lingkup materi sesuai CP Fase D SMP Kelas ${tingkat} Semester ${semester} (maksimal 280 karakter).
+2. "materi": Judul Topik / Materi Pokok ringkas (maksimal 120 karakter).
+3. "kegiatanVariasi": Berikan tepat 3 variasi draf kegiatan tatap muka di kelas (misal: "Diskusi & Kolaborasi", "Eksplorasi Kontekstual", "Praktik & Presentasi"). Setiap variasi wajib memiliki:
+   - "label": nama pendekatan (2-4 kata)
+   - "pendahuluan": kegiatan pendahuluan ringkas (apersepsi, motivasi, penyampaian TP)
+   - "inti": kegiatan inti konkret sesuai materi & TP
+   - "penutup": refleksi, kesimpulan, dan umpan balik
+
+Gunakan Bahasa Indonesia baku yang natural, ringkas, dan siap dipakai guru di kelas.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            items: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  tp: { type: Type.STRING },
+                  materi: { type: Type.STRING },
+                  kegiatanVariasi: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        label: { type: Type.STRING },
+                        pendahuluan: { type: Type.STRING },
+                        inti: { type: Type.STRING },
+                        penutup: { type: Type.STRING },
+                      },
+                      required: ['label', 'pendahuluan', 'inti', 'penutup'],
+                    },
+                  },
+                },
+                required: ['tp', 'materi', 'kegiatanVariasi'],
+              },
+            },
+          },
+          required: ['items'],
+        },
+      },
+    });
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      res.status(502).json({ error: 'Gemini tidak mengembalikan respons daftar TP.' });
+      return;
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      items?: Array<{
+        tp?: string;
+        materi?: string;
+        kegiatanVariasi?: Array<{
+          label?: string;
+          pendahuluan?: string;
+          inti?: string;
+          penutup?: string;
+        }>;
+      }>;
+    };
+
+    const items = (Array.isArray(parsed.items) ? parsed.items : [])
+      .slice(0, 12)
+      .filter((it) => it && typeof it.tp === 'string' && it.tp.trim() && typeof it.materi === 'string' && it.materi.trim())
+      .map((it) => ({
+        tp: String(it.tp).trim().slice(0, 380),
+        materi: String(it.materi).trim().slice(0, 220),
+        kegiatanVariasi: (Array.isArray(it.kegiatanVariasi) ? it.kegiatanVariasi : [])
+          .slice(0, 4)
+          .map((v, vIdx) => ({
+            label: String(v?.label ?? `Variasi ${vIdx + 1}`).trim().slice(0, 60),
+            pendahuluan: String(v?.pendahuluan ?? '').trim().slice(0, 500),
+            inti: String(v?.inti ?? '').trim().slice(0, 900),
+            penutup: String(v?.penutup ?? '').trim().slice(0, 500),
+          }))
+          .filter((v) => v.pendahuluan || v.inti || v.penutup),
+      }));
+
+    if (items.length === 0) {
+      res.status(502).json({ error: 'Daftar TP yang dihasilkan kosong. Silakan coba lagi.' });
+      return;
+    }
+
+    res.json({ items });
+  } catch (err) {
+    console.error('Error /api/ai/generate-tp:', err);
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Gagal memuat daftar TP Fase D dari Gemini AI.',
+    });
+  }
+});
+
+app.post('/api/ai/variation-kegiatan', async (req, res) => {
+  try {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+
+    const body = (req.body ?? {}) as {
+      tingkatKelas?: string;
+      subjectName?: string;
+      tp?: string;
+      materi?: string;
+      currentActivity?: string;
+    };
+
+    const tingkatRaw = cleanPromptText(body.tingkatKelas, 10);
+    const tingkat =
+      tingkatRaw === '8' || tingkatRaw === 'VIII'
+        ? '8'
+        : tingkatRaw === '9' || tingkatRaw === 'IX'
+          ? '9'
+          : '7';
+    const subjectName = cleanPromptText(body.subjectName, 120);
+    const tp = cleanPromptText(body.tp, 400);
+    const materi = cleanPromptText(body.materi, 240);
+    const currentActivity = cleanPromptText(body.currentActivity, 1000);
+
+    if (!tp || !materi) {
+      res.status(400).json({ error: 'TP dan Materi wajib dipilih sebelum mengganti variasi kegiatan.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Buatlah SATU variasi baru kegiatan pembelajaran tatap muka yang kreatif dan berbeda dari draf sebelumnya untuk Kurikulum Merdeka SMP Kelas ${tingkat} (Fase D):
+- Mata Pelajaran: ${subjectName || 'Mata Pelajaran SMP'}
+- Materi Pokok: ${materi}
+- Tujuan Pembelajaran (TP): ${tp}
+${currentActivity ? `- Draf kegiatan sebelumnya (hindari pengulangan metode yang sama persis): ${currentActivity}` : ''}
+
+Berikan variasi metode aktif (misalnya eksperimen mini, gallery walk, think-pair-share, studi kasus lokal, atau simulasi interaktif) lengkap dengan:
+- "label": nama variasi metode (2-4 kata)
+- "pendahuluan": kegiatan pembuka, apersepsi, dan pertanyaan pemantik singkat
+- "inti": langkah pembelajaran inti yang terstruktur dan aktif
+- "penutup": refleksi peserta didik, penguatan konsep, dan penugasan singkat`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            label: { type: Type.STRING },
+            pendahuluan: { type: Type.STRING },
+            inti: { type: Type.STRING },
+            penutup: { type: Type.STRING },
+          },
+          required: ['label', 'pendahuluan', 'inti', 'penutup'],
+        },
+      },
+    });
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      res.status(502).json({ error: 'Gemini tidak mengembalikan variasi kegiatan.' });
+      return;
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      label?: string;
+      pendahuluan?: string;
+      inti?: string;
+      penutup?: string;
+    };
+
+    res.json({
+      variation: {
+        label: String(parsed.label ?? 'Variasi Pembelajaran Aktif').trim().slice(0, 60),
+        pendahuluan: String(parsed.pendahuluan ?? '').trim().slice(0, 600),
+        inti: String(parsed.inti ?? '').trim().slice(0, 1000),
+        penutup: String(parsed.penutup ?? '').trim().slice(0, 600),
+      },
+    });
+  } catch (err) {
+    console.error('Error /api/ai/variation-kegiatan:', err);
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Gagal membuat variasi kegiatan pembelajaran.',
+    });
+  }
+});
+
+app.post('/api/ai/generate-modul-ajar', async (req, res) => {
+  try {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+
+    const body = (req.body ?? {}) as {
+      tingkatKelas?: string;
+      subjectName?: string;
+      topik?: string;
+      tp?: string;
+      alokasiJp?: string;
+      modelPembelajaran?: string;
+      semester?: string;
+      tahunAjaran?: string;
+      namaSekolah?: string;
+      kktp?: number;
+    };
+
+    const tingkatRaw = cleanPromptText(body.tingkatKelas, 10);
+    const tingkat: '7' | '8' | '9' =
+      tingkatRaw === '8' || tingkatRaw === 'VIII'
+        ? '8'
+        : tingkatRaw === '9' || tingkatRaw === 'IX'
+          ? '9'
+          : '7';
+    const subjectName = cleanPromptText(body.subjectName, 120);
+    const topik = cleanPromptText(body.topik, 240);
+    const tp = cleanPromptText(body.tp, 600);
+    const alokasiJp = cleanPromptText(body.alokasiJp, 80) || '2 x 40 Menit (2 JP)';
+    const modelPembelajaran =
+      cleanPromptText(body.modelPembelajaran, 80) || 'Problem-Based Learning (PBL)';
+    const semester = cleanPromptText(body.semester, 20) === 'Genap' ? 'Genap' : 'Ganjil';
+    const tahunAjaran = cleanPromptText(body.tahunAjaran, 30) || '2026/2027';
+    const namaSekolah = cleanPromptText(body.namaSekolah, 120) || 'SMP Negeri';
+    const kktp = Math.max(0, Math.min(100, Number(body.kktp ?? 75) || 75));
+
+    if (!subjectName || !topik) {
+      res.status(400).json({ error: 'Mata pelajaran dan Topik/Materi wajib diisi.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Anda adalah ahli Kurikulum Merdeka SMP (Fase D) Indonesia.
+Susunlah MODUL AJAR SMP (FASE D) yang sangat lengkap, operasional, dan siap dicetak/digunakan guru dengan rincian berikut:
+- Nama Sekolah: ${namaSekolah}
+- Jenjang/Fase: SMP Kelas ${tingkat} (Fase D)
+- Semester / Tahun Ajaran: ${semester} / ${tahunAjaran}
+- Mata Pelajaran: ${subjectName}
+- Topik / Materi Pokok: ${topik}
+- Tujuan Pembelajaran Awal (bisa disempurnakan sesuai CP Fase D): ${tp || `Sesuaikan dengan topik ${topik}`}
+- Alokasi Waktu: ${alokasiJp}
+- Model Pembelajaran Wajib: ${modelPembelajaran}
+- Kriteria Ketuntasan (KKTP) Acuan Sekolah: Nilai minimal ${kktp}
+
+Isilah seluruh komponen JSON berikut secara mendalam, rapi, terstruktur dengan penomoran yang jelas:
+1. "kompetensiAwal": Prasyarat pengetahuan/keterampilan awal siswa.
+2. "profilPelajarPancasila": Array berisi 3 sampai 5 dimensi Profil Pelajar Pancasila yang relevan beserta konteks singkatnya.
+3. "saranaPrasarana": Media, alat, bahan, sumber belajar, dan teknologi yang dibutuhkan.
+4. "targetPesertaDidik": Penjelasan target siswa reguler beserta strategi pembelajaran berdiferensiasi (konten, proses, dan produk).
+5. "topikMateri": Topik/Materi pokok yang jelas (maks 220 karakter).
+6. "tujuanPembelajaran": Rumusan Tujuan Pembelajaran Fase D yang terukur dan operasional (maks 900 karakter).
+7. "pemahamanBermakna": Kalimat pemahaman bermakna bagi kehidupan nyata siswa.
+8. "pertanyaanPemantik": Array berisi 3 sampai 5 pertanyaan pemantik yang memicu rasa ingin tahu.
+9. "kegiatanPendahuluan": Langkah pembukaan (salam, doa, presensi, apersepsi, pertanyaan pemantik, penyampaian TP & motivasi).
+10. "kegiatanInti": Langkah kegiatan inti yang WAJIB mengikuti sintaks resmi model "${modelPembelajaran}" secara eksplisit (misal Fase 1 s.d. Fase 5/6) beserta estimasi waktu tiap tahap dan aktivitas guru-siswa.
+11. "kegiatanPenutup": Kesimpulan bersama, refleksi pembelajaran, umpan balik, informasi pertemuan berikutnya, doa.
+12. "asesmenDiagnostik": Instrumen/teknik asesmen diagnostik awal (kognitif & non-kognitif).
+13. "asesmenFormatif": Teknik dan bentuk asesmen formatif selama proses pembelajaran.
+14. "asesmenSumatif": Contoh soal/proyek asesmen sumatif lingkup materi lengkap dengan kunci/indikator jawaban ringkas.
+15. "rubrikPenilaian": Rubrik penilaian terstruktur (kriteria dan rentang skor 1-4: Perlu Bimbingan, Cukup, Baik, Sangat Baik).
+16. "kktpDeskripsi": Penjabaran KKTP (interval nilai dan kriteria ketercapaian berdasarkan nilai acuan ${kktp}, serta rencana tindak lanjut remedial & pengayaan).
+17. "lkpdJudul": Judul Lembar Kerja Peserta Didik (LKPD).
+18. "lkpdPetunjuk": Petunjuk pengerjaan LKPD untuk siswa (identitas kelompok, alat bahan, aturan kerja).
+19. "lkpdTugas": Isi lengkap LKPD siap cetak berisi stimulus/kasus, tabel pengamatan atau 4-6 pertanyaan pemandu bertingkat (HOTS), dan ruang kesimpulan.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            kompetensiAwal: { type: Type.STRING },
+            profilPelajarPancasila: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            saranaPrasarana: { type: Type.STRING },
+            targetPesertaDidik: { type: Type.STRING },
+            topikMateri: { type: Type.STRING },
+            tujuanPembelajaran: { type: Type.STRING },
+            pemahamanBermakna: { type: Type.STRING },
+            pertanyaanPemantik: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            kegiatanPendahuluan: { type: Type.STRING },
+            kegiatanInti: { type: Type.STRING },
+            kegiatanPenutup: { type: Type.STRING },
+            asesmenDiagnostik: { type: Type.STRING },
+            asesmenFormatif: { type: Type.STRING },
+            asesmenSumatif: { type: Type.STRING },
+            rubrikPenilaian: { type: Type.STRING },
+            kktpDeskripsi: { type: Type.STRING },
+            lkpdJudul: { type: Type.STRING },
+            lkpdPetunjuk: { type: Type.STRING },
+            lkpdTugas: { type: Type.STRING },
+          },
+          required: [
+            'kompetensiAwal',
+            'profilPelajarPancasila',
+            'saranaPrasarana',
+            'targetPesertaDidik',
+            'topikMateri',
+            'tujuanPembelajaran',
+            'pemahamanBermakna',
+            'pertanyaanPemantik',
+            'kegiatanPendahuluan',
+            'kegiatanInti',
+            'kegiatanPenutup',
+            'asesmenDiagnostik',
+            'asesmenFormatif',
+            'asesmenSumatif',
+            'rubrikPenilaian',
+            'kktpDeskripsi',
+            'lkpdJudul',
+            'lkpdPetunjuk',
+            'lkpdTugas',
+          ],
+        },
+      },
+    });
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      res.status(502).json({ error: 'Gemini tidak mengembalikan isi Modul Ajar.' });
+      return;
+    }
+
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    const cleanArr = (val: unknown, maxItems: number, maxItemLen: number): string[] =>
+      (Array.isArray(val) ? val : [])
+        .map((v) => String(v ?? '').trim().slice(0, maxItemLen))
+        .filter(Boolean)
+        .slice(0, maxItems);
+
+    res.json({
+      modul: {
+        tingkat,
+        fase: 'Fase D',
+        subjectName,
+        semester,
+        tahunAjaran,
+        alokasiJp,
+        modelPembelajaran,
+        kompetensiAwal: String(parsed.kompetensiAwal ?? '').trim().slice(0, 1900),
+        profilPelajarPancasila: cleanArr(parsed.profilPelajarPancasila, 8, 115),
+        saranaPrasarana: String(parsed.saranaPrasarana ?? '').trim().slice(0, 1900),
+        targetPesertaDidik: String(parsed.targetPesertaDidik ?? '').trim().slice(0, 1900),
+        topikMateri: String(parsed.topikMateri ?? topik).trim().slice(0, 230),
+        tujuanPembelajaran: String(parsed.tujuanPembelajaran ?? tp).trim().slice(0, 1150),
+        pemahamanBermakna: String(parsed.pemahamanBermakna ?? '').trim().slice(0, 1900),
+        pertanyaanPemantik: cleanArr(parsed.pertanyaanPemantik, 10, 380),
+        kegiatanPendahuluan: String(parsed.kegiatanPendahuluan ?? '').trim().slice(0, 3800),
+        kegiatanInti: String(parsed.kegiatanInti ?? '').trim().slice(0, 7800),
+        kegiatanPenutup: String(parsed.kegiatanPenutup ?? '').trim().slice(0, 3800),
+        asesmenDiagnostik: String(parsed.asesmenDiagnostik ?? '').trim().slice(0, 2900),
+        asesmenFormatif: String(parsed.asesmenFormatif ?? '').trim().slice(0, 2900),
+        asesmenSumatif: String(parsed.asesmenSumatif ?? '').trim().slice(0, 2900),
+        rubrikPenilaian: String(parsed.rubrikPenilaian ?? '').trim().slice(0, 5800),
+        kktpDeskripsi: String(parsed.kktpDeskripsi ?? '').trim().slice(0, 2900),
+        lkpdJudul: String(parsed.lkpdJudul ?? `LKPD: ${topik}`).trim().slice(0, 230),
+        lkpdPetunjuk: String(parsed.lkpdPetunjuk ?? '').trim().slice(0, 2900),
+        lkpdTugas: String(parsed.lkpdTugas ?? '').trim().slice(0, 7800),
+      },
+    });
+  } catch (err) {
+    console.error('Error /api/ai/generate-modul-ajar:', err);
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Gagal menyusun Modul Ajar Fase D dari Gemini AI.',
+    });
+  }
+});
+
+app.post('/api/ai/generate-cp-tp-master', async (req, res) => {
+  try {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+
+    const body = (req.body ?? {}) as {
+      subjectName?: string;
+      tingkatFilter?: string;
+      semesterFilter?: string;
+      tahunAjaran?: string;
+    };
+
+    const subjectName = cleanPromptText(body.subjectName, 120);
+    if (!subjectName) {
+      res.status(400).json({ error: 'Nama mata pelajaran wajib dipilih.' });
+      return;
+    }
+
+    const tingkatFilterRaw = cleanPromptText(body.tingkatFilter, 10).toUpperCase();
+    const tingkatFilter: 'ALL' | '7' | '8' | '9' =
+      tingkatFilterRaw === '7' || tingkatFilterRaw === '8' || tingkatFilterRaw === '9'
+        ? (tingkatFilterRaw as '7' | '8' | '9')
+        : 'ALL';
+
+    const semesterFilterRaw = cleanPromptText(body.semesterFilter, 20);
+    const semesterFilter: 'ALL' | 'Ganjil' | 'Genap' =
+      semesterFilterRaw === 'Ganjil' || semesterFilterRaw === 'Genap'
+        ? semesterFilterRaw
+        : 'ALL';
+
+    const tahunAjaran = cleanPromptText(body.tahunAjaran, 30) || '2026/2027';
+
+    const scopeDescription =
+      tingkatFilter === 'ALL' && semesterFilter === 'ALL'
+        ? 'Seluruh Jenjang Fase D SMP: Kelas 7 (Ganjil & Genap), Kelas 8 (Ganjil & Genap), dan Kelas 9 (Ganjil & Genap). Berikan 4 sampai 5 TP penting per semester per jenjang kelas (total 24 sampai 30 TP yang runtut dan menyeluruh).'
+        : `Fokus pada Kelas ${tingkatFilter === 'ALL' ? '7, 8, dan 9' : tingkatFilter} Semester ${semesterFilter === 'ALL' ? 'Ganjil dan Genap' : semesterFilter}. Berikan 8 sampai 12 TP yang spesifik dan runtut.`;
+
+    const ai = getGeminiClient();
+    const prompt = `Anda adalah pakar Kurikulum Merdeka SMP (Fase D) Indonesia sesuai keputusan BSKAP terbaru tentang Capaian Pembelajaran (CP).
+Susunlah master database CP dan TP untuk:
+- Mata Pelajaran SMP: ${subjectName}
+- Tahun Ajaran: ${tahunAjaran}
+- Cakupan TP: ${scopeDescription}
+
+Aturan keluaran JSON:
+1. "cpFaseD": Ringkasan lengkap Capaian Pembelajaran (CP) Umum Fase D SMP untuk mata pelajaran "${subjectName}", diorganisasi per elemen utama Kurikulum Merdeka (maks 3400 karakter, bahasa baku Indonesia, jelas dan langsung bisa dipakai guru).
+2. "tps": Array berisi daftar Tujuan Pembelajaran (TP) terstruktur. Setiap item memiliki:
+   - "tingkat": "7", "8", atau "9"
+   - "semester": "Ganjil" atau "Genap"
+   - "kodeTp": kode singkat terstruktur seperti "7.1.1", "7.2.1", "8.1.2", dst.
+   - "materi": judul lingkup materi/topik pokok (maks 180 karakter)
+   - "tp": rumusan Tujuan Pembelajaran operasional sesuai Fase D memakai kata kerja operasional terukur + materi + konteks (maks 340 karakter)
+   - "alokasiJp": estimasi alokasi waktu, misalnya "6 JP" atau "8 JP"`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            cpFaseD: { type: Type.STRING },
+            tps: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  tingkat: { type: Type.STRING },
+                  semester: { type: Type.STRING },
+                  kodeTp: { type: Type.STRING },
+                  materi: { type: Type.STRING },
+                  tp: { type: Type.STRING },
+                  alokasiJp: { type: Type.STRING },
+                },
+                required: ['tingkat', 'semester', 'kodeTp', 'materi', 'tp', 'alokasiJp'],
+              },
+            },
+          },
+          required: ['cpFaseD', 'tps'],
+        },
+      },
+    });
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      res.status(502).json({ error: 'Gemini tidak mengembalikan data CP & TP.' });
+      return;
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      cpFaseD?: string;
+      tps?: Array<{
+        tingkat?: string;
+        semester?: string;
+        kodeTp?: string;
+        materi?: string;
+        tp?: string;
+        alokasiJp?: string;
+      }>;
+    };
+
+    const cpFaseD = String(parsed.cpFaseD ?? '').trim().slice(0, 3950);
+    const rawTps = Array.isArray(parsed.tps) ? parsed.tps : [];
+    const tps = rawTps
+      .slice(0, 120)
+      .map((item, idx) => {
+        const tRaw = String(item?.tingkat ?? '').trim();
+        let tingkat: '7' | '8' | '9' =
+          tRaw.includes('9') ? '9' : tRaw.includes('8') ? '8' : '7';
+        if (tingkatFilter !== 'ALL') {
+          tingkat = tingkatFilter;
+        }
+        const sRaw = String(item?.semester ?? '').trim().toLowerCase();
+        let semester: 'Ganjil' | 'Genap' = sRaw.includes('genap') ? 'Genap' : 'Ganjil';
+        if (semesterFilter !== 'ALL') {
+          semester = semesterFilter;
+        }
+        const kodeTp =
+          String(item?.kodeTp ?? `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`)
+            .trim()
+            .slice(0, 30) || `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`;
+        const materi = String(item?.materi ?? '').trim().slice(0, 220);
+        const tp = String(item?.tp ?? '').trim().slice(0, 380);
+        const alokasiJp = String(item?.alokasiJp ?? '4 JP').trim().slice(0, 40) || '4 JP';
+        return { tingkat, semester, kodeTp, materi, tp, alokasiJp };
+      })
+      .filter((item) => item.materi && item.tp);
+
+    if (!cpFaseD && tps.length === 0) {
+      res.status(502).json({ error: 'CP & TP yang dihasilkan kosong. Silakan coba lagi.' });
+      return;
+    }
+
+    res.json({ cpFaseD, tps });
+  } catch (err) {
+    console.error('Error /api/ai/generate-cp-tp-master:', err);
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Gagal menyusun database CP & TP dari Gemini AI.',
     });
   }
 });

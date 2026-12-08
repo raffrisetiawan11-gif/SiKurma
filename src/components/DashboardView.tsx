@@ -159,10 +159,24 @@ export function DashboardView({
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={() => onNavigateTab('jurnal_guru')}
+              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
+            >
+              Jurnal Mengajar
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('modul_ajar')}
+              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
+            >
+              Modul Ajar
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigateTab('rekap_leger')}
               className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
             >
-              Lihat Rekap Leger
+              Rekap Leger
             </button>
             <button
               type="button"

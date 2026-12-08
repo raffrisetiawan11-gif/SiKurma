@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, Printer, Search } from 'lucide-react';
+import { Download, FileDown, FileSpreadsheet, Printer, Search } from 'lucide-react';
 import type { DatabaseState } from '../types/curriculum.ts';
 import {
   calculateClassLeger,
@@ -7,7 +7,9 @@ import {
   formatNipLabel,
   formatPrintDateDMY,
 } from '../utils/calculations.ts';
+import { exportLegerPDF } from '../utils/legerPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
+import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 
 interface LegerViewProps {
   db: DatabaseState;
@@ -26,6 +28,7 @@ export function LegerView({
   const [scoreMode, setScoreMode] = useState<LegerScoreMode>('akhir');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('absen');
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
 
   const currentClass = db.classes.find((c) => c.id === selectedClassId);
 
@@ -173,6 +176,36 @@ export function LegerView({
     );
   }
 
+  const handleExportLegerPDF = () => {
+    exportLegerPDF({
+      config: db.config,
+      classroom: currentClass,
+      subjects: db.subjects,
+      rows: filteredAndSortedRows,
+      scoreMode,
+      sortMode,
+    });
+  };
+
+  const handlePrintLeger = () => {
+    let didPrint = false;
+    const onBeforePrint = () => {
+      didPrint = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+    try {
+      window.print();
+    } catch {
+      didPrint = false;
+    }
+    window.setTimeout(() => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      if (!didPrint) {
+        handleExportLegerPDF();
+      }
+    }, 350);
+  };
+
   return (
     <div className="space-y-6">
       {/* Print-only Official School Header */}
@@ -208,16 +241,24 @@ export function LegerView({
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setPrintPreviewOpen(true)}
             className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4 shrink-0" />
-            <span>Cetak Leger</span>
+            <span>Pratinjau &amp; Cetak</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportLegerPDF}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
+          >
+            <FileDown className="w-4 h-4 shrink-0" />
+            <span>Unduh PDF</span>
           </button>
           <button
             type="button"
             onClick={handleExportLegerCSV}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 rounded-xl hover:from-indigo-700 hover:to-blue-700 shadow-xs transition-all whitespace-nowrap shrink-0"
+            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 rounded-xl hover:from-indigo-700 hover:to-blue-700 shadow-xs transition-all whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Ekspor CSV</span>
@@ -637,6 +678,178 @@ export function LegerView({
           </p>
         </div>
       </div>
+
+      {/* Print Preview Modal */}
+      <PrintPreviewModal
+        open={printPreviewOpen}
+        onClose={() => setPrintPreviewOpen(false)}
+        title={`Pratinjau Cetak — Leger Kelas ${currentClass.nama}`}
+        subtitle={`${filteredAndSortedRows.length} siswa · ${
+          scoreMode === 'pts'
+            ? 'Mode PTS / STS'
+            : scoreMode === 'akhir'
+              ? 'Nilai Akhir (Katrol)'
+              : 'Nilai Murni'
+        }`}
+        paperOrientation="landscape"
+        onPrintNow={handlePrintLeger}
+        onDownloadPdf={handleExportLegerPDF}
+      >
+        <div className="bg-white text-black">
+          <div className="border-b-2 border-black pb-2 mb-3">
+            <h2 className="text-base font-bold uppercase">
+              {scoreMode === 'pts'
+                ? 'LEGER REKAPITULASI NILAI TENGAH SEMESTER (PTS / STS)'
+                : 'LEGER REKAPITULASI NILAI KURIKULUM MERDEKA'}
+            </h2>
+            <p className="text-xs mt-1">
+              {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester{' '}
+              {db.config.semester} · Kelas {currentClass.nama} · Wali Kelas:{' '}
+              {currentClass.waliKelas}
+              {currentClass.nipWaliKelas
+                ? ` (${formatNipLabel(currentClass.nipWaliKelas)})`
+                : ''}
+            </p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[11px]">
+              <thead>
+                <tr className="bg-gray-100 font-semibold">
+                  <th className="border border-black p-1 text-center w-8">No</th>
+                  <th className="border border-black p-1 text-center w-16">NIS</th>
+                  <th className="border border-black p-1 text-left">Nama Siswa</th>
+                  <th className="border border-black p-1 text-center w-8">L/P</th>
+                  {db.subjects.map((sub) => (
+                    <th
+                      key={sub.id}
+                      className="border border-black p-1 text-center"
+                    >
+                      {sub.kode || sub.nama.slice(0, 6)}
+                    </th>
+                  ))}
+                  <th className="border border-black p-1 text-right">Jml</th>
+                  <th className="border border-black p-1 text-right">Rata2</th>
+                  <th className="border border-black p-1 text-center">Tuntas</th>
+                  <th className="border border-black p-1 text-center">Rank</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAndSortedRows.map((row, idx) => (
+                  <tr key={row.student.id}>
+                    <td className="border border-black p-1 text-center font-mono tabular-nums">
+                      {sortMode === 'absen'
+                        ? (row.student.noAbsen ?? idx + 1)
+                        : idx + 1}
+                    </td>
+                    <td className="border border-black p-1 text-center font-mono tabular-nums">
+                      {row.student.nis || '-'}
+                    </td>
+                    <td className="border border-black p-1 font-medium">
+                      {row.student.nama}
+                    </td>
+                    <td className="border border-black p-1 text-center">
+                      {row.student.jenisKelamin}
+                    </td>
+                    {db.subjects.map((sub) => {
+                      const val =
+                        row.subjectScores[sub.id]?.nilaiDitampilkan ?? null;
+                      return (
+                        <td
+                          key={sub.id}
+                          className="border border-black p-1 text-right font-mono tabular-nums"
+                        >
+                          {val !== null ? val.toFixed(1) : '—'}
+                        </td>
+                      );
+                    })}
+                    <td className="border border-black p-1 text-right font-mono font-semibold tabular-nums">
+                      {row.jumlahMapelDinilai > 0
+                        ? row.jumlahNilai.toFixed(1)
+                        : '—'}
+                    </td>
+                    <td className="border border-black p-1 text-right font-mono font-semibold tabular-nums">
+                      {row.rataRata !== null ? row.rataRata.toFixed(2) : '—'}
+                    </td>
+                    <td className="border border-black p-1 text-center font-mono tabular-nums">
+                      {row.jumlahTuntas}/{db.subjects.length}
+                    </td>
+                    <td className="border border-black p-1 text-center font-mono tabular-nums">
+                      {row.peringkat !== null ? `#${row.peringkat}` : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {legerRows.length > 0 && (
+                <tfoot>
+                  <tr className="bg-gray-100 font-semibold">
+                    <td colSpan={4} className="border border-black p-1 text-right">
+                      Rata-Rata Kelas
+                    </td>
+                    {db.subjects.map((sub) => {
+                      const agg = classAggregates.perSubject[sub.id];
+                      return (
+                        <td
+                          key={sub.id}
+                          className="border border-black p-1 text-right font-mono tabular-nums"
+                        >
+                          {agg?.avg !== null && agg?.avg !== undefined
+                            ? agg.avg.toFixed(1)
+                            : '—'}
+                        </td>
+                      );
+                    })}
+                    <td className="border border-black p-1 text-right font-mono tabular-nums">
+                      {classAggregates.overallSum.toFixed(1)}
+                    </td>
+                    <td className="border border-black p-1 text-right font-mono tabular-nums">
+                      {classAggregates.overallAvg !== null
+                        ? classAggregates.overallAvg.toFixed(2)
+                        : '—'}
+                    </td>
+                    <td colSpan={2} className="border border-black p-1 text-center">
+                      {legerRows.length} siswa
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+
+          <div className="grid grid-cols-3 gap-6 mt-8 text-xs">
+            <div>
+              <p>Mengetahui,</p>
+              <p>Kepala Sekolah</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{db.config.kepalaSekolah}</p>
+              <p className="font-mono text-[11px]">
+                {formatNipLabel(db.config.nipKepalaSekolah)}
+              </p>
+            </div>
+            <div>
+              <p>Mengetahui,</p>
+              <p>Waka Urusan Kurikulum</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{db.config.wakaKurikulum}</p>
+              <p className="font-mono text-[11px]">
+                {formatNipLabel(db.config.nipWakaKurikulum)}
+              </p>
+            </div>
+            <div>
+              <p>
+                {db.config.kota ? `${db.config.kota}, ` : ''}
+                {formatPrintDateDMY()}
+              </p>
+              <p>Wali Kelas {currentClass.nama}</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{currentClass.waliKelas}</p>
+              <p className="font-mono text-[11px]">
+                {formatNipLabel(currentClass.nipWaliKelas)}
+              </p>
+            </div>
+          </div>
+        </div>
+      </PrintPreviewModal>
     </div>
   );
 }
