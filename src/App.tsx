@@ -377,7 +377,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900 app-shell">
+    <div className="min-h-screen flex text-slate-900 app-shell">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -391,24 +391,28 @@ export default function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-13 sm:h-14 bg-white border-b border-slate-200 px-3.5 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
+        <div
+          aria-hidden="true"
+          className="h-1 w-full bg-gradient-to-r from-teal-500 via-sky-500 to-amber-400 sticky top-0 z-30 no-print"
+        />
+        <header className="h-13 sm:h-14 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-8 flex items-center justify-between gap-3 sticky top-1 z-30 no-print">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-slate-600 hover:text-slate-900 rounded-lg"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-slate-600 hover:text-teal-700 rounded-lg"
               aria-label="Buka menu navigasi"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-500 truncate">
-              <span className="font-medium text-slate-700 whitespace-nowrap truncate max-w-[115px] sm:max-w-none">
+              <span className="font-semibold text-teal-700 whitespace-nowrap truncate max-w-[115px] sm:max-w-none">
                 {effectiveRole === 'kurikulum'
                   ? 'Kurikulum'
                   : currentUser.nama}
               </span>
-              <span aria-hidden="true">/</span>
-              <span className="text-slate-900 font-medium truncate">
+              <span aria-hidden="true" className="text-slate-300">/</span>
+              <span className="text-slate-900 font-semibold truncate">
                 {tabLabels[activeTab]}
               </span>
             </div>
@@ -755,19 +759,45 @@ export default function App() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi cepat HP"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xs border-t border-slate-200 pb-safe no-print"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.05)] no-print"
       >
         <div className="grid grid-cols-5 h-14">
           {(
             [
-              { id: 'dashboard', label: 'Beranda', icon: LayoutDashboard },
-              { id: 'input_nilai', label: 'Nilai', icon: BookOpenCheck },
-              { id: 'rekap_leger', label: 'Leger', icon: FileSpreadsheet },
-              { id: 'absensi_wali', label: 'Absensi', icon: CalendarCheck2 },
+              {
+                id: 'dashboard',
+                label: 'Beranda',
+                icon: LayoutDashboard,
+                activeClass: 'text-teal-700 font-semibold',
+                activeIconBg: 'bg-teal-100 text-teal-700',
+              },
+              {
+                id: 'input_nilai',
+                label: 'Nilai',
+                icon: BookOpenCheck,
+                activeClass: 'text-sky-700 font-semibold',
+                activeIconBg: 'bg-sky-100 text-sky-700',
+              },
+              {
+                id: 'rekap_leger',
+                label: 'Leger',
+                icon: FileSpreadsheet,
+                activeClass: 'text-indigo-700 font-semibold',
+                activeIconBg: 'bg-indigo-100 text-indigo-700',
+              },
+              {
+                id: 'absensi_wali',
+                label: 'Absensi',
+                icon: CalendarCheck2,
+                activeClass: 'text-amber-700 font-semibold',
+                activeIconBg: 'bg-amber-100 text-amber-700',
+              },
             ] as Array<{
               id: ActiveTab;
               label: string;
               icon: React.ComponentType<{ className?: string }>;
+              activeClass: string;
+              activeIconBg: string;
             }>
           ).map((item) => {
             const Icon = item.icon;
@@ -779,11 +809,17 @@ export default function App() {
                 onClick={() => setActiveTab(item.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
                   active
-                    ? 'text-teal-700 font-semibold'
+                    ? item.activeClass
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" />
+                <span
+                  className={`px-2.5 py-0.5 rounded-lg transition-colors ${
+                    active ? item.activeIconBg : ''
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                </span>
                 <span className="text-[11px] leading-none whitespace-nowrap">
                   {item.label}
                 </span>
@@ -797,11 +833,21 @@ export default function App() {
               activeTab === 'rapor_pts' ||
               activeTab === 'katrol_nilai' ||
               activeTab === 'master_data'
-                ? 'text-teal-700 font-semibold'
+                ? 'text-rose-700 font-semibold'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            <Menu className="w-5 h-5 shrink-0" />
+            <span
+              className={`px-2.5 py-0.5 rounded-lg transition-colors ${
+                activeTab === 'rapor_pts' ||
+                activeTab === 'katrol_nilai' ||
+                activeTab === 'master_data'
+                  ? 'bg-rose-100 text-rose-700'
+                  : ''
+              }`}
+            >
+              <Menu className="w-4 h-4 shrink-0" />
+            </span>
             <span className="text-[11px] leading-none whitespace-nowrap">
               Menu
             </span>

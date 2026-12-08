@@ -3,6 +3,7 @@ import {
   CalendarCheck2,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Printer,
   Save,
   Sparkles,
@@ -480,13 +481,18 @@ export function RaporPtsView({
     <div className="space-y-4 sm:space-y-6">
       {/* Header & Print Actions */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Rapor Tengah Semester (PTS / STS)
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Pratinjau dan cetak laporan hasil belajar tengah semester per siswa atau sekaligus satu kelas.
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="hidden sm:flex w-11 h-11 rounded-xl bg-gradient-to-br from-rose-600 to-pink-600 text-white shadow-xs items-center justify-center shrink-0">
+            <FileText className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Rapor Tengah Semester (PTS / STS)
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Pratinjau dan cetak laporan hasil belajar tengah semester per siswa atau sekaligus satu kelas.
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
@@ -498,7 +504,7 @@ export function RaporPtsView({
               setTriggerPrintAll(false);
               window.setTimeout(() => window.print(), 20);
             }}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak Siswa Ini</span>
@@ -510,7 +516,7 @@ export function RaporPtsView({
               setPrintScope('all');
               setTriggerPrintAll(true);
             }}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-rose-600 to-pink-600 rounded-xl hover:from-rose-700 hover:to-pink-700 shadow-xs disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak Semua ({computedClassReports.length} Siswa)</span>
@@ -519,7 +525,12 @@ export function RaporPtsView({
       </div>
 
       {/* Selector & Print Options */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-4 no-print">
+      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs no-print">
+        <div
+          aria-hidden="true"
+          className="h-1 w-full bg-gradient-to-r from-rose-500 via-pink-500 to-amber-400"
+        />
+        <div className="p-3.5 sm:p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 items-end">
           <div>
             <label
@@ -600,13 +611,13 @@ export function RaporPtsView({
               <span className="block text-xs font-medium text-slate-500 mb-1">
                 Rumus Nilai Tengah Semester
               </span>
-              <div className="flex overflow-x-auto no-scrollbar sm:inline-flex items-center p-1 bg-slate-100 rounded-lg max-w-full">
+              <div className="flex overflow-x-auto no-scrollbar sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl max-w-full">
                 <button
                   type="button"
                   onClick={() => setScoreMode('gabungan')}
-                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                     scoreMode === 'gabungan'
-                      ? 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -615,9 +626,9 @@ export function RaporPtsView({
                 <button
                   type="button"
                   onClick={() => setScoreMode('pts_murni')}
-                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                     scoreMode === 'pts_murni'
-                      ? 'bg-white text-slate-900 shadow-xs'
+                      ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -703,13 +714,14 @@ export function RaporPtsView({
             </button>
           </div>
         )}
+        </div>
       </div>
 
       {/* Attendance & Homeroom Note Editor for Selected Student */}
       {currentReport && (
         <form
           onSubmit={handleSaveStudentMeta}
-          className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3 no-print"
+          className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-2xs no-print"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
@@ -725,7 +737,7 @@ export function RaporPtsView({
                 <button
                   type="button"
                   onClick={onOpenAbsensiWali}
-                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 whitespace-nowrap"
                 >
                   <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
                   <span>Absen Massal</span>
@@ -734,7 +746,7 @@ export function RaporPtsView({
               <button
                 type="button"
                 onClick={handleGenerateCatatan}
-                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 whitespace-nowrap"
+                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-violet-800 bg-violet-50 border border-violet-200 rounded-xl hover:bg-violet-100 whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>Catatan Otomatis</span>

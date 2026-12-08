@@ -623,16 +623,21 @@ export function MasterDataView({
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Master Data Kurikulum &amp; Siswa
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Kelola daftar siswa resmi per kelas, mata pelajaran, guru pengampu, dan KKTP.
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="hidden sm:flex w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-xs items-center justify-center shrink-0">
+            <Database className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Master Data Kurikulum &amp; Siswa
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Kelola daftar siswa resmi per kelas, mata pelajaran, guru pengampu, dan KKTP.
+            </p>
+          </div>
         </div>
 
-        <div className="flex overflow-x-auto no-scrollbar sm:inline-flex sm:flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto w-full sm:w-auto max-w-full">
+        <div className="flex overflow-x-auto no-scrollbar sm:inline-flex sm:flex-wrap items-center gap-1 p-1 bg-white border border-slate-200/90 rounded-xl shadow-2xs self-start sm:self-auto w-full sm:w-auto max-w-full">
           {(
             [
               ['siswa', 'Siswa per Kelas'],
@@ -647,10 +652,10 @@ export function MasterDataView({
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 subTab === id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               {label}

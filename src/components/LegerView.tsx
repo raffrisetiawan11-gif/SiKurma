@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Printer, Search } from 'lucide-react';
+import { Download, FileSpreadsheet, Printer, Search } from 'lucide-react';
 import type { DatabaseState } from '../types/curriculum.ts';
 import {
   calculateClassLeger,
@@ -191,20 +191,25 @@ export function LegerView({
 
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Rekapitulasi &amp; Leger Nilai Kelas
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Akumulasi jumlah nilai, rata-rata per siswa, dan ketuntasan KKTP lintas seluruh mata pelajaran.
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="hidden sm:flex w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-xs items-center justify-center shrink-0">
+            <FileSpreadsheet className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Rekapitulasi &amp; Leger Nilai Kelas
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Akumulasi jumlah nilai, rata-rata per siswa, dan ketuntasan KKTP lintas seluruh mata pelajaran.
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => window.print()}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>Cetak Leger</span>
@@ -212,7 +217,7 @@ export function LegerView({
           <button
             type="button"
             onClick={handleExportLegerCSV}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 rounded-xl hover:from-indigo-700 hover:to-blue-700 shadow-xs transition-all whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Ekspor CSV</span>
@@ -221,7 +226,12 @@ export function LegerView({
       </div>
 
       {/* Controls Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 no-print">
+      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs no-print">
+        <div
+          aria-hidden="true"
+          className="h-1 w-full bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500"
+        />
+        <div className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-3">
           <div>
             <label
@@ -288,13 +298,13 @@ export function LegerView({
           <span className="text-xs font-medium text-slate-500">
             Sumber Skor Ditampilkan
           </span>
-          <div className="flex overflow-x-auto no-scrollbar sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
+          <div className="flex overflow-x-auto no-scrollbar sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl max-w-full">
             <button
               type="button"
               onClick={() => setScoreMode('akhir')}
-              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 scoreMode === 'akhir'
-                  ? 'bg-white text-slate-900 shadow-xs'
+                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -303,9 +313,9 @@ export function LegerView({
             <button
               type="button"
               onClick={() => setScoreMode('murni')}
-              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 scoreMode === 'murni'
-                  ? 'bg-white text-slate-900 shadow-xs'
+                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -314,15 +324,16 @@ export function LegerView({
             <button
               type="button"
               onClick={() => setScoreMode('pts')}
-              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 scoreMode === 'pts'
-                  ? 'bg-white text-slate-900 shadow-xs'
+                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               PTS / STS
             </button>
           </div>
+        </div>
         </div>
       </div>
 
@@ -412,15 +423,15 @@ export function LegerView({
       </div>
 
       {/* Leger Table (Desktop + Print) */}
-      <div className="hidden md:block print:block bg-white border border-slate-200 rounded-xl overflow-hidden print-unclip">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      <div className="hidden md:block print:block bg-white border border-slate-200/90 rounded-2xl print:rounded-none overflow-hidden shadow-2xs print:shadow-none print-unclip">
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-indigo-50/40 print:bg-white flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <div>
             Kelas <strong className="text-slate-900">{currentClass.nama}</strong> · Wali Kelas{' '}
             <strong className="text-slate-900">{currentClass.waliKelas}</strong> ·{' '}
             <span className="tabular-nums">{classStudents.length} Siswa</span>
           </div>
           {scoreMode === 'akhir' && hasAnyKatrol && (
-            <div className="text-teal-700 font-medium">
+            <div className="text-indigo-700 print:text-slate-700 font-medium">
               * Angka bertanda bintang menandakan nilai telah disesuaikan dengan Katrol Nilai
             </div>
           )}
@@ -429,7 +440,7 @@ export function LegerView({
         <div className="overflow-x-auto gradebook-scroll">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+              <tr className="bg-indigo-50/70 print:bg-slate-100 border-b border-slate-200 text-xs font-semibold text-indigo-950 print:text-slate-900">
                 <th className="py-3 px-3 w-10 text-center sticky left-0 z-20 bg-slate-50 border-r border-slate-200">
                   No
                 </th>

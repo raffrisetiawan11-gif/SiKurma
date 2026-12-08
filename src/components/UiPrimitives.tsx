@@ -24,31 +24,37 @@ export function ToastContainer({
       {toasts.map((toast) => {
         const icon =
           toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+            <div className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           ) : toast.type === 'error' ? (
-            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <div className="w-6 h-6 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
           ) : (
-            <Info className="w-4 h-4 text-slate-600 shrink-0" />
+            <div className="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+              <Info className="w-4 h-4" />
+            </div>
           );
 
         const borderClass =
           toast.type === 'success'
-            ? 'border-teal-200 bg-white'
+            ? 'border-emerald-200 bg-white'
             : toast.type === 'error'
-              ? 'border-red-200 bg-white'
-              : 'border-slate-200 bg-white';
+              ? 'border-rose-200 bg-white'
+              : 'border-sky-200 bg-white';
 
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-lg border shadow-sm text-sm text-slate-800 ${borderClass}`}
+            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-md text-sm text-slate-800 ${borderClass}`}
           >
-            <div className="mt-0.5">{icon}</div>
-            <p className="flex-1 leading-snug">{toast.text}</p>
+            <div>{icon}</div>
+            <p className="flex-1 leading-snug pt-0.5">{toast.text}</p>
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="text-slate-400 hover:text-slate-600 p-1.5 -mr-1 rounded focus-visible:outline-2 focus-visible:outline-teal-600"
+              className="text-slate-400 hover:text-slate-600 p-1.5 -mr-1 rounded-lg focus-visible:outline-2 focus-visible:outline-teal-600"
               aria-label="Tutup notifikasi"
             >
               <X className="w-4 h-4" />
@@ -88,17 +94,21 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-[1px] sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-xs sm:p-4"
       role="dialog"
       aria-modal="true"
     >
       <div
-        className={`w-full ${maxWidth} bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl shadow-lg overflow-hidden flex flex-col max-h-[92dvh] pb-safe`}
+        className={`w-full ${maxWidth} bg-white border border-slate-200 rounded-t-2xl sm:rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[92dvh] pb-safe`}
       >
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+        <div
+          aria-hidden="true"
+          className="h-1 w-full bg-gradient-to-r from-teal-500 via-sky-500 to-amber-400 shrink-0"
+        />
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
           <span className="w-10 h-1 rounded-full bg-slate-300" aria-hidden="true" />
         </div>
-        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 shrink-0">
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50/50 shrink-0">
           <div className="min-w-0">
             <h3 className="text-base font-semibold text-slate-900">{title}</h3>
             {subtitle && (
@@ -108,7 +118,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-1.5 -mr-2 sm:mr-0 rounded-lg hover:bg-slate-100 transition-colors shrink-0"
+            className="text-slate-400 hover:text-slate-700 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-1.5 -mr-2 sm:mr-0 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0"
             aria-label="Tutup dialog"
           >
             <X className="w-4 h-4" />
@@ -155,8 +165,8 @@ export function ConfirmDialog({
           onClick={onConfirm}
           className={`w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm font-medium text-white rounded-lg transition-colors whitespace-nowrap shrink-0 ${
             danger
-              ? 'bg-red-600 hover:bg-red-700'
-              : 'bg-teal-700 hover:bg-teal-800'
+              ? 'bg-rose-600 hover:bg-rose-700'
+              : 'bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-700 hover:to-sky-700'
           }`}
         >
           {confirmLabel}

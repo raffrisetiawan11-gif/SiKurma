@@ -244,20 +244,25 @@ export function KatrolView({
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Katrol Nilai Siswa
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Sesuaikan nilai akhir secara proporsional dengan tetap menyimpan nilai murni asli guru secara aman.
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="hidden sm:flex w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 to-purple-600 text-white shadow-xs items-center justify-center shrink-0">
+            <SlidersHorizontal className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Katrol Nilai Siswa
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Sesuaikan nilai akhir secara proporsional dengan tetap menyimpan nilai murni asli guru secara aman.
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportKatrol}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Ekspor Pratinjau CSV</span>
@@ -267,7 +272,7 @@ export function KatrolView({
             <button
               type="button"
               onClick={() => setConfirmResetOpen(true)}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
               <span>Reset ke Nilai Murni</span>
@@ -278,7 +283,7 @@ export function KatrolView({
             type="button"
             onClick={handleApply}
             disabled={applying || metrics.count === 0}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-400 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-purple-600 rounded-xl hover:from-violet-700 hover:to-purple-700 shadow-xs disabled:bg-none disabled:bg-slate-200 disabled:text-slate-400 transition-all whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal className="w-4 h-4 shrink-0" />
             <span>
@@ -291,7 +296,12 @@ export function KatrolView({
       {/* Class & Subject + Method Configuration */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Config Panel */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5">
+        <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+          <div
+            aria-hidden="true"
+            className="h-1 w-full bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500"
+          />
+          <div className="p-4 sm:p-5 space-y-5">
           <div className="space-y-3">
             <div>
               <label
@@ -349,10 +359,10 @@ export function KatrolView({
               <button
                 type="button"
                 onClick={() => setMetode('linear')}
-                className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                className={`w-full text-left p-3 rounded-xl border transition-colors ${
                   metode === 'linear'
-                    ? 'border-teal-600 bg-teal-50/50'
-                    : 'border-slate-200 hover:border-slate-300'
+                    ? 'border-violet-500 bg-violet-50/70'
+                    : 'border-slate-200 hover:border-violet-200'
                 }`}
               >
                 <p className="text-sm font-semibold text-slate-900">
@@ -366,10 +376,10 @@ export function KatrolView({
               <button
                 type="button"
                 onClick={() => setMetode('offset')}
-                className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                className={`w-full text-left p-3 rounded-xl border transition-colors ${
                   metode === 'offset'
-                    ? 'border-teal-600 bg-teal-50/50'
-                    : 'border-slate-200 hover:border-slate-300'
+                    ? 'border-violet-500 bg-violet-50/70'
+                    : 'border-slate-200 hover:border-violet-200'
                 }`}
               >
                 <p className="text-sm font-semibold text-slate-900">
@@ -383,10 +393,10 @@ export function KatrolView({
               <button
                 type="button"
                 onClick={() => setMetode('kktp_floor')}
-                className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                className={`w-full text-left p-3 rounded-xl border transition-colors ${
                   metode === 'kktp_floor'
-                    ? 'border-teal-600 bg-teal-50/50'
-                    : 'border-slate-200 hover:border-slate-300'
+                    ? 'border-violet-500 bg-violet-50/70'
+                    : 'border-slate-200 hover:border-violet-200'
                 }`}
               >
                 <p className="text-sm font-semibold text-slate-900">
@@ -518,53 +528,66 @@ export function KatrolView({
               </div>
             )}
           </div>
+          </div>
         </div>
 
         {/* Right Live Preview Table */}
         <div className="lg:col-span-8 space-y-4">
           {/* Before/After 4-metric bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <p className="text-xs text-slate-500">Rata-Rata Kelas</p>
-              <p className="font-mono text-base font-semibold text-slate-900 mt-1 tabular-nums">
-                {metrics.avgBefore.toFixed(1)} →{' '}
-                <span className="text-teal-700">
-                  {metrics.avgAfter.toFixed(1)}
-                </span>
-              </p>
+            <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+              <div aria-hidden="true" className="h-1 w-full bg-sky-500" />
+              <div className="p-3.5 sm:p-4">
+                <p className="text-xs text-slate-500">Rata-Rata Kelas</p>
+                <p className="font-mono text-base font-bold text-slate-900 mt-1 tabular-nums">
+                  {metrics.avgBefore.toFixed(1)} →{' '}
+                  <span className="text-sky-700">
+                    {metrics.avgAfter.toFixed(1)}
+                  </span>
+                </p>
+              </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <p className="text-xs text-slate-500">Tuntas KKTP ({currentSubject.kktp})</p>
-              <p className="font-mono text-base font-semibold text-slate-900 mt-1 tabular-nums">
-                {metrics.tuntasBefore} →{' '}
-                <span className="text-teal-700">
-                  {metrics.tuntasAfter}/{metrics.count}
-                </span>
-              </p>
+            <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+              <div aria-hidden="true" className="h-1 w-full bg-emerald-500" />
+              <div className="p-3.5 sm:p-4">
+                <p className="text-xs text-slate-500">Tuntas KKTP ({currentSubject.kktp})</p>
+                <p className="font-mono text-base font-bold text-slate-900 mt-1 tabular-nums">
+                  {metrics.tuntasBefore} →{' '}
+                  <span className="text-emerald-700">
+                    {metrics.tuntasAfter}/{metrics.count}
+                  </span>
+                </p>
+              </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <p className="text-xs text-slate-500">Nilai Terendah</p>
-              <p className="font-mono text-base font-semibold text-slate-900 mt-1 tabular-nums">
-                {metrics.minBefore !== null ? metrics.minBefore.toFixed(1) : '—'} →{' '}
-                <span className="text-teal-700">
-                  {metrics.minAfter !== null ? metrics.minAfter.toFixed(1) : '—'}
-                </span>
-              </p>
+            <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+              <div aria-hidden="true" className="h-1 w-full bg-amber-500" />
+              <div className="p-3.5 sm:p-4">
+                <p className="text-xs text-slate-500">Nilai Terendah</p>
+                <p className="font-mono text-base font-bold text-slate-900 mt-1 tabular-nums">
+                  {metrics.minBefore !== null ? metrics.minBefore.toFixed(1) : '—'} →{' '}
+                  <span className="text-amber-700">
+                    {metrics.minAfter !== null ? metrics.minAfter.toFixed(1) : '—'}
+                  </span>
+                </p>
+              </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <p className="text-xs text-slate-500">Nilai Tertinggi</p>
-              <p className="font-mono text-base font-semibold text-slate-900 mt-1 tabular-nums">
-                {metrics.maxBefore !== null ? metrics.maxBefore.toFixed(1) : '—'} →{' '}
-                <span className="text-teal-700">
-                  {metrics.maxAfter !== null ? metrics.maxAfter.toFixed(1) : '—'}
-                </span>
-              </p>
+            <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+              <div aria-hidden="true" className="h-1 w-full bg-violet-500" />
+              <div className="p-3.5 sm:p-4">
+                <p className="text-xs text-slate-500">Nilai Tertinggi</p>
+                <p className="font-mono text-base font-bold text-slate-900 mt-1 tabular-nums">
+                  {metrics.maxBefore !== null ? metrics.maxBefore.toFixed(1) : '—'} →{' '}
+                  <span className="text-violet-700">
+                    {metrics.maxAfter !== null ? metrics.maxAfter.toFixed(1) : '—'}
+                  </span>
+                </p>
+              </div>
             </div>
           </div>
 
           {/* Preview Comparison Table */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
+          <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+            <div className="px-5 py-3.5 border-b border-slate-200 bg-violet-50/40 flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-800">
                 Pratinjau Perbandingan Nilai Murni vs Katrol · Kelas{' '}
                 {currentClass.nama}

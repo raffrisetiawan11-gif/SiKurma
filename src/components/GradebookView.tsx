@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpenCheck,
   CheckCircle2,
   ChevronDown,
   ClipboardPaste,
@@ -816,13 +817,18 @@ export function GradebookView({
 
       {/* Header & Actions */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 no-print">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Input Nilai Formatif &amp; Sumatif
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Guru pengampu tinggal mengisi nilai berdasarkan daftar siswa resmi per kelas.
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="hidden sm:flex w-11 h-11 rounded-xl bg-gradient-to-br from-sky-600 to-cyan-600 text-white shadow-xs items-center justify-center shrink-0">
+            <BookOpenCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Input Nilai Formatif &amp; Sumatif
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Guru pengampu tinggal mengisi nilai berdasarkan daftar siswa resmi per kelas.
+            </p>
+          </div>
         </div>
 
         {/* Mobile Compact Actions */}
@@ -830,7 +836,7 @@ export function GradebookView({
           <button
             type="button"
             onClick={handleOpenNewAssessment}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg active:bg-slate-50 whitespace-nowrap"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-xl active:bg-sky-100 whitespace-nowrap"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>Tambah Asesmen</span>
@@ -840,10 +846,10 @@ export function GradebookView({
             type="button"
             onClick={() => void handleSave(false)}
             disabled={saving || !hasUnsavedChanges}
-            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all whitespace-nowrap ${
               hasUnsavedChanges
-                ? 'bg-teal-700 text-white active:bg-teal-800'
-                : 'bg-slate-100 text-slate-600 cursor-default'
+                ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs active:opacity-90'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
             }`}
           >
             <Save className="w-4 h-4 shrink-0" />
@@ -868,10 +874,10 @@ export function GradebookView({
                 !isSubmitted,
               );
             }}
-            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap ${
               isSubmitted
-                ? 'bg-white border-teal-600 text-teal-700'
-                : 'bg-slate-900 border-slate-900 text-white'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : 'bg-gradient-to-r from-indigo-600 to-violet-600 border-transparent text-white shadow-xs'
             }`}
           >
             {isSubmitted ? (
@@ -967,7 +973,7 @@ export function GradebookView({
           <button
             type="button"
             onClick={handleOpenNewAssessment}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Tambah Asesmen</span>
@@ -980,9 +986,9 @@ export function GradebookView({
                 setPasteTargetColId(orderedCols[0].id);
                 setPasteModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <ClipboardPaste className="w-4 h-4" />
+              <ClipboardPaste className="w-4 h-4 text-slate-500" />
               <span>Tempel Excel</span>
             </button>
           )}
@@ -990,16 +996,16 @@ export function GradebookView({
           <button
             type="button"
             onClick={handlePrintGradebook}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 text-slate-500" />
             <span>Cetak</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportPDF}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
           >
             <FileDown className="w-4 h-4" />
             <span>Unduh PDF</span>
@@ -1008,7 +1014,7 @@ export function GradebookView({
           <button
             type="button"
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
             <span>Ekspor CSV</span>
@@ -1018,10 +1024,10 @@ export function GradebookView({
             type="button"
             onClick={() => void handleSave(false)}
             disabled={saving || !hasUnsavedChanges}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 ${
               hasUnsavedChanges
-                ? 'bg-teal-700 text-white hover:bg-teal-800'
-                : 'bg-slate-100 text-slate-600 cursor-default'
+                ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white hover:from-teal-700 hover:to-sky-700 shadow-xs'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
             }`}
           >
             <Save className="w-4 h-4" />
@@ -1046,10 +1052,10 @@ export function GradebookView({
                 !isSubmitted,
               );
             }}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
               isSubmitted
-                ? 'bg-white border-teal-600 text-teal-700 hover:bg-teal-50'
-                : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-gradient-to-r from-indigo-600 to-violet-600 border-transparent text-white hover:from-indigo-700 hover:to-violet-700 shadow-xs'
             }`}
           >
             {isSubmitted ? (
@@ -1068,7 +1074,12 @@ export function GradebookView({
       </div>
 
       {/* Selector Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 no-print">
+      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs no-print">
+        <div
+          aria-hidden="true"
+          className="h-1 w-full bg-gradient-to-r from-sky-500 via-cyan-500 to-emerald-500"
+        />
+        <div className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           <div className="sm:w-48">
             <label
@@ -1126,19 +1137,19 @@ export function GradebookView({
           <button
             type="button"
             onClick={handleOpenWeightsModal}
-            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-800 hover:text-teal-900 border border-slate-200 hover:border-teal-200 transition-colors cursor-pointer"
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-colors cursor-pointer font-medium"
             title="Klik untuk mengedit KKTP mata pelajaran ini"
           >
             <span>
-              KKTP: <strong className="font-mono text-slate-900">{currentSubject.kktp}</strong>
+              KKTP: <strong className="font-mono text-amber-950">{currentSubject.kktp}</strong>
             </span>
-            <Pencil className="w-3 h-3 text-slate-500 shrink-0" />
+            <Pencil className="w-3 h-3 text-amber-700 shrink-0" />
           </button>
           <span aria-hidden="true">·</span>
           <button
             type="button"
             onClick={handleOpenWeightsModal}
-            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50/70 hover:bg-teal-100/80 text-teal-900 border border-teal-200/80 transition-colors cursor-pointer"
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 transition-colors cursor-pointer font-medium"
             title="Klik untuk mengatur bobot Formatif, LM, PTS, dan SAS mata pelajaran ini"
           >
             <span>
@@ -1147,7 +1158,7 @@ export function GradebookView({
               {currentSubject.bobotSumatifTengah ?? 0}% / SAS{' '}
               {currentSubject.bobotSumatifAkhir}%
             </span>
-            <SlidersHorizontal className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-sky-700 shrink-0" />
           </button>
           <span aria-hidden="true">·</span>
           <span>
@@ -1158,7 +1169,7 @@ export function GradebookView({
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            Tuntas: <strong className="text-teal-700">{classStats.tuntas}/{classStudents.length}</strong>
+            Tuntas: <strong className="text-emerald-700">{classStats.tuntas}/{classStudents.length}</strong>
           </span>
           <label className="inline-flex items-center gap-1.5 sm:ml-2 cursor-pointer select-none min-h-[36px] sm:min-h-0">
             <input
@@ -1169,6 +1180,7 @@ export function GradebookView({
             />
             <span>Deskripsi TP</span>
           </label>
+        </div>
         </div>
       </div>
 
@@ -1500,7 +1512,7 @@ export function GradebookView({
       {/* Floating Mobile Auto-Save Bar while changes are queued */}
       {hasUnsavedChanges && (
         <div className="md:hidden fixed bottom-16 inset-x-3 z-20 no-print">
-          <div className="bg-slate-900 text-white rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="bg-gradient-to-r from-slate-900 to-sky-950 text-white rounded-xl shadow-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
             <span className="text-xs font-medium leading-snug">
               {saving
                 ? 'Menyimpan otomatis ke cloud...'
@@ -1510,7 +1522,7 @@ export function GradebookView({
               type="button"
               onClick={() => void handleSave(false)}
               disabled={saving}
-              className="min-h-[40px] px-4 py-1.5 text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-4 py-1.5 text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-white rounded-lg whitespace-nowrap shrink-0"
             >
               {saving ? 'Menyimpan...' : 'Simpan Sekarang'}
             </button>
@@ -1519,7 +1531,7 @@ export function GradebookView({
       )}
 
       {/* Spreadsheet Gradebook (Desktop Interactive Screen) */}
-      <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden print:hidden">
+      <div className="hidden md:block bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs print:hidden">
         {classStudents.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             Belum ada siswa di Kelas {currentClass.nama}. Tambahkan siswa melalui menu Master Data.
@@ -1532,14 +1544,14 @@ export function GradebookView({
                 <tr className="bg-slate-100/80 border-b border-slate-200 text-xs font-semibold text-slate-700">
                   <th
                     colSpan={3}
-                    className="py-2 px-4 border-r border-slate-200 sticky left-0 z-20 bg-slate-100"
+                    className="py-2.5 px-4 border-r border-slate-200 sticky left-0 z-20 bg-slate-100"
                   >
                     Data Siswa · Kelas {currentClass.nama}
                   </th>
                   {formatifCols.length > 0 && (
                     <th
                       colSpan={formatifCols.length}
-                      className="py-2 px-3 text-center border-r border-slate-200 text-teal-800 bg-teal-50/60"
+                      className="py-2.5 px-3 text-center border-r border-emerald-200 text-emerald-900 bg-emerald-50"
                     >
                       Asesmen Formatif ({currentSubject.bobotFormatif}%)
                     </th>
@@ -1547,7 +1559,7 @@ export function GradebookView({
                   {sumatifLmCols.length > 0 && (
                     <th
                       colSpan={sumatifLmCols.length}
-                      className="py-2 px-3 text-center border-r border-slate-200 text-slate-800 bg-slate-100"
+                      className="py-2.5 px-3 text-center border-r border-sky-200 text-sky-900 bg-sky-50"
                     >
                       Sumatif Lingkup Materi ({currentSubject.bobotSumatifLM}%)
                     </th>
@@ -1555,7 +1567,7 @@ export function GradebookView({
                   {sumatifTengahCols.length > 0 && (
                     <th
                       colSpan={sumatifTengahCols.length}
-                      className="py-2 px-3 text-center border-r border-slate-200 text-amber-900 bg-amber-50/70"
+                      className="py-2.5 px-3 text-center border-r border-amber-200 text-amber-900 bg-amber-50"
                     >
                       Tengah Semester / PTS ({currentSubject.bobotSumatifTengah ?? 0}%)
                     </th>
@@ -1563,24 +1575,24 @@ export function GradebookView({
                   {sumatifAkhirCols.length > 0 && (
                     <th
                       colSpan={sumatifAkhirCols.length}
-                      className="py-2 px-3 text-center border-r border-slate-200 text-slate-800 bg-slate-200/60"
+                      className="py-2.5 px-3 text-center border-r border-indigo-200 text-indigo-900 bg-indigo-50"
                     >
                       Sumatif Akhir ({currentSubject.bobotSumatifAkhir}%)
                     </th>
                   )}
                   {orderedCols.length === 0 && (
-                    <th className="py-2 px-4 text-center border-r border-slate-200 text-slate-500">
+                    <th className="py-2.5 px-4 text-center border-r border-slate-200 text-slate-500">
                       Belum ada kolom asesmen
                     </th>
                   )}
                   <th
                     colSpan={classStats.hasKatrol ? 6 : 5}
-                    className="py-2 px-4 text-center bg-slate-100"
+                    className="py-2.5 px-4 text-center bg-teal-50/80 text-teal-900"
                   >
                     Rekap & Capaian Kurikulum Merdeka
                   </th>
                   {showDeskripsi && (
-                    <th className="py-2 px-4 bg-slate-100 border-l border-slate-200 min-w-[260px]">
+                    <th className="py-2.5 px-4 bg-teal-50/80 text-teal-900 border-l border-teal-200 min-w-[260px]">
                       Deskripsi Capaian Kompetensi
                     </th>
                   )}

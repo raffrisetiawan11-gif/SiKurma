@@ -1,10 +1,14 @@
 import React, { useMemo } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Clock,
+  LayoutGrid,
   Minus,
   SlidersHorizontal,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
 import type {
   ActiveTab,
@@ -13,6 +17,16 @@ import type {
   UserAccount,
 } from '../types/curriculum.ts';
 import { calculateStudentSubjectSummary } from '../utils/calculations.ts';
+
+const SUBJECT_TILE_PALETTES = [
+  'bg-teal-100 text-teal-800 border-teal-200',
+  'bg-sky-100 text-sky-800 border-sky-200',
+  'bg-indigo-100 text-indigo-800 border-indigo-200',
+  'bg-amber-100 text-amber-800 border-amber-200',
+  'bg-rose-100 text-rose-800 border-rose-200',
+  'bg-emerald-100 text-emerald-800 border-emerald-200',
+  'bg-violet-100 text-violet-800 border-violet-200',
+];
 
 interface DashboardViewProps {
   db: DatabaseState;
@@ -114,98 +128,157 @@ export function DashboardView({
     currentUser?.role !== 'guru' ||
     (currentUser.subjectIds ?? []).includes(subjectId);
 
+  const completionPct =
+    stats.totalPairs > 0
+      ? Math.round((stats.submittedPairs / stats.totalPairs) * 100)
+      : 0;
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            {roleMode === 'kurikulum'
-              ? 'Pemantauan Pengumpulan Nilai Kurikulum Merdeka'
-              : 'Beranda Penilaian Guru Mata Pelajaran'}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onNavigateTab('rekap_leger')}
-            className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 text-center"
-          >
-            Lihat Rekap Leger
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('input_nilai')}
-            className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 text-center"
-          >
-            Input Nilai Mapel
-          </button>
+    <div className="space-y-6 sm:space-y-8">
+      {/* Vibrant Welcome Banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-teal-700 via-cyan-700 to-sky-700 text-white p-5 sm:p-7 shadow-sm">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/10 blur-2xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-24 -bottom-16 w-48 h-48 rounded-full bg-amber-300/15 blur-2xl"
+        />
+        <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
+              {roleMode === 'kurikulum'
+                ? 'Pemantauan Pengumpulan Nilai Kurikulum Merdeka'
+                : 'Beranda Penilaian Guru Mata Pelajaran'}
+            </h1>
+            <p className="text-xs sm:text-sm text-cyan-100 mt-1.5">
+              {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('rekap_leger')}
+              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
+            >
+              Lihat Rekap Leger
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('input_nilai')}
+              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-teal-800 bg-white hover:bg-teal-50 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 text-center"
+            >
+              Input Nilai Mapel
+            </button>
+          </div>
         </div>
       </div>
 
       {/* 4-column metric strip */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Master Siswa Terdaftar</p>
-          <p className="font-mono text-xl sm:text-2xl font-semibold text-slate-900 mt-1.5 sm:mt-2 tabular-nums">
-            {stats.totalStudents}
-          </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
-            {stats.totalClasses} rombongan belajar
-          </p>
+        <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-sky-500 to-cyan-400" />
+          <div className="p-3.5 sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500">Master Siswa Terdaftar</p>
+              <span className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="font-mono text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+              {stats.totalStudents}
+            </p>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
+              {stats.totalClasses} rombongan belajar
+            </p>
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Mata Pelajaran Aktif</p>
-          <p className="font-mono text-xl sm:text-2xl font-semibold text-slate-900 mt-1.5 sm:mt-2 tabular-nums">
-            {stats.totalSubjects}
-          </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
-            Formatif &amp; Sumatif
-          </p>
+        <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-indigo-500 to-violet-400" />
+          <div className="p-3.5 sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500">Mata Pelajaran Aktif</p>
+              <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="font-mono text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+              {stats.totalSubjects}
+            </p>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
+              Formatif &amp; Sumatif
+            </p>
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Setoran Terkumpul</p>
-          <p className="font-mono text-xl sm:text-2xl font-semibold text-teal-700 mt-1.5 sm:mt-2 tabular-nums">
-            {stats.submittedPairs} / {stats.totalPairs}
-          </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
-            {stats.totalPairs > 0
-              ? `${Math.round((stats.submittedPairs / stats.totalPairs) * 100)}% paket kelas selesai`
-              : 'Belum ada paket kelas'}
-          </p>
+        <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-400" />
+          <div className="p-3.5 sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500">Setoran Terkumpul</p>
+              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="font-mono text-xl sm:text-2xl font-bold text-emerald-700 mt-1.5 tabular-nums">
+              {stats.submittedPairs} / {stats.totalPairs}
+            </p>
+            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
+              {stats.totalPairs > 0
+                ? `${completionPct}% paket kelas selesai`
+                : 'Belum ada paket kelas'}
+            </p>
+          </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Rata-Rata Terinput</p>
-          <p className="font-mono text-xl sm:text-2xl font-semibold text-slate-900 mt-1.5 sm:mt-2 tabular-nums">
-            {stats.overallAvg !== null ? stats.overallAvg.toFixed(1) : '—'}
-          </p>
-          <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
-            Akumulasi nilai akhir
-          </p>
+        <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-amber-500 to-orange-400" />
+          <div className="p-3.5 sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500">Rata-Rata Terinput</p>
+              <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <TrendingUp className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="font-mono text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+              {stats.overallAvg !== null ? stats.overallAvg.toFixed(1) : '—'}
+            </p>
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
+              Akumulasi nilai akhir
+            </p>
+          </div>
         </div>
       </div>
 
       {/* Submission Matrix */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Matriks Status Penilaian Guru Mapel per Kelas
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Ketuk kelas pada mata pelajaran untuk langsung mengisi atau memeriksa nilai.
-            </p>
+      <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50/90 to-sky-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-start gap-3">
+            <span className="hidden sm:flex w-9 h-9 rounded-xl bg-sky-100 text-sky-700 items-center justify-center shrink-0">
+              <LayoutGrid className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900">
+                Matriks Status Penilaian Guru Mapel per Kelas
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Ketuk kelas pada mata pelajaran untuk langsung mengisi atau memeriksa nilai.
+              </p>
+            </div>
           </div>
           {roleMode === 'kurikulum' && (
             <button
               type="button"
               onClick={() => onNavigateTab('katrol_nilai')}
-              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-xs font-medium text-violet-700 border border-violet-200 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Buka Katrol Nilai</span>
@@ -215,27 +288,32 @@ export function DashboardView({
 
         {/* Mobile Subject Card List */}
         <div className="md:hidden divide-y divide-slate-200">
-          {stats.matrix.map(({ subject, classCells }) => {
+          {stats.matrix.map(({ subject, classCells }, subIdx) => {
             const allowed = canAccessSubject(subject.id);
+            const tilePalette =
+              SUBJECT_TILE_PALETTES[subIdx % SUBJECT_TILE_PALETTES.length];
             return (
               <div key={subject.id} className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="font-medium text-sm text-slate-900 truncate">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold shrink-0 ${tilePalette}`}
+                    >
+                      {subject.kode}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-slate-900 truncate">
                         {subject.nama}
                       </p>
-                      {currentUser?.role === 'guru' && allowed && (
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-                          Mapel Anda
-                        </span>
-                      )}
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        {subject.guruPengampu}
+                        {currentUser?.role === 'guru' && allowed
+                          ? ' · Mapel Anda'
+                          : ''}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5 truncate">
-                      {subject.kode} · {subject.guruPengampu}
-                    </p>
                   </div>
-                  <span className="text-xs font-mono text-slate-600 tabular-nums shrink-0">
+                  <span className="text-xs font-mono font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md tabular-nums shrink-0">
                     KKTP {subject.kktp}
                   </span>
                 </div>
@@ -243,7 +321,7 @@ export function DashboardView({
                 <div className="grid grid-cols-2 gap-2">
                   {classCells.map((cell) => {
                     const statusIcon = cell.isSubmitted ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     ) : cell.filledStudents > 0 ? (
                       <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                     ) : (
@@ -257,10 +335,18 @@ export function DashboardView({
                         : 'Belum diisi';
 
                     const statusColor = cell.isSubmitted
-                      ? 'text-teal-700'
+                      ? 'text-emerald-700'
                       : cell.filledStudents > 0
                         ? 'text-amber-700'
                         : 'text-slate-500';
+
+                    const cellSurface = !allowed
+                      ? 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
+                      : cell.isSubmitted
+                        ? 'border-emerald-200 bg-emerald-50/60 active:bg-emerald-100/60'
+                        : cell.filledStudents > 0
+                          ? 'border-amber-200 bg-amber-50/60 active:bg-amber-100/60'
+                          : 'border-slate-200 bg-white hover:border-sky-300 active:bg-sky-50/50';
 
                     return (
                       <button
@@ -272,11 +358,7 @@ export function DashboardView({
                             onNavigateToGradebook(cell.classId, subject.id);
                           }
                         }}
-                        className={`min-h-[44px] text-left p-2.5 rounded-lg border transition-colors ${
-                          allowed
-                            ? 'border-slate-200 active:bg-teal-50/50 hover:border-teal-400'
-                            : 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
-                        }`}
+                        className={`min-h-[44px] text-left p-2.5 rounded-xl border transition-colors ${cellSurface}`}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-semibold text-slate-900">
@@ -321,29 +403,36 @@ export function DashboardView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm">
-              {stats.matrix.map(({ subject, classCells }) => {
+              {stats.matrix.map(({ subject, classCells }, subIdx) => {
                 const allowed = canAccessSubject(subject.id);
+                const tilePalette =
+                  SUBJECT_TILE_PALETTES[subIdx % SUBJECT_TILE_PALETTES.length];
                 return (
-                  <tr key={subject.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={subject.id} className="hover:bg-sky-50/30 transition-colors">
                     <td className="py-3.5 px-6 align-top">
-                      <div className="flex items-center gap-1.5">
-                        <p className="font-medium text-slate-900">{subject.nama}</p>
-                        {currentUser?.role === 'guru' && allowed && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-                            Mapel Anda
-                          </span>
-                        )}
+                      <div className="flex items-start gap-3">
+                        <span
+                          className={`mt-0.5 px-2 py-1 rounded-lg border font-mono text-[11px] font-bold shrink-0 ${tilePalette}`}
+                        >
+                          {subject.kode}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">{subject.nama}</p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {subject.guruPengampu}
+                            {currentUser?.role === 'guru' && allowed
+                              ? ' · Mapel Anda'
+                              : ''}
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {subject.kode} · {subject.guruPengampu}
-                      </p>
                     </td>
-                    <td className="py-3.5 px-4 text-right align-top font-mono text-xs text-slate-600 tabular-nums">
+                    <td className="py-3.5 px-4 text-right align-top font-mono text-xs font-semibold text-amber-800 tabular-nums">
                       {subject.kktp}
                     </td>
                     {classCells.map((cell) => {
                       const statusIcon = cell.isSubmitted ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       ) : cell.filledStudents > 0 ? (
                         <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       ) : (
@@ -357,10 +446,18 @@ export function DashboardView({
                           : 'Belum diisi';
 
                       const statusColor = cell.isSubmitted
-                        ? 'text-teal-700'
+                        ? 'text-emerald-700'
                         : cell.filledStudents > 0
                           ? 'text-amber-700'
                           : 'text-slate-500';
+
+                      const cellSurface = !allowed
+                        ? 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
+                        : cell.isSubmitted
+                          ? 'border-emerald-200 bg-emerald-50/55 hover:border-emerald-400 hover:bg-emerald-50'
+                          : cell.filledStudents > 0
+                            ? 'border-amber-200 bg-amber-50/55 hover:border-amber-400 hover:bg-amber-50'
+                            : 'border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/40';
 
                       return (
                         <td key={cell.classId} className="py-3 px-4 align-top">
@@ -372,21 +469,17 @@ export function DashboardView({
                                 onNavigateToGradebook(cell.classId, subject.id);
                               }
                             }}
-                            className={`w-full text-left p-2.5 rounded-lg border transition-colors group ${
-                              allowed
-                                ? 'border-slate-200 hover:border-teal-400 hover:bg-teal-50/30'
-                                : 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
-                            }`}
+                            className={`w-full text-left p-2.5 rounded-xl border transition-colors group ${cellSurface}`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusColor}`}
+                                className={`inline-flex items-center gap-1.5 text-xs font-semibold ${statusColor}`}
                               >
                                 {statusIcon}
                                 <span>{statusText}</span>
                               </span>
                               {allowed && (
-                                <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-700 transition-colors" />
+                                <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-sky-600 transition-colors" />
                               )}
                             </div>
                             <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500 tabular-nums">
@@ -414,21 +507,26 @@ export function DashboardView({
       </section>
 
       {/* Recent Katrol Logs */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Riwayat Katrol Nilai Terbaru
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Catatan penyesuaian nilai akhir siswa yang tetap menjaga nilai murni asli.
-            </p>
+      <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50/90 to-violet-50/40 flex items-center justify-between gap-2">
+          <div className="flex items-start gap-3">
+            <span className="hidden sm:flex w-9 h-9 rounded-xl bg-violet-100 text-violet-700 items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900">
+                Riwayat Katrol Nilai Terbaru
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Catatan penyesuaian nilai akhir siswa yang tetap menjaga nilai murni asli.
+              </p>
+            </div>
           </div>
           {roleMode === 'kurikulum' && (
             <button
               type="button"
               onClick={() => onNavigateTab('katrol_nilai')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-xs font-medium text-violet-700 whitespace-nowrap shrink-0 transition-colors"
             >
               Kelola Katrol
             </button>
@@ -457,7 +555,7 @@ export function DashboardView({
               return (
                 <div
                   key={log.id}
-                  className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+                  className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm hover:bg-violet-50/20 transition-colors"
                 >
                   <div>
                     <p className="font-medium text-slate-900">
@@ -471,7 +569,7 @@ export function DashboardView({
                   </div>
                   <div className="text-xs text-slate-600 font-mono tabular-nums shrink-0">
                     Rata-rata {log.avgBefore.toFixed(1)} →{' '}
-                    <span className="font-semibold text-teal-700">
+                    <span className="font-semibold text-emerald-700">
                       {log.avgAfter.toFixed(1)}
                     </span>
                   </div>

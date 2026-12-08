@@ -34,20 +34,77 @@ const NAV_ITEMS: Array<{
   id: ActiveTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  activeBg: string;
+  activeText: string;
+  iconBg: string;
+  iconActiveBg: string;
   kurikulumOnly?: boolean;
 }> = [
-  { id: 'dashboard', label: 'Beranda & Pantau', icon: LayoutDashboard },
-  { id: 'input_nilai', label: 'Input Nilai Guru', icon: BookOpenCheck },
-  { id: 'rekap_leger', label: 'Rekap & Leger', icon: FileSpreadsheet },
-  { id: 'absensi_wali', label: 'Absensi & Wali Kelas', icon: CalendarCheck2 },
-  { id: 'rapor_pts', label: 'Rapor Tengah Sem.', icon: FileText },
+  {
+    id: 'dashboard',
+    label: 'Beranda & Pantau',
+    icon: LayoutDashboard,
+    activeBg: 'bg-teal-50 border-teal-200',
+    activeText: 'text-teal-900',
+    iconBg: 'bg-teal-50 text-teal-600',
+    iconActiveBg: 'bg-teal-600 text-white',
+  },
+  {
+    id: 'input_nilai',
+    label: 'Input Nilai Guru',
+    icon: BookOpenCheck,
+    activeBg: 'bg-sky-50 border-sky-200',
+    activeText: 'text-sky-900',
+    iconBg: 'bg-sky-50 text-sky-600',
+    iconActiveBg: 'bg-sky-600 text-white',
+  },
+  {
+    id: 'rekap_leger',
+    label: 'Rekap & Leger',
+    icon: FileSpreadsheet,
+    activeBg: 'bg-indigo-50 border-indigo-200',
+    activeText: 'text-indigo-900',
+    iconBg: 'bg-indigo-50 text-indigo-600',
+    iconActiveBg: 'bg-indigo-600 text-white',
+  },
+  {
+    id: 'absensi_wali',
+    label: 'Absensi & Wali Kelas',
+    icon: CalendarCheck2,
+    activeBg: 'bg-amber-50 border-amber-200',
+    activeText: 'text-amber-900',
+    iconBg: 'bg-amber-50 text-amber-600',
+    iconActiveBg: 'bg-amber-500 text-white',
+  },
+  {
+    id: 'rapor_pts',
+    label: 'Rapor Tengah Sem.',
+    icon: FileText,
+    activeBg: 'bg-rose-50 border-rose-200',
+    activeText: 'text-rose-900',
+    iconBg: 'bg-rose-50 text-rose-600',
+    iconActiveBg: 'bg-rose-600 text-white',
+  },
   {
     id: 'katrol_nilai',
     label: 'Katrol Nilai',
     icon: SlidersHorizontal,
+    activeBg: 'bg-violet-50 border-violet-200',
+    activeText: 'text-violet-900',
+    iconBg: 'bg-violet-50 text-violet-600',
+    iconActiveBg: 'bg-violet-600 text-white',
     kurikulumOnly: true,
   },
-  { id: 'master_data', label: 'Master Data', icon: Database, kurikulumOnly: true },
+  {
+    id: 'master_data',
+    label: 'Master Data',
+    icon: Database,
+    activeBg: 'bg-emerald-50 border-emerald-200',
+    activeText: 'text-emerald-900',
+    iconBg: 'bg-emerald-50 text-emerald-600',
+    iconActiveBg: 'bg-emerald-600 text-white',
+    kurikulumOnly: true,
+  },
 ];
 
 export function Sidebar({
@@ -68,27 +125,39 @@ export function Sidebar({
     (item) => !item.kurikulumOnly || effectiveRole === 'kurikulum',
   );
 
+  const displayName =
+    currentUser?.nama ||
+    (effectiveRole === 'kurikulum' ? config.wakaKurikulum : 'Guru Mapel');
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || 'SK';
+
   const sidebarBody = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200 w-64">
-      <div className="px-5 py-5 border-b border-slate-200 flex items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-teal-700 shrink-0" />
-            <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+    <div className="flex flex-col h-full bg-white border-r border-slate-200/90 w-64">
+      <div className="px-5 py-5 bg-gradient-to-br from-teal-700 via-cyan-700 to-sky-700 text-white flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
+              <BarChart3 className="w-4 h-4 text-white" />
+            </div>
+            <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
               SiKurma
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1 leading-snug">
+          <p className="text-xs font-medium text-teal-50 mt-2 leading-snug truncate">
             {config.namaSekolah}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
-            TA {config.tahunAjaran} · {config.semester}
+          <p className="text-[11px] text-cyan-100/90 mt-0.5 tabular-nums">
+            TA {config.tahunAjaran} · Sem. {config.semester}
           </p>
         </div>
         <button
           type="button"
           onClick={onCloseMobile}
-          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -mr-2 text-slate-500 hover:text-slate-700 rounded-lg"
+          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -mr-2 -mt-1 text-white/80 hover:text-white rounded-lg hover:bg-white/10"
           aria-label="Tutup menu"
         >
           <X className="w-5 h-5" />
@@ -100,13 +169,13 @@ export function Sidebar({
           <p className="text-xs font-medium text-slate-500 mb-2 px-1">
             Mode Akses Kerja
           </p>
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
             <button
               type="button"
               onClick={() => onChangeRoleMode('kurikulum')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 roleMode === 'kurikulum'
-                  ? 'bg-white text-slate-900 shadow-xs'
+                  ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -115,9 +184,9 @@ export function Sidebar({
             <button
               type="button"
               onClick={() => onChangeRoleMode('guru')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 roleMode === 'guru'
-                  ? 'bg-white text-slate-900 shadow-xs'
+                  ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -127,7 +196,7 @@ export function Sidebar({
         </div>
       )}
 
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Menu utama">
+      <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto" aria-label="Menu utama">
         {visibleItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -139,45 +208,52 @@ export function Sidebar({
                 onSelectTab(item.id);
                 onCloseMobile();
               }}
-              className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              className={`w-full min-h-[44px] flex items-center gap-3 px-2.5 py-2 text-sm font-medium rounded-xl border transition-all whitespace-nowrap shrink-0 ${
                 isActive
-                  ? 'bg-teal-50 text-teal-800'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? `${item.activeBg} ${item.activeText} font-semibold shadow-2xs`
+                  : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
-              <Icon
-                className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-teal-700' : 'text-slate-400'
+              <span
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  isActive ? item.iconActiveBg : item.iconBg
                 }`}
-              />
+              >
+                <Icon className="w-4 h-4" />
+              </span>
               <span className="truncate">{item.label}</span>
             </button>
           );
         })}
       </nav>
 
-      <div className="px-4 py-4 pb-safe border-t border-slate-200 text-xs text-slate-500 space-y-3">
-        <div>
-          <p className="font-semibold text-slate-800 truncate">
-            {currentUser?.nama ||
-              (effectiveRole === 'kurikulum'
-                ? config.wakaKurikulum
-                : 'Guru Mapel')}
-          </p>
-          <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5" title={currentUser?.email || ''}>
-            {currentUser?.email || (currentUser ? `@${currentUser.username}` : '')}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            {currentUser?.role === 'kurikulum'
-              ? 'Urusan Kurikulum'
-              : 'Guru Mapel'}
-          </p>
+      <div className="px-4 py-4 pb-safe border-t border-slate-200 bg-slate-50/70 text-xs text-slate-500 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-sky-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <p className="font-semibold text-slate-800 truncate">
+              {displayName}
+            </p>
+            <p
+              className="text-[11px] font-mono text-slate-400 truncate mt-0.5"
+              title={currentUser?.email || ''}
+            >
+              {currentUser?.email || (currentUser ? `@${currentUser.username}` : '')}
+            </p>
+            <p className="text-[11px] font-medium text-teal-700 mt-0.5">
+              {currentUser?.role === 'kurikulum'
+                ? 'Urusan Kurikulum'
+                : 'Guru Mapel'}
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={onLogout}
-          className="w-full min-h-[44px] lg:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 lg:py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors whitespace-nowrap"
+          className="w-full min-h-[44px] lg:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 lg:py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors whitespace-nowrap"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Keluar</span>
