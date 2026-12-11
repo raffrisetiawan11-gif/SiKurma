@@ -31,6 +31,13 @@ import {
 import { exportGradebookPDF } from '../utils/gradebookPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
 import {
+  canUserAccessClassSubject,
+  getAllowedClassesForUserSubject,
+  getAllowedSubjectsForUser,
+  resolveTeacherForClassSubject,
+  resolveValidClassSubjectPair,
+} from '../utils/teachingAssignments.ts';
+import {
   getMergedTpBankOptions,
   loadBankTpFromStorage,
   normalizeTingkatDigit,
@@ -107,25 +114,95 @@ export function GradebookView({
   onToggleSubmit,
   onUpdateSubjectWeights,
 }: GradebookViewProps) {
-  const allowedSubjects = useMemo(() => {
-    if (currentUser?.role === 'guru') {
-      return db.subjects.filter((s) => currentUser.subjectIds.includes(s.id));
-    }
-    return db.subjects;
-  }, [currentUser, db.subjects]);
+  const isGuruUser = currentUser?.role === 'guru';
 
+  const allowedSubjects = useMemo(
+    () => getAllowedSubjectsForUser(currentUser, db.subjects),
+    [currentUser, db.subjects],
+  );
+
+  const allowedClasses = useMemo(
+    () => getAllowedClassesForUserSubject(currentUser, db.classes),
+    [currentUser, db.classes],
+  );
+
+  // Ensure guru always lands on a valid (classId, subjectId) teaching pair
   useEffect(() => {
-    if (
-      currentUser?.role === 'guru' &&
-      allowedSubjects.length > 0 &&
-      !allowedSubjects.some((s) => s.id === selectedSubjectId)
-    ) {
-      onChangeSubject(allowedSubjects[0].id);
+    if (!isGuruUser || !currentUser) return;
+    if (allowedSubjects.length === 0 || allowedClasses.length === 0) return;
+    if (canUserAccessClassSubject(currentUser, selectedClassId, selectedSubjectId)) {
+      return;
     }
-  }, [allowedSubjects, currentUser, onChangeSubject, selectedSubjectId]);
+    const pair = resolveValidClassSubjectPair(
+      currentUser,
+      db.classes,
+      db.subjects,
+      selectedClassId,
+      selectedSubjectId,
+    );
+    if (pair.classId && pair.classId !== selectedClassId) {
+      onChangeClass(pair.classId);
+    }
+    if (pair.subjectId && pair.subjectId !== selectedSubjectId) {
+      onChangeSubject(pair.subjectId);
+    }
+  }, [
+    isGuruUser,
+    currentUser,
+    allowedSubjects.length,
+    allowedClasses.length,
+    db.classes,
+    db.subjects,
+    selectedClassId,
+    selectedSubjectId,
+    onChangeClass,
+    onChangeSubject,
+  ]);
 
-  const currentClass = db.classes.find((c) => c.id === selectedClassId);
+  const handleSelectClass = (nextClassId: string) => {
+    onChangeClass(nextClassId);
+    if (
+      isGuruUser &&
+      currentUser &&
+      !canUserAccessClassSubject(currentUser, nextClassId, selectedSubjectId)
+    ) {
+      const pair = resolveValidClassSubjectPair(
+        currentUser,
+        db.classes,
+        db.subjects,
+        nextClassId,
+        undefined,
+      );
+      if (pair.subjectId) onChangeSubject(pair.subjectId);
+    }
+  };
+
+  const handleSelectSubject = (nextSubjectId: string) => {
+    onChangeSubject(nextSubjectId);
+    if (
+      isGuruUser &&
+      currentUser &&
+      !canUserAccessClassSubject(currentUser, selectedClassId, nextSubjectId)
+    ) {
+      const pair = resolveValidClassSubjectPair(
+        currentUser,
+        db.classes,
+        db.subjects,
+        undefined,
+        nextSubjectId,
+      );
+      if (pair.classId) onChangeClass(pair.classId);
+    }
+  };
+
+  const currentClass = (isGuruUser ? allowedClasses : db.classes).find(
+    (c) => c.id === selectedClassId,
+  );
   const currentSubject = allowedSubjects.find((s) => s.id === selectedSubjectId);
+  const assignedTeacher = useMemo(() => {
+    if (!currentSubject || !currentClass) return null;
+    return resolveTeacherForClassSubject(db, currentSubject, currentClass.id);
+  }, [db, currentSubject, currentClass]);
 
   const classStudents = useMemo(
     () => getStudentsForClass(db.students, selectedClassId),
@@ -702,14 +779,14 @@ export function GradebookView({
     );
   }, [liveSummaries, mobileStudentSearch]);
 
-  if (currentUser?.role === 'guru' && allowedSubjects.length === 0) {
+  if (isGuruUser && (allowedSubjects.length === 0 || allowedClasses.length === 0)) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
         <p className="text-sm font-medium text-slate-900">
-          Belum Ada Mata Pelajaran yang Ditugaskan
+          Belum Ada Mata Pelajaran &amp; Kelas yang Ditugaskan
         </p>
         <p className="text-xs text-slate-500">
-          Hubungi Urusan Kurikulum agar mata pelajaran Anda ditambahkan pada akun @{currentUser.username} di menu Master Data → Akun Guru.
+          Hubungi Urusan Kurikulum agar mata pelajaran per kelas Anda ditambahkan pada akun @{currentUser.username} di menu Master Data → Akun Guru.
         </p>
       </div>
     );
@@ -735,12 +812,21 @@ export function GradebookView({
   const activeMobileFocusCol =
     orderedCols.find((c) => c.id === mobileFocusColId) ?? orderedCols[0] ?? null;
 
+  const effectiveTeacherName =
+    assignedTeacher?.nama || currentSubject.guruPengampu;
+  const effectiveTeacherNip =
+    assignedTeacher?.nip ?? currentSubject.nipGuru;
+
   const handleExportPDF = () => {
     if (!currentClass || !currentSubject) return;
     exportGradebookPDF({
       config: db.config,
       classroom: currentClass,
-      subject: currentSubject,
+      subject: {
+        ...currentSubject,
+        guruPengampu: effectiveTeacherName,
+        nipGuru: effectiveTeacherNip,
+      },
       orderedCols,
       rows: liveSummaries.map(({ student, summary }) => ({
         student,
@@ -816,8 +902,8 @@ export function GradebookView({
         <p className="text-xs text-slate-700 mt-1">
           {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester{' '}
           {db.config.semester} · Kelas {currentClass.nama} · Mata Pelajaran:{' '}
-          {currentSubject.nama} · Guru Pengampu: {currentSubject.guruPengampu}
-          {currentSubject.nipGuru ? ` (${formatNipLabel(currentSubject.nipGuru)})` : ''}
+          {currentSubject.nama} · Guru Pengampu: {effectiveTeacherName}
+          {effectiveTeacherNip ? ` (${formatNipLabel(effectiveTeacherNip)})` : ''}
         </p>
       </div>
 
@@ -976,9 +1062,9 @@ export function GradebookView({
           </p>
           <p>Guru Mata Pelajaran {currentSubject.nama}</p>
           <div className="h-16" />
-          <p className="font-semibold underline">{currentSubject.guruPengampu}</p>
+          <p className="font-semibold underline">{effectiveTeacherName}</p>
           <p className="text-[11px] font-mono mt-0.5">
-            {formatNipLabel(currentSubject.nipGuru)}
+            {formatNipLabel(effectiveTeacherNip)}
           </p>
         </div>
       </div>
@@ -1264,14 +1350,20 @@ export function GradebookView({
             <select
               id="gradebook-class"
               value={selectedClassId}
-              onChange={(e) => onChangeClass(e.target.value)}
+              onChange={(e) => handleSelectClass(e.target.value)}
               className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
-              {db.classes.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  Kelas {cls.nama} ({cls.fase})
-                </option>
-              ))}
+              {(isGuruUser ? allowedClasses : db.classes).map((cls) => {
+                const taughtHere =
+                  !isGuruUser ||
+                  canUserAccessClassSubject(currentUser, cls.id, selectedSubjectId);
+                return (
+                  <option key={cls.id} value={cls.id}>
+                    Kelas {cls.nama} ({cls.fase})
+                    {isGuruUser && !taughtHere ? ' · Ganti Mapel' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -1285,24 +1377,29 @@ export function GradebookView({
             <select
               id="gradebook-subject"
               value={selectedSubjectId}
-              onChange={(e) => onChangeSubject(e.target.value)}
+              onChange={(e) => handleSelectSubject(e.target.value)}
               className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
             >
-              {allowedSubjects.map((sub) => (
-                <option key={sub.id} value={sub.id}>
-                  {sub.nama} — {sub.guruPengampu}
-                </option>
-              ))}
+              {allowedSubjects.map((sub) => {
+                const teacherInfo = currentClass
+                  ? resolveTeacherForClassSubject(db, sub, currentClass.id)
+                  : { nama: sub.guruPengampu, nip: sub.nipGuru };
+                return (
+                  <option key={sub.id} value={sub.id}>
+                    {sub.nama} — {teacherInfo.nama}
+                  </option>
+                );
+              })}
             </select>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1.5 text-xs text-slate-600 tabular-nums">
           <span>
-            Guru: <strong className="text-slate-900">{currentSubject.guruPengampu}</strong>
-            {currentSubject.nipGuru ? (
+            Guru: <strong className="text-slate-900">{effectiveTeacherName}</strong>
+            {effectiveTeacherNip ? (
               <span className="font-mono text-[11px] text-slate-500 ml-1">
-                ({formatNipLabel(currentSubject.nipGuru)})
+                ({formatNipLabel(effectiveTeacherNip)})
               </span>
             ) : null}
           </span>

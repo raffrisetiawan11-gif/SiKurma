@@ -265,6 +265,7 @@ interface StaffInviteDoc {
   nip?: string;
   role: RoleMode;
   subjectIds: string[];
+  teachingAssignments?: string[];
   waliClassId: string;
   active: boolean;
 }
@@ -276,6 +277,7 @@ interface StaffDirectoryEntry {
   nip?: string;
   role: RoleMode;
   subjectIds: string[];
+  teachingAssignments?: string[];
   waliClassId: string;
   active: boolean;
   claimedUid?: string | null;
@@ -291,6 +293,49 @@ interface GradeEntryStored {
 function sameStringArray(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((v, i) => v === b[i]);
+}
+
+function sanitizeTeachingAssignmentsList(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (!clean || clean.length > 260 || !clean.includes('__')) continue;
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= 300) break;
+    }
+  }
+  return out;
+}
+
+function sameOptionalStringArray(a?: string[], b?: string[]): boolean {
+  if (a === undefined && b === undefined) return true;
+  if (a === undefined || b === undefined) return false;
+  return sameStringArray(a, b);
+}
+
+function deriveSubjectIdsFromPairs(
+  assignments: string[],
+  knownSubjectIds: string[] = [],
+): string[] {
+  const out = new Set<string>();
+  for (const pair of assignments) {
+    const matchedKnown = knownSubjectIds.find((sid) => pair.endsWith(`__${sid}`));
+    if (matchedKnown) {
+      out.add(matchedKnown);
+      continue;
+    }
+    const idx = pair.indexOf('__');
+    if (idx > 0) {
+      const sid = pair.slice(idx + 2).trim();
+      if (sid) out.add(sid);
+    }
+  }
+  return Array.from(out).slice(0, 50);
 }
 
 function isPermissionDeniedError(error: unknown): boolean {
@@ -412,6 +457,7 @@ export async function resolveSignedInStaff(
   const cleanInviteSubjects = Array.isArray(invite.subjectIds)
     ? invite.subjectIds.slice(0, 50)
     : [];
+  const cleanInviteAssignments = sanitizeTeachingAssignmentsList(invite.teachingAssignments);
   const cleanWaliClassId = String(invite.waliClassId ?? '').slice(0, 128);
   const cleanNama =
     String(invite.nama || firebaseUser.displayName || emailLower.split('@')[0])
@@ -429,6 +475,9 @@ export async function resolveSignedInStaff(
         nip: rawInviteNip,
         role: cleanRole,
         subjectIds: cleanInviteSubjects,
+        ...(cleanInviteAssignments !== undefined
+          ? { teachingAssignments: cleanInviteAssignments }
+          : {}),
         waliClassId: cleanWaliClassId,
         inviteId: emailHash,
         active: true,
@@ -441,6 +490,7 @@ export async function resolveSignedInStaff(
   } else {
     const existing = profileSnap.data();
     const existingNip = typeof existing.nip === 'string' ? existing.nip : '';
+    const existingAssignments = sanitizeTeachingAssignmentsList(existing.teachingAssignments);
     const needsSync =
       existing.nama !== cleanNama ||
       existingNip !== rawInviteNip ||
@@ -450,7 +500,8 @@ export async function resolveSignedInStaff(
       !sameStringArray(
         Array.isArray(existing.subjectIds) ? existing.subjectIds : [],
         cleanInviteSubjects,
-      );
+      ) ||
+      !sameOptionalStringArray(existingAssignments, cleanInviteAssignments);
     if (needsSync) {
       try {
         await updateDoc(profileRef, {
@@ -458,6 +509,9 @@ export async function resolveSignedInStaff(
           nip: rawInviteNip,
           role: cleanRole,
           subjectIds: cleanInviteSubjects,
+          ...(cleanInviteAssignments !== undefined
+            ? { teachingAssignments: cleanInviteAssignments }
+            : {}),
           waliClassId: cleanWaliClassId,
           active: invite.active,
           updatedAt: serverTimestamp(),
@@ -494,6 +548,9 @@ export async function resolveSignedInStaff(
       nip: sanitizeNip(rawInviteNip),
       role: cleanRole,
       subjectIds: cleanInviteSubjects,
+      ...(cleanInviteAssignments !== undefined
+        ? { teachingAssignments: cleanInviteAssignments }
+        : {}),
       waliClassId: cleanWaliClassId,
       active: invite.active,
       claimedUid: uid,
@@ -1328,19 +1385,27 @@ export function subscribeSchoolState(params: {
           if (snap.exists()) {
             const items = (snap.data().items ?? {}) as Record<string, StaffDirectoryEntry>;
             staffList = Object.values(items)
-              .map((entry) => ({
-                id: entry.id,
-                username: entry.email.split('@')[0] || entry.id.slice(0, 12),
-                email: entry.email,
-                nama: entry.nama,
-                nip: sanitizeNip(entry.nip),
-                role: entry.role,
-                subjectIds: Array.isArray(entry.subjectIds) ? entry.subjectIds : [],
-                waliClassId: entry.waliClassId ?? '',
-                active: Boolean(entry.active),
-                claimedUid: entry.claimedUid ?? null,
-                createdAt: entry.createdAt || new Date().toISOString(),
-              }))
+              .map((entry) => {
+                const cleanAssignments = sanitizeTeachingAssignmentsList(
+                  entry.teachingAssignments,
+                );
+                return {
+                  id: entry.id,
+                  username: entry.email.split('@')[0] || entry.id.slice(0, 12),
+                  email: entry.email,
+                  nama: entry.nama,
+                  nip: sanitizeNip(entry.nip),
+                  role: entry.role,
+                  subjectIds: Array.isArray(entry.subjectIds) ? entry.subjectIds : [],
+                  ...(cleanAssignments !== undefined
+                    ? { teachingAssignments: cleanAssignments }
+                    : {}),
+                  waliClassId: entry.waliClassId ?? '',
+                  active: Boolean(entry.active),
+                  claimedUid: entry.claimedUid ?? null,
+                  createdAt: entry.createdAt || new Date().toISOString(),
+                };
+              })
               .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
           } else {
             staffList = [];
@@ -1458,6 +1523,7 @@ export function subscribeSchoolState(params: {
           }
           const nextRole: RoleMode = inv.role === 'kurikulum' ? 'kurikulum' : 'guru';
           const nextSubjects = Array.isArray(inv.subjectIds) ? inv.subjectIds : [];
+          const nextAssignments = sanitizeTeachingAssignmentsList(inv.teachingAssignments);
           syncJournalListeners(nextRole, nextSubjects);
           syncModuleListeners(nextRole, nextSubjects);
           onUserChange({
@@ -1466,6 +1532,9 @@ export function subscribeSchoolState(params: {
             nip: sanitizeNip(inv.nip),
             role: nextRole,
             subjectIds: nextSubjects,
+            ...(nextAssignments !== undefined
+              ? { teachingAssignments: nextAssignments }
+              : { teachingAssignments: undefined }),
             waliClassId: inv.waliClassId ?? '',
             active: inv.active,
           });
@@ -2643,6 +2712,7 @@ export async function createStaffInviteDoc(
     nip?: string;
     role: RoleMode;
     subjectIds: string[];
+    teachingAssignments?: string[];
     waliClassId: string;
     active: boolean;
     syncToCatalog?: boolean;
@@ -2666,7 +2736,19 @@ export async function createStaffInviteDoc(
   if (!cleanNama) throw new Error('Nama lengkap wajib diisi.');
   const cleanNip = sanitizeNip(payload.nip);
   const cleanRole: RoleMode = payload.role === 'kurikulum' ? 'kurikulum' : 'guru';
-  const cleanSubjects = cleanRole === 'guru' ? payload.subjectIds.slice(0, 50) : [];
+  const knownSubjectIds = (currentDb?.subjects ?? []).map((s) => s.id);
+  const cleanAssignments =
+    cleanRole === 'guru'
+      ? sanitizeTeachingAssignmentsList(payload.teachingAssignments)
+      : payload.teachingAssignments !== undefined
+        ? []
+        : undefined;
+  const cleanSubjects =
+    cleanRole === 'guru'
+      ? (cleanAssignments !== undefined
+          ? deriveSubjectIdsFromPairs(cleanAssignments, knownSubjectIds)
+          : payload.subjectIds.slice(0, 50))
+      : [];
   const cleanWali = cleanRole === 'guru' ? String(payload.waliClassId ?? '').slice(0, 128) : '';
 
   const dirSnap = await getDoc(doc(db, 'schoolStaff', 'directory'));
@@ -2680,6 +2762,7 @@ export async function createStaffInviteDoc(
     nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
+    ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
     active: payload.active !== false,
     claimedUid: null,
@@ -2696,6 +2779,7 @@ export async function createStaffInviteDoc(
     nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
+    ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
     active: payload.active !== false,
     createdAt: ts,
@@ -2714,7 +2798,15 @@ export async function createStaffInviteDoc(
     for (const s of currentDb.subjects) {
       const assigned = cleanRole === 'guru' && cleanSubjects.includes(s.id);
       const sameName = Boolean(nameKey) && normalizeNameKey(s.guruPengampu) === nameKey;
-      if (assigned || sameName) {
+      const otherActiveOwnerMatchesCurrent = currentUsers.some(
+        (u) =>
+          u.id !== inviteId &&
+          u.active &&
+          u.role === 'guru' &&
+          (u.subjectIds ?? []).includes(s.id) &&
+          normalizeNameKey(u.nama) === normalizeNameKey(s.guruPengampu),
+      );
+      if ((assigned && !otherActiveOwnerMatchesCurrent) || sameName) {
         if (s.guruPengampu !== cleanNama || sanitizeNip(s.nipGuru) !== cleanNip) {
           subjectsMap[s.id] = sanitizeSubject({
             ...s,
@@ -2773,6 +2865,7 @@ export async function updateStaffInviteDoc(
     nip?: string;
     role?: RoleMode;
     subjectIds?: string[];
+    teachingAssignments?: string[];
     waliClassId?: string;
     active?: boolean;
     syncToCatalog?: boolean;
@@ -2786,9 +2879,20 @@ export async function updateStaffInviteDoc(
   const cleanNama = (payload.nama !== undefined ? payload.nama : target.nama).trim().slice(0, 120) || target.nama;
   const cleanRole: RoleMode =
     payload.role === 'kurikulum' ? 'kurikulum' : payload.role === 'guru' ? 'guru' : target.role;
+  const knownSubjectIds = (currentDb?.subjects ?? []).map((s) => s.id);
+  const cleanAssignments =
+    cleanRole === 'guru'
+      ? (payload.teachingAssignments !== undefined
+          ? sanitizeTeachingAssignmentsList(payload.teachingAssignments) ?? []
+          : sanitizeTeachingAssignmentsList(target.teachingAssignments))
+      : payload.teachingAssignments !== undefined || target.teachingAssignments !== undefined
+        ? []
+        : undefined;
   const cleanSubjects =
     cleanRole === 'guru'
-      ? (payload.subjectIds !== undefined ? payload.subjectIds : target.subjectIds).slice(0, 50)
+      ? (cleanAssignments !== undefined
+          ? deriveSubjectIdsFromPairs(cleanAssignments, knownSubjectIds)
+          : (payload.subjectIds !== undefined ? payload.subjectIds : target.subjectIds).slice(0, 50))
       : [];
   const cleanWali =
     cleanRole === 'guru'
@@ -2812,6 +2916,7 @@ export async function updateStaffInviteDoc(
     nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
+    ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
     active: nextActive,
     claimedUid: existingEntry?.claimedUid ?? target.claimedUid ?? null,
@@ -2826,6 +2931,7 @@ export async function updateStaffInviteDoc(
     nip: cleanNip,
     role: cleanRole,
     subjectIds: cleanSubjects,
+    ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
     active: nextActive,
     updatedAt: ts,
@@ -2845,6 +2951,7 @@ export async function updateStaffInviteDoc(
         nip: cleanNip,
         role: cleanRole,
         subjectIds: cleanSubjects,
+        ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
         waliClassId: cleanWali,
         active: nextActive,
         updatedAt: ts,
@@ -2872,11 +2979,19 @@ export async function updateStaffInviteDoc(
     for (const s of currentDb.subjects) {
       const assigned = cleanRole === 'guru' && cleanSubjects.includes(s.id);
       const subNameKey = normalizeNameKey(s.guruPengampu);
+      const otherActiveOwnerMatchesCurrent = currentUsers.some(
+        (u) =>
+          u.id !== inviteId &&
+          u.active &&
+          u.role === 'guru' &&
+          (u.subjectIds ?? []).includes(s.id) &&
+          normalizeNameKey(u.nama) === subNameKey,
+      );
       const matchesIdentity =
         (Boolean(nextNameKey) && subNameKey === nextNameKey) ||
         (identityChanged && Boolean(prevNameKey) && subNameKey === prevNameKey);
 
-      if (assigned || matchesIdentity) {
+      if ((assigned && !otherActiveOwnerMatchesCurrent) || matchesIdentity) {
         if (s.guruPengampu !== cleanNama || sanitizeNip(s.nipGuru) !== cleanNip) {
           subjectsMap[s.id] = sanitizeSubject({
             ...s,

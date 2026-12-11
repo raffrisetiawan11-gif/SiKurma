@@ -8,14 +8,34 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
   }
   const idToken = await user.getIdToken();
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify(payload),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 70_000);
+
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'Permintaan ke server AI melebihi batas waktu tunggu (70 detik). Silakan coba lagi.',
+      );
+    }
+    throw new Error(
+      err instanceof Error
+        ? `Gagal terhubung ke server AI: ${err.message}`
+        : 'Gagal terhubung ke server AI.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 
   const text = await res.text();
   let parsed: Record<string, unknown> = {};
@@ -140,6 +160,7 @@ export async function generateCpTpMasterAi(params: {
   tingkatFilter?: 'ALL' | '7' | '8' | '9';
   semesterFilter?: 'ALL' | 'Ganjil' | 'Genap';
   tahunAjaran?: string;
+  preferFast?: boolean;
 }): Promise<GeneratedCpTpMasterResponse> {
   return postAiJson<GeneratedCpTpMasterResponse>('/api/ai/generate-cp-tp-master', params);
 }

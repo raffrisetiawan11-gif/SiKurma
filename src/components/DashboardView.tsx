@@ -17,6 +17,10 @@ import type {
   UserAccount,
 } from '../types/curriculum.ts';
 import { calculateStudentSubjectSummary } from '../utils/calculations.ts';
+import {
+  canUserAccessClassSubject,
+  canUserAccessSubject,
+} from '../utils/teachingAssignments.ts';
 
 const SUBJECT_TILE_PALETTES = [
   'bg-teal-100 text-teal-800 border-teal-200',
@@ -125,8 +129,9 @@ export function DashboardView({
   const classMap = new Map(db.classes.map((c) => [c.id, c.nama]));
   const subjectMap = new Map(db.subjects.map((s) => [s.id, s.nama]));
   const canAccessSubject = (subjectId: string) =>
-    currentUser?.role !== 'guru' ||
-    (currentUser.subjectIds ?? []).includes(subjectId);
+    canUserAccessSubject(currentUser, subjectId);
+  const canAccessCell = (classId: string, subjectId: string) =>
+    canUserAccessClassSubject(currentUser, classId, subjectId);
 
   const completionPct =
     stats.totalPairs > 0
@@ -334,6 +339,7 @@ export function DashboardView({
 
                 <div className="grid grid-cols-2 gap-2">
                   {classCells.map((cell) => {
+                    const cellAllowed = canAccessCell(cell.classId, subject.id);
                     const statusIcon = cell.isSubmitted ? (
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     ) : cell.filledStudents > 0 ? (
@@ -354,8 +360,8 @@ export function DashboardView({
                         ? 'text-amber-700'
                         : 'text-slate-500';
 
-                    const cellSurface = !allowed
-                      ? 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
+                    const cellSurface = !cellAllowed
+                      ? 'border-slate-100 bg-slate-50/60 opacity-65 cursor-default'
                       : cell.isSubmitted
                         ? 'border-emerald-200 bg-emerald-50/60 active:bg-emerald-100/60'
                         : cell.filledStudents > 0
@@ -366,9 +372,9 @@ export function DashboardView({
                       <button
                         key={cell.classId}
                         type="button"
-                        disabled={!allowed}
+                        disabled={!cellAllowed}
                         onClick={() => {
-                          if (allowed) {
+                          if (cellAllowed) {
                             onNavigateToGradebook(cell.classId, subject.id);
                           }
                         }}
@@ -378,7 +384,7 @@ export function DashboardView({
                           <span className="text-xs font-semibold text-slate-900">
                             Kelas {cell.className}
                           </span>
-                          {allowed && (
+                          {cellAllowed && (
                             <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
                         </div>
@@ -445,6 +451,7 @@ export function DashboardView({
                       {subject.kktp}
                     </td>
                     {classCells.map((cell) => {
+                      const cellAllowed = canAccessCell(cell.classId, subject.id);
                       const statusIcon = cell.isSubmitted ? (
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       ) : cell.filledStudents > 0 ? (
@@ -465,8 +472,8 @@ export function DashboardView({
                           ? 'text-amber-700'
                           : 'text-slate-500';
 
-                      const cellSurface = !allowed
-                        ? 'border-slate-100 bg-slate-50/60 opacity-75 cursor-default'
+                      const cellSurface = !cellAllowed
+                        ? 'border-slate-100 bg-slate-50/60 opacity-65 cursor-default'
                         : cell.isSubmitted
                           ? 'border-emerald-200 bg-emerald-50/55 hover:border-emerald-400 hover:bg-emerald-50'
                           : cell.filledStudents > 0
@@ -477,9 +484,9 @@ export function DashboardView({
                         <td key={cell.classId} className="py-3 px-4 align-top">
                           <button
                             type="button"
-                            disabled={!allowed}
+                            disabled={!cellAllowed}
                             onClick={() => {
-                              if (allowed) {
+                              if (cellAllowed) {
                                 onNavigateToGradebook(cell.classId, subject.id);
                               }
                             }}
@@ -492,7 +499,7 @@ export function DashboardView({
                                 {statusIcon}
                                 <span>{statusText}</span>
                               </span>
-                              {allowed && (
+                              {cellAllowed && (
                                 <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-sky-600 transition-colors" />
                               )}
                             </div>

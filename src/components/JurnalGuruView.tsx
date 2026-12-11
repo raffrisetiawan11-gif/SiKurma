@@ -45,6 +45,12 @@ import {
 } from '../utils/journalPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
 import {
+  canUserAccessClassSubject,
+  getAllowedClassesForUserSubject,
+  getAllowedSubjectsForUser,
+  resolveValidClassSubjectPair,
+} from '../utils/teachingAssignments.ts';
+import {
   formatKegiatanDraft,
   getMergedTpBankOptions,
   loadBankTpFromStorage,
@@ -197,10 +203,15 @@ export function JurnalGuruView({
   const todayStr = new Date().toISOString().slice(0, 10);
   const draftStorageKey = `sikurma_journal_draft_${currentUser.id}`;
 
-  const allowedSubjects = useMemo(() => {
-    if (isKurikulum) return db.subjects;
-    return db.subjects.filter((s) => (currentUser.subjectIds ?? []).includes(s.id));
-  }, [db.subjects, isKurikulum, currentUser.subjectIds]);
+  const allowedSubjects = useMemo(
+    () => getAllowedSubjectsForUser(currentUser, db.subjects),
+    [db.subjects, currentUser],
+  );
+
+  const allowedClasses = useMemo(
+    () => getAllowedClassesForUserSubject(currentUser, db.classes),
+    [db.classes, currentUser],
+  );
 
   const [filterClassId, setFilterClassId] = useState<string>('ALL');
   const [filterSubjectId, setFilterSubjectId] = useState<string>('ALL');
@@ -208,12 +219,17 @@ export function JurnalGuruView({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
+  const initialFormPair = resolveValidClassSubjectPair(
+    currentUser,
+    db.classes,
+    db.subjects,
+    selectedClassId,
+    selectedSubjectId,
+  );
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [formClassId, setFormClassId] = useState<string>(selectedClassId || db.classes[0]?.id || '');
-  const [formSubjectId, setFormSubjectId] = useState<string>(
-    selectedSubjectId || allowedSubjects[0]?.id || '',
-  );
+  const [formClassId, setFormClassId] = useState<string>(initialFormPair.classId);
+  const [formSubjectId, setFormSubjectId] = useState<string>(initialFormPair.subjectId);
   const [formTanggal, setFormTanggal] = useState<string>(todayStr);
   const [formJamKe, setFormJamKe] = useState<string>('1–2');
   const [formTp, setFormTp] = useState<string>('');
@@ -264,11 +280,12 @@ export function JurnalGuruView({
 
   const accessibleJournals = useMemo(() => {
     if (isKurikulum) return journals;
-    const allowedSet = new Set(currentUser.subjectIds ?? []);
     return journals.filter(
-      (j) => allowedSet.has(j.subjectId) || j.guruUid === currentUser.id,
+      (j) =>
+        j.guruUid === currentUser.id ||
+        canUserAccessClassSubject(currentUser, j.classId, j.subjectId),
     );
-  }, [journals, isKurikulum, currentUser.subjectIds, currentUser.id]);
+  }, [journals, isKurikulum, currentUser]);
 
   const filteredJournals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -454,16 +471,19 @@ export function JurnalGuruView({
     setVariationIdx(0);
     setBankTpLocal(loadBankTpFromStorage());
 
-    const defaultClass =
-      filterClassId !== 'ALL'
-        ? filterClassId
-        : selectedClassId || db.classes[0]?.id || '';
-    const defaultSubject =
-      filterSubjectId !== 'ALL'
-        ? filterSubjectId
-        : allowedSubjects.some((s) => s.id === selectedSubjectId)
-          ? selectedSubjectId
-          : allowedSubjects[0]?.id || '';
+    const preferredCls =
+      filterClassId !== 'ALL' ? filterClassId : selectedClassId;
+    const preferredSub =
+      filterSubjectId !== 'ALL' ? filterSubjectId : selectedSubjectId;
+    const defaultPair = resolveValidClassSubjectPair(
+      currentUser,
+      db.classes,
+      db.subjects,
+      preferredCls,
+      preferredSub,
+    );
+    const defaultClass = defaultPair.classId;
+    const defaultSubject = defaultPair.subjectId;
 
     let restored = false;
     try {
@@ -476,12 +496,15 @@ export function JurnalGuruView({
             String(parsed.materi ?? '').trim() ||
             String(parsed.kegiatanPembelajaran ?? '').trim())
         ) {
-          const validCls = db.classes.some((c) => c.id === parsed.classId)
-            ? String(parsed.classId)
-            : defaultClass;
-          const validSub = allowedSubjects.some((s) => s.id === parsed.subjectId)
-            ? String(parsed.subjectId)
-            : defaultSubject;
+          const parsedPair = resolveValidClassSubjectPair(
+            currentUser,
+            db.classes,
+            db.subjects,
+            typeof parsed.classId === 'string' ? parsed.classId : defaultClass,
+            typeof parsed.subjectId === 'string' ? parsed.subjectId : defaultSubject,
+          );
+          const validCls = parsedPair.classId || defaultClass;
+          const validSub = parsedPair.subjectId || defaultSubject;
           const validTgl =
             typeof parsed.tanggal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.tanggal)
               ? parsed.tanggal
@@ -555,9 +578,44 @@ export function JurnalGuruView({
     setFormClassId(nextClassId);
     onChangeClass(nextClassId);
     setSelectedBankTpId('');
+    if (!isKurikulum && !canUserAccessClassSubject(currentUser, nextClassId, formSubjectId)) {
+      const pair = resolveValidClassSubjectPair(
+        currentUser,
+        db.classes,
+        db.subjects,
+        nextClassId,
+        undefined,
+      );
+      if (pair.subjectId) {
+        setFormSubjectId(pair.subjectId);
+        onChangeSubject(pair.subjectId);
+      }
+    }
     const pulled = pullDailyAttendanceForClassDate(nextClassId, formTanggal);
     setFormAbsent(pulled.list);
     setAttendanceSyncNote(pulled.note);
+  };
+
+  const handleSubjectChangeInForm = (nextSubjectId: string) => {
+    setFormSubjectId(nextSubjectId);
+    setSelectedBankTpId('');
+    onChangeSubject(nextSubjectId);
+    if (!isKurikulum && !canUserAccessClassSubject(currentUser, formClassId, nextSubjectId)) {
+      const pair = resolveValidClassSubjectPair(
+        currentUser,
+        db.classes,
+        db.subjects,
+        undefined,
+        nextSubjectId,
+      );
+      if (pair.classId) {
+        setFormClassId(pair.classId);
+        onChangeClass(pair.classId);
+        const pulled = pullDailyAttendanceForClassDate(pair.classId, formTanggal);
+        setFormAbsent(pulled.list);
+        setAttendanceSyncNote(pulled.note);
+      }
+    }
   };
 
   const handleDateChangeInForm = (nextDate: string) => {
@@ -771,6 +829,10 @@ export function JurnalGuruView({
 
     if (!formClassId || !formSubjectId) {
       setFormError('Pilih kelas dan mata pelajaran terlebih dahulu.');
+      return;
+    }
+    if (!isKurikulum && !canUserAccessClassSubject(currentUser, formClassId, formSubjectId)) {
+      setFormError('Anda tidak ditugaskan mengajar mata pelajaran ini pada kelas tersebut.');
       return;
     }
     if (!formTp.trim()) {
@@ -1143,7 +1205,7 @@ export function JurnalGuruView({
               <button
                 type="button"
                 onClick={openCreateModal}
-                disabled={allowedSubjects.length === 0 || db.classes.length === 0}
+                disabled={allowedSubjects.length === 0 || allowedClasses.length === 0}
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-teal-800 bg-white hover:bg-cyan-50 disabled:opacity-60 rounded-xl shadow-xs transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
@@ -1236,8 +1298,8 @@ export function JurnalGuruView({
                 }}
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
               >
-                <option value="ALL">Semua Kelas ({db.classes.length})</option>
-                {db.classes.map((c) => (
+                <option value="ALL">Semua Kelas ({(isKurikulum ? db.classes : allowedClasses).length})</option>
+                {(isKurikulum ? db.classes : allowedClasses).map((c) => (
                   <option key={c.id} value={c.id}>
                     Kelas {c.nama}
                   </option>
@@ -1811,11 +1873,17 @@ export function JurnalGuruView({
                 required
                 className="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
               >
-                {db.classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    Kelas {c.nama} ({c.tingkat})
-                  </option>
-                ))}
+                {(isKurikulum ? db.classes : allowedClasses).map((c) => {
+                  const taughtHere =
+                    isKurikulum ||
+                    canUserAccessClassSubject(currentUser, c.id, formSubjectId);
+                  return (
+                    <option key={c.id} value={c.id}>
+                      Kelas {c.nama} ({c.tingkat})
+                      {!isKurikulum && !taughtHere ? ' · Ganti Mapel' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -1825,19 +1893,21 @@ export function JurnalGuruView({
               </label>
               <select
                 value={formSubjectId}
-                onChange={(e) => {
-                  setFormSubjectId(e.target.value);
-                  setSelectedBankTpId('');
-                  onChangeSubject(e.target.value);
-                }}
+                onChange={(e) => handleSubjectChangeInForm(e.target.value)}
                 required
                 className="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
               >
-                {allowedSubjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nama}
-                  </option>
-                ))}
+                {allowedSubjects.map((s) => {
+                  const taughtInCls =
+                    isKurikulum ||
+                    canUserAccessClassSubject(currentUser, formClassId, s.id);
+                  return (
+                    <option key={s.id} value={s.id}>
+                      {s.nama}
+                      {!isKurikulum && !taughtInCls ? ' · Ganti Kelas' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>

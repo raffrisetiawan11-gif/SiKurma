@@ -94,6 +94,7 @@ interface MasterDataViewProps {
     nip?: string;
     role: RoleMode;
     subjectIds: string[];
+    teachingAssignments?: string[];
     waliClassId: string;
     active: boolean;
     syncToCatalog?: boolean;
@@ -105,6 +106,7 @@ interface MasterDataViewProps {
       nip?: string;
       role?: RoleMode;
       subjectIds?: string[];
+      teachingAssignments?: string[];
       waliClassId?: string;
       active?: boolean;
       syncToCatalog?: boolean;

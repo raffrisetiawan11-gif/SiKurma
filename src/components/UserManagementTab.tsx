@@ -20,6 +20,11 @@ import type {
   UserAccount,
 } from '../types/curriculum.ts';
 import {
+  buildSubjectClassMap,
+  hasExplicitTeachingAssignments,
+  serializeSubjectClassMap,
+} from '../utils/teachingAssignments.ts';
+import {
   countTeacherSyncMismatches,
   inferUserNip,
   normalizeNipValue,
@@ -38,6 +43,7 @@ interface UserManagementTabProps {
     nip?: string;
     role: RoleMode;
     subjectIds: string[];
+    teachingAssignments?: string[];
     waliClassId: string;
     active: boolean;
     syncToCatalog?: boolean;
@@ -49,6 +55,7 @@ interface UserManagementTabProps {
       nip?: string;
       role?: RoleMode;
       subjectIds?: string[];
+      teachingAssignments?: string[];
       waliClassId?: string;
       active?: boolean;
       syncToCatalog?: boolean;
@@ -82,7 +89,7 @@ export function UserManagementTab({
   const [formNama, setFormNama] = useState('');
   const [formNip, setFormNip] = useState('');
   const [formRole, setFormRole] = useState<RoleMode>('guru');
-  const [formSubjectIds, setFormSubjectIds] = useState<string[]>([]);
+  const [formSubjectClassMap, setFormSubjectClassMap] = useState<Record<string, string[]>>({});
   const [formWaliClassId, setFormWaliClassId] = useState('');
   const [formActive, setFormActive] = useState(true);
   const [formSyncToCatalog, setFormSyncToCatalog] = useState(true);
@@ -105,6 +112,11 @@ export function UserManagementTab({
   const classMap = useMemo(
     () => new Map(db.classes.map((c) => [c.id, c])),
     [db.classes],
+  );
+
+  const serializedFormAssignments = useMemo(
+    () => serializeSubjectClassMap(formSubjectClassMap, db.classes, db.subjects),
+    [formSubjectClassMap, db.classes, db.subjects],
   );
 
   const mismatchCount = useMemo(() => countTeacherSyncMismatches(db), [db]);
@@ -171,13 +183,26 @@ export function UserManagementTab({
     );
   }, [db.config.wakaKurikulum, teacherPresets, users]);
 
+  const buildPresetSubjectClassMap = (subjectIds: string[]): Record<string, string[]> => {
+    const allClassIds = db.classes.map((c) => c.id);
+    const next: Record<string, string[]> = {};
+    for (const sid of subjectIds) {
+      if (allClassIds.length > 0) {
+        next[sid] = [...allClassIds];
+      }
+    }
+    return next;
+  };
+
   const openCreateModal = (preset?: TeacherPreset) => {
     setEditingUser(null);
     setFormEmail('');
     setFormNama(preset?.nama ?? '');
     setFormNip(preset?.nip ?? '');
     setFormRole('guru');
-    setFormSubjectIds(preset?.subjectIds ?? []);
+    setFormSubjectClassMap(
+      preset ? buildPresetSubjectClassMap(preset.subjectIds) : {},
+    );
     setFormWaliClassId(preset?.waliClassId ?? '');
     setFormActive(true);
     setFormSyncToCatalog(true);
@@ -191,7 +216,14 @@ export function UserManagementTab({
     setFormNama(user.nama);
     setFormNip(inferUserNip(user, db));
     setFormRole(user.role);
-    setFormSubjectIds(user.subjectIds ?? []);
+    setFormSubjectClassMap(
+      buildSubjectClassMap(
+        user.teachingAssignments,
+        user.subjectIds ?? [],
+        db.classes,
+        db.subjects,
+      ),
+    );
     setFormWaliClassId(user.waliClassId ?? '');
     setFormActive(user.active);
     setFormSyncToCatalog(true);
@@ -214,14 +246,48 @@ export function UserManagementTab({
     setFormNama(preset.nama);
     setFormNip(preset.nip);
     setFormRole('guru');
-    setFormSubjectIds(preset.subjectIds);
+    setFormSubjectClassMap(buildPresetSubjectClassMap(preset.subjectIds));
     setFormWaliClassId(preset.waliClassId);
   };
 
-  const toggleSubject = (subId: string) => {
-    setFormSubjectIds((prev) =>
-      prev.includes(subId) ? prev.filter((id) => id !== subId) : [...prev, subId],
-    );
+  const toggleAllClassesForSubject = (subId: string) => {
+    const allClassIds = db.classes.map((c) => c.id);
+    setFormSubjectClassMap((prev) => {
+      const current = prev[subId] ?? [];
+      if (current.length > 0) {
+        const next = { ...prev };
+        delete next[subId];
+        return next;
+      }
+      return { ...prev, [subId]: allClassIds };
+    });
+  };
+
+  const toggleClassForSubject = (subId: string, classId: string) => {
+    setFormSubjectClassMap((prev) => {
+      const current = prev[subId] ?? [];
+      const exists = current.includes(classId);
+      const updated = exists
+        ? current.filter((cid) => cid !== classId)
+        : [...current, classId];
+      if (updated.length === 0) {
+        const next = { ...prev };
+        delete next[subId];
+        return next;
+      }
+      return { ...prev, [subId]: updated };
+    });
+  };
+
+  const selectAllSubjectsAndClasses = () => {
+    const allClassIds = db.classes.map((c) => c.id);
+    const next: Record<string, string[]> = {};
+    for (const s of db.subjects) {
+      if (allClassIds.length > 0) {
+        next[s.id] = [...allClassIds];
+      }
+    }
+    setFormSubjectClassMap(next);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -241,12 +307,14 @@ export function UserManagementTab({
     setSaving(true);
     try {
       const cleanNip = normalizeNipValue(formNip);
+      const { teachingAssignments, subjectIds } = serializedFormAssignments;
       if (editingUser) {
         await onUpdateUser(editingUser.id, {
           nama: formNama.trim(),
           nip: cleanNip,
           role: formRole,
-          subjectIds: formRole === 'guru' ? formSubjectIds : [],
+          subjectIds: formRole === 'guru' ? subjectIds : [],
+          teachingAssignments: formRole === 'guru' ? teachingAssignments : [],
           waliClassId: formRole === 'guru' ? formWaliClassId : '',
           active: formActive,
           syncToCatalog: formSyncToCatalog,
@@ -257,7 +325,8 @@ export function UserManagementTab({
           nama: formNama.trim(),
           nip: cleanNip,
           role: formRole,
-          subjectIds: formRole === 'guru' ? formSubjectIds : [],
+          subjectIds: formRole === 'guru' ? subjectIds : [],
+          teachingAssignments: formRole === 'guru' ? teachingAssignments : [],
           waliClassId: formRole === 'guru' ? formWaliClassId : '',
           active: formActive,
           syncToCatalog: formSyncToCatalog,
@@ -480,15 +549,43 @@ export function UserManagementTab({
                   </span>
                 </div>
 
-                {u.role === 'guru' && u.subjectIds.length > 0 && (
-                  <p className="text-[11px] font-mono text-slate-500">
-                    Mapel:{' '}
-                    {u.subjectIds
-                      .map((sid) => subjectMap.get(sid)?.kode)
-                      .filter(Boolean)
-                      .join(', ')}
-                  </p>
-                )}
+                {u.role === 'guru' && u.subjectIds.length > 0 && (() => {
+                  const perSubMap = buildSubjectClassMap(
+                    u.teachingAssignments,
+                    u.subjectIds,
+                    db.classes,
+                    db.subjects,
+                  );
+                  const isExplicit = hasExplicitTeachingAssignments(u);
+                  return (
+                    <div className="flex flex-wrap gap-1">
+                      {u.subjectIds.map((sid) => {
+                        const sub = subjectMap.get(sid);
+                        if (!sub) return null;
+                        const cids = perSubMap[sid] ?? [];
+                        const classLabels = cids
+                          .map((cid) => classMap.get(cid)?.nama)
+                          .filter(Boolean);
+                        const isAllClasses =
+                          !isExplicit ||
+                          (db.classes.length > 0 && classLabels.length >= db.classes.length);
+                        return (
+                          <span
+                            key={sid}
+                            className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-100 border border-slate-200 text-slate-700 rounded"
+                          >
+                            {sub.kode}
+                            {isAllClasses
+                              ? ' (Semua)'
+                              : classLabels.length > 0
+                                ? `: ${classLabels.join(', ')}`
+                                : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })
@@ -625,23 +722,48 @@ export function UserManagementTab({
                           <span className="text-xs text-slate-400">
                             Belum ditugaskan
                           </span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {u.subjectIds.map((sid) => {
-                              const sub = subjectMap.get(sid);
-                              if (!sub) return null;
-                              return (
-                                <span
-                                  key={sid}
-                                  title={sub.nama}
-                                  className="px-1.5 py-0.5 text-[11px] font-mono bg-slate-100 border border-slate-200 text-slate-700 rounded"
-                                >
-                                  {sub.kode}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        )}
+                        ) : (() => {
+                          const perSubMap = buildSubjectClassMap(
+                            u.teachingAssignments,
+                            u.subjectIds,
+                            db.classes,
+                            db.subjects,
+                          );
+                          const isExplicit = hasExplicitTeachingAssignments(u);
+                          return (
+                            <div className="flex flex-wrap gap-1.5">
+                              {u.subjectIds.map((sid) => {
+                                const sub = subjectMap.get(sid);
+                                if (!sub) return null;
+                                const cids = perSubMap[sid] ?? [];
+                                const classLabels = cids
+                                  .map((cid) => classMap.get(cid)?.nama)
+                                  .filter(Boolean);
+                                const isAllClasses =
+                                  !isExplicit ||
+                                  (db.classes.length > 0 && classLabels.length >= db.classes.length);
+                                return (
+                                  <span
+                                    key={sid}
+                                    title={`${sub.nama}${isAllClasses ? ' (Semua Kelas)' : `: Kelas ${classLabels.join(', ')}`}`}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono bg-slate-100 border border-slate-200 text-slate-700 rounded"
+                                  >
+                                    <span className="font-semibold text-slate-900">
+                                      {sub.kode}
+                                    </span>
+                                    <span className="text-slate-500">
+                                      {isAllClasses
+                                        ? '(Semua)'
+                                        : classLabels.length > 0
+                                          ? `(${classLabels.join(', ')})`
+                                          : ''}
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
                         {u.role === 'kurikulum'
@@ -751,7 +873,7 @@ export function UserManagementTab({
             : 'Tambah Data Guru & Akun Login'
         }
         subtitle="Nama dan NIP guru di sini akan diselaraskan ke mata pelajaran, wali kelas, lembar penilaian, dan rapor."
-        maxWidth="max-w-xl"
+        maxWidth="max-w-2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
@@ -856,60 +978,104 @@ export function UserManagementTab({
           {formRole === 'guru' && (
             <>
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-medium text-slate-700">
-                    Mata Pelajaran yang Diampu ({formSubjectIds.length} dipilih)
-                  </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Mata Pelajaran per Kelas yang Diampu
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      {serializedFormAssignments.subjectIds.length} mapel ·{' '}
+                      {serializedFormAssignments.teachingAssignments.length} kelas-mapel dipilih
+                    </p>
+                  </div>
                   <div className="flex items-center gap-2 text-[11px]">
                     <button
                       type="button"
-                      onClick={() =>
-                        setFormSubjectIds(db.subjects.map((s) => s.id))
-                      }
-                      className="text-teal-700 hover:underline"
+                      onClick={selectAllSubjectsAndClasses}
+                      className="text-teal-700 font-medium hover:underline"
                     >
-                      Pilih Semua
+                      Pilih Semua Mapel &amp; Kelas
                     </button>
                     <span className="text-slate-300">|</span>
                     <button
                       type="button"
-                      onClick={() => setFormSubjectIds([])}
+                      onClick={() => setFormSubjectClassMap({})}
                       className="text-slate-500 hover:underline"
                     >
                       Kosongkan
                     </button>
                   </div>
                 </div>
-                <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-lg p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-50/50">
-                  {db.subjects.map((sub) => {
-                    const checked = formSubjectIds.includes(sub.id);
-                    return (
-                      <label
-                        key={sub.id}
-                        className={`flex items-start gap-2 p-2 rounded-md border text-xs cursor-pointer transition-colors ${
-                          checked
-                            ? 'bg-teal-50/70 border-teal-300 text-slate-900'
-                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSubject(sub.id)}
-                          className="mt-0.5 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-medium truncate">
-                            {sub.kode} · {sub.nama}
+                <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-lg p-2.5 space-y-2 bg-slate-50/60">
+                  {db.subjects.length === 0 || db.classes.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-4 text-center">
+                      Tambahkan minimal satu mata pelajaran dan kelas di Master Data terlebih dahulu.
+                    </p>
+                  ) : (
+                    db.subjects.map((sub) => {
+                      const selectedClassIds = formSubjectClassMap[sub.id] ?? [];
+                      const isActiveSubject = selectedClassIds.length > 0;
+                      const isAllClasses =
+                        db.classes.length > 0 &&
+                        selectedClassIds.length >= db.classes.length;
+                      return (
+                        <div
+                          key={sub.id}
+                          className={`rounded-lg border p-2.5 transition-colors ${
+                            isActiveSubject
+                              ? 'bg-teal-50/60 border-teal-300'
+                              : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={isActiveSubject}
+                                onChange={() => toggleAllClassesForSubject(sub.id)}
+                                className="rounded border-slate-300 text-teal-700 focus:ring-teal-600 shrink-0"
+                              />
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                {sub.kode} · {sub.nama}
+                              </span>
+                            </label>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                                {selectedClassIds.length}/{db.classes.length} kls
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleAllClassesForSubject(sub.id)}
+                                className="text-[11px] font-medium text-teal-700 hover:underline whitespace-nowrap"
+                              >
+                                {isAllClasses ? 'Hapus Semua' : 'Semua Kelas'}
+                              </button>
+                            </div>
                           </div>
-                          <div className="text-[11px] text-slate-400 truncate">
-                            {sub.guruPengampu}
-                            {sub.nipGuru ? ` · ${sub.nipGuru}` : ''}
+
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {db.classes.map((cls) => {
+                              const classChecked = selectedClassIds.includes(cls.id);
+                              return (
+                                <button
+                                  key={cls.id}
+                                  type="button"
+                                  onClick={() => toggleClassForSubject(sub.id, cls.id)}
+                                  className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
+                                    classChecked
+                                      ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
+                                      : 'bg-white text-slate-600 border-slate-300 hover:border-teal-400 hover:text-slate-900'
+                                  }`}
+                                >
+                                  {cls.nama}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
-                      </label>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </div>
 

@@ -91,6 +91,23 @@ service cloud.firestore {
       );
     }
 
+    function isGuruOfClassSubject(classId, subjectId) {
+      return isAdmin() || (
+        isActiveStaff() &&
+        (
+          myInviteData().role == 'kurikulum' ||
+          (
+            !('teachingAssignments' in myInviteData()) &&
+            subjectId in myInviteData().subjectIds
+          ) ||
+          (
+            'teachingAssignments' in myInviteData() &&
+            (classId + '__' + subjectId) in myInviteData().teachingAssignments
+          )
+        )
+      );
+    }
+
     function isWaliOfClass(classId) {
       return isAdmin() || (
         isActiveStaff() &&
@@ -136,7 +153,7 @@ service cloud.firestore {
           'waliClassId', 'inviteId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'email', 'nama', 'nip', 'role', 'subjectIds',
+          'uid', 'email', 'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments',
           'waliClassId', 'inviteId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
@@ -146,6 +163,7 @@ service cloud.firestore {
         (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
         (data.role == 'kurikulum' || data.role == 'guru') &&
         isValidStringList(data.subjectIds, 50) &&
+        (!('teachingAssignments' in data) || isValidLongStringList(data.teachingAssignments, 300, 260)) &&
         data.waliClassId is string && data.waliClassId.size() <= 128 &&
         isValidId(data.inviteId) &&
         data.active is bool &&
@@ -159,7 +177,7 @@ service cloud.firestore {
           'waliClassId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'email', 'nama', 'nip', 'role', 'subjectIds',
+          'id', 'email', 'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments',
           'waliClassId', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.id == inviteId &&
@@ -169,6 +187,7 @@ service cloud.firestore {
         (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
         (data.role == 'kurikulum' || data.role == 'guru') &&
         isValidStringList(data.subjectIds, 50) &&
+        (!('teachingAssignments' in data) || isValidLongStringList(data.teachingAssignments, 300, 260)) &&
         data.waliClassId is string && data.waliClassId.size() <= 128 &&
         data.active is bool &&
         data.createdAt is timestamp &&
@@ -446,6 +465,10 @@ service cloud.firestore {
             hasValidActiveInvite(incoming().inviteId) &&
             incoming().role == get(invitePath(incoming().inviteId)).data.role &&
             incoming().subjectIds == get(invitePath(incoming().inviteId)).data.subjectIds &&
+            (
+              (!('teachingAssignments' in incoming()) && !('teachingAssignments' in get(invitePath(incoming().inviteId)).data)) ||
+              ('teachingAssignments' in incoming() && 'teachingAssignments' in get(invitePath(incoming().inviteId)).data && incoming().teachingAssignments == get(invitePath(incoming().inviteId)).data.teachingAssignments)
+            ) &&
             incoming().waliClassId == get(invitePath(incoming().inviteId)).data.waliClassId &&
             (
               !('nip' in incoming()) ||
@@ -466,17 +489,21 @@ service cloud.firestore {
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'nama', 'nip', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
+              'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments', 'waliClassId', 'active', 'updatedAt'
             ])
           ) ||
           (
             isOwner(uid) &&
             hasValidActiveInvite(existing().inviteId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'nama', 'nip', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
+              'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments', 'waliClassId', 'active', 'updatedAt'
             ]) &&
             incoming().role == get(invitePath(existing().inviteId)).data.role &&
             incoming().subjectIds == get(invitePath(existing().inviteId)).data.subjectIds &&
+            (
+              (!('teachingAssignments' in incoming()) && !('teachingAssignments' in get(invitePath(existing().inviteId)).data)) ||
+              ('teachingAssignments' in incoming() && 'teachingAssignments' in get(invitePath(existing().inviteId)).data && incoming().teachingAssignments == get(invitePath(existing().inviteId)).data.teachingAssignments)
+            ) &&
             incoming().waliClassId == get(invitePath(existing().inviteId)).data.waliClassId &&
             incoming().active == get(invitePath(existing().inviteId)).data.active &&
             (
@@ -510,7 +537,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'nama', 'nip', 'role', 'subjectIds', 'waliClassId', 'active', 'updatedAt'
+          'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments', 'waliClassId', 'active', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(inviteId);
     }
@@ -679,7 +706,7 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
-            isGuruOfSubject(incoming().subjectId) &&
+            isGuruOfClassSubject(incoming().classId, incoming().subjectId) &&
             incoming().katrolScores.size() == 0
           )
         );
@@ -696,7 +723,7 @@ service cloud.firestore {
             ])
           ) ||
           (
-            isGuruOfSubject(existing().subjectId) &&
+            isGuruOfClassSubject(existing().classId, existing().subjectId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt'])
           )
         );
@@ -732,7 +759,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/classStudents/$(incoming().classId)) &&
-        isGuruOfSubject(incoming().subjectId);
+        isGuruOfClassSubject(incoming().classId, incoming().subjectId);
       allow update: if isVerifiedUser() &&
         isValidId(journalId) &&
         isValidTeacherJournal(incoming(), journalId) &&
@@ -750,8 +777,8 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().guruUid == request.auth.uid &&
-            isGuruOfSubject(existing().subjectId) &&
-            isGuruOfSubject(incoming().subjectId)
+            isGuruOfClassSubject(existing().classId, existing().subjectId) &&
+            isGuruOfClassSubject(incoming().classId, incoming().subjectId)
           )
         );
       allow delete: if isValidId(journalId) && (
@@ -759,7 +786,7 @@ service cloud.firestore {
         (
           isActiveStaff() &&
           existing().guruUid == request.auth.uid &&
-          isGuruOfSubject(existing().subjectId)
+          isGuruOfClassSubject(existing().classId, existing().subjectId)
         )
       );
     }

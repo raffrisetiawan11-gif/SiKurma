@@ -1442,7 +1442,7 @@ function getGeminiClient(): GoogleGenAI {
   const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error(
-      'GEMINI_API_KEY belum dikonfigurasi pada environment server. Silakan atur secret GEMINI_API_KEY terlebih dahulu.',
+      'GEMINI_API_KEY belum dikonfigurasi pada environment server. Silakan periksa secret GEMINI_API_KEY di panel Settings > Secrets.',
     );
   }
   return new GoogleGenAI({
@@ -1456,6 +1456,240 @@ function cleanPromptText(val: unknown, maxLen = 200): string {
     .replace(/[\r\n\t]+/g, ' ')
     .trim()
     .slice(0, maxLen);
+}
+
+let hydrogenDegradedUntil = 0;
+
+function extractCleanJsonText(rawText: string): string {
+  let cleaned = rawText.trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+  }
+  const firstBrace = cleaned.indexOf('{');
+  const firstBracket = cleaned.indexOf('[');
+  const startCandidates = [firstBrace, firstBracket].filter((i) => i >= 0);
+  if (startCandidates.length > 0) {
+    const start = Math.min(...startCandidates);
+    const openChar = cleaned[start];
+    const closeChar = openChar === '{' ? '}' : ']';
+    const end = cleaned.lastIndexOf(closeChar);
+    if (end > start) {
+      cleaned = cleaned.slice(start, end + 1);
+    }
+  }
+  return cleaned;
+}
+
+class GeminiRouteError extends Error {
+  httpStatus: number;
+  constructor(httpStatus: number, message: string) {
+    super(message);
+    this.name = 'GeminiRouteError';
+    this.httpStatus = httpStatus;
+  }
+}
+
+function getUpstreamErrorDetails(err: unknown): {
+  status?: number;
+  message: string;
+} {
+  if (typeof err === 'object' && err !== null) {
+    const maybeStatus = (err as { status?: unknown }).status;
+    const status = typeof maybeStatus === 'number' ? maybeStatus : undefined;
+    const message = err instanceof Error ? err.message : String(err);
+    return { status, message };
+  }
+  return { message: String(err ?? '') };
+}
+
+function mapGeminiError(err: unknown): GeminiRouteError {
+  if (err instanceof GeminiRouteError) return err;
+  const { status, message } = getUpstreamErrorDetails(err);
+  const lower = message.toLowerCase();
+
+  if (
+    status === 400 &&
+    (lower.includes('api_key_invalid') || lower.includes('api key not valid'))
+  ) {
+    return new GeminiRouteError(
+      403,
+      'API Key Gemini tidak valid. Silakan periksa GEMINI_API_KEY di panel Settings > Secrets.',
+    );
+  }
+  if (status === 403 || lower.includes('permission_denied')) {
+    return new GeminiRouteError(
+      403,
+      'Akses Gemini API ditolak (PERMISSION_DENIED). Periksa kunci API pada panel Settings > Secrets.',
+    );
+  }
+  if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    return new GeminiRouteError(
+      429,
+      'Kuota permintaan Gemini API sedang penuh (RESOURCE_EXHAUSTED). Tunggu beberapa saat atau gunakan kunci API berbayar di Settings > Secrets.',
+    );
+  }
+  if (status === 404 || lower.includes('not_found')) {
+    return new GeminiRouteError(
+      502,
+      'Model Gemini yang diminta tidak ditemukan atau tidak tersedia.',
+    );
+  }
+  if (
+    status === 503 ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded')
+  ) {
+    return new GeminiRouteError(
+      503,
+      'Layanan Gemini AI sedang mengalami lonjakan trafik sementara (503). Silakan klik ulang beberapa detik lagi.',
+    );
+  }
+  if (lower.includes('timeout') || lower.includes('waktu habis')) {
+    return new GeminiRouteError(
+      504,
+      'Permintaan ke Gemini AI melebihi batas waktu tunggu. Silakan coba lagi atau pilih cakupan per kelas.',
+    );
+  }
+  if (lower.includes('gemini_api_key')) {
+    return new GeminiRouteError(500, message);
+  }
+  return new GeminiRouteError(
+    502,
+    message || 'Gagal menghubungi layanan Gemini AI.',
+  );
+}
+
+function isTransientGeminiFailure(err: unknown): boolean {
+  const { status, message } = getUpstreamErrorDetails(err);
+  const lower = message.toLowerCase();
+  if (
+    status === 400 ||
+    status === 401 ||
+    status === 403 ||
+    status === 404
+  ) {
+    return false;
+  }
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  return (
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('timeout') ||
+    lower.includes('waktu habis') ||
+    lower.includes('econnreset') ||
+    lower.includes('fetch failed') ||
+    lower.includes('network') ||
+    lower.includes('json') ||
+    lower.includes('kosong')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMsg: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(timeoutMsg)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function generateGeminiJsonWithResilience<T>(params: {
+  ai: GoogleGenAI;
+  prompt: string;
+  responseSchema: Record<string, unknown>;
+  preferFast?: boolean;
+}): Promise<T> {
+  const { ai, prompt, responseSchema, preferFast = false } = params;
+  const hydrogenRecentlyDegraded = Date.now() < hydrogenDegradedUntil;
+  const modelPlan: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> =
+    preferFast || hydrogenRecentlyDegraded
+      ? ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']
+      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'];
+
+  let lastError: unknown;
+
+  for (let i = 0; i < modelPlan.length; i += 1) {
+    const model = modelPlan[i];
+    const timeoutMs = model === 'gemini-4-hydrogen' ? 24_000 : 38_000;
+
+    try {
+      const config: {
+        thinkingConfig?: { thinkingLevel: ThinkingLevel };
+        responseMimeType: string;
+        responseSchema: Record<string, unknown>;
+      } = {
+        responseMimeType: 'application/json',
+        responseSchema,
+      };
+      if (model === 'gemini-4-hydrogen') {
+        config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+      }
+
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config,
+        }),
+        timeoutMs,
+        `Waktu tunggu Gemini (${model}) habis setelah ${Math.round(timeoutMs / 1000)} detik.`,
+      );
+
+      const finishReason = response.candidates?.[0]?.finishReason;
+      const rawText = response.text?.trim() ?? '';
+      if (!rawText) {
+        throw new Error(`Gemini (${model}) mengembalikan respons kosong.`);
+      }
+      if (finishReason === 'MAX_TOKENS') {
+        throw new Error(`Respons JSON Gemini (${model}) terpotong batas token.`);
+      }
+
+      const cleanedJson = extractCleanJsonText(rawText);
+      return JSON.parse(cleanedJson) as T;
+    } catch (err) {
+      lastError = err;
+      const { status, message } = getUpstreamErrorDetails(err);
+      console.warn(
+        `Gemini attempt ${i + 1}/${modelPlan.length} (${model}) failed:`,
+        status ?? '',
+        message.slice(0, 220),
+      );
+
+      if (model === 'gemini-4-hydrogen' && isTransientGeminiFailure(err)) {
+        // Cooldown primary model briefly when experiencing high demand or slowness
+        hydrogenDegradedUntil = Date.now() + 90_000;
+      }
+
+      if (!isTransientGeminiFailure(err)) {
+        throw mapGeminiError(err);
+      }
+
+      if (i < modelPlan.length - 1) {
+        await sleep(700 * (i + 1));
+      }
+    }
+  }
+
+  throw mapGeminiError(lastError);
 }
 
 app.get('/api/bootstrap-db', async (req, res) => {
@@ -1526,52 +1760,7 @@ Ketentuan setiap item:
 
 Gunakan Bahasa Indonesia baku yang natural, ringkas, dan siap dipakai guru di kelas.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            items: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  tp: { type: Type.STRING },
-                  materi: { type: Type.STRING },
-                  kegiatanVariasi: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        label: { type: Type.STRING },
-                        pendahuluan: { type: Type.STRING },
-                        inti: { type: Type.STRING },
-                        penutup: { type: Type.STRING },
-                      },
-                      required: ['label', 'pendahuluan', 'inti', 'penutup'],
-                    },
-                  },
-                },
-                required: ['tp', 'materi', 'kegiatanVariasi'],
-              },
-            },
-          },
-          required: ['items'],
-        },
-      },
-    });
-
-    const rawText = response.text?.trim() ?? '';
-    if (!rawText) {
-      res.status(502).json({ error: 'Gemini tidak mengembalikan respons daftar TP.' });
-      return;
-    }
-
-    const parsed = JSON.parse(rawText) as {
+    const parsed = await generateGeminiJsonWithResilience<{
       items?: Array<{
         tp?: string;
         materi?: string;
@@ -1582,7 +1771,40 @@ Gunakan Bahasa Indonesia baku yang natural, ringkas, dan siap dipakai guru di ke
           penutup?: string;
         }>;
       }>;
-    };
+    }>({
+      ai,
+      prompt,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          items: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                tp: { type: Type.STRING },
+                materi: { type: Type.STRING },
+                kegiatanVariasi: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      label: { type: Type.STRING },
+                      pendahuluan: { type: Type.STRING },
+                      inti: { type: Type.STRING },
+                      penutup: { type: Type.STRING },
+                    },
+                    required: ['label', 'pendahuluan', 'inti', 'penutup'],
+                  },
+                },
+              },
+              required: ['tp', 'materi', 'kegiatanVariasi'],
+            },
+          },
+        },
+        required: ['items'],
+      },
+    });
 
     const items = (Array.isArray(parsed.items) ? parsed.items : [])
       .slice(0, 12)
@@ -1608,10 +1830,9 @@ Gunakan Bahasa Indonesia baku yang natural, ringkas, dan siap dipakai guru di ke
 
     res.json({ items });
   } catch (err) {
-    console.error('Error /api/ai/generate-tp:', err);
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Gagal memuat daftar TP Fase D dari Gemini AI.',
-    });
+    const mapped = mapGeminiError(err);
+    console.error('Error /api/ai/generate-tp:', mapped.httpStatus, mapped.message);
+    res.status(mapped.httpStatus).json({ error: mapped.message });
   }
 });
 
@@ -1658,37 +1879,25 @@ Berikan variasi metode aktif (misalnya eksperimen mini, gallery walk, think-pair
 - "inti": langkah pembelajaran inti yang terstruktur dan aktif
 - "penutup": refleksi peserta didik, penguatan konsep, dan penugasan singkat`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            label: { type: Type.STRING },
-            pendahuluan: { type: Type.STRING },
-            inti: { type: Type.STRING },
-            penutup: { type: Type.STRING },
-          },
-          required: ['label', 'pendahuluan', 'inti', 'penutup'],
-        },
-      },
-    });
-
-    const rawText = response.text?.trim() ?? '';
-    if (!rawText) {
-      res.status(502).json({ error: 'Gemini tidak mengembalikan variasi kegiatan.' });
-      return;
-    }
-
-    const parsed = JSON.parse(rawText) as {
+    const parsed = await generateGeminiJsonWithResilience<{
       label?: string;
       pendahuluan?: string;
       inti?: string;
       penutup?: string;
-    };
+    }>({
+      ai,
+      prompt,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING },
+          pendahuluan: { type: Type.STRING },
+          inti: { type: Type.STRING },
+          penutup: { type: Type.STRING },
+        },
+        required: ['label', 'pendahuluan', 'inti', 'penutup'],
+      },
+    });
 
     res.json({
       variation: {
@@ -1699,10 +1908,9 @@ Berikan variasi metode aktif (misalnya eksperimen mini, gallery walk, think-pair
       },
     });
   } catch (err) {
-    console.error('Error /api/ai/variation-kegiatan:', err);
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Gagal membuat variasi kegiatan pembelajaran.',
-    });
+    const mapped = mapGeminiError(err);
+    console.error('Error /api/ai/variation-kegiatan:', mapped.httpStatus, mapped.message);
+    res.status(mapped.httpStatus).json({ error: mapped.message });
   }
 });
 
@@ -1781,73 +1989,62 @@ Isilah seluruh komponen JSON berikut secara mendalam, rapi, terstruktur dengan p
 18. "lkpdPetunjuk": Petunjuk pengerjaan LKPD untuk siswa (identitas kelompok, alat bahan, aturan kerja).
 19. "lkpdTugas": Isi lengkap LKPD siap cetak berisi stimulus/kasus, tabel pengamatan atau 4-6 pertanyaan pemandu bertingkat (HOTS), dan ruang kesimpulan.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            kompetensiAwal: { type: Type.STRING },
-            profilPelajarPancasila: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            saranaPrasarana: { type: Type.STRING },
-            targetPesertaDidik: { type: Type.STRING },
-            topikMateri: { type: Type.STRING },
-            tujuanPembelajaran: { type: Type.STRING },
-            pemahamanBermakna: { type: Type.STRING },
-            pertanyaanPemantik: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            kegiatanPendahuluan: { type: Type.STRING },
-            kegiatanInti: { type: Type.STRING },
-            kegiatanPenutup: { type: Type.STRING },
-            asesmenDiagnostik: { type: Type.STRING },
-            asesmenFormatif: { type: Type.STRING },
-            asesmenSumatif: { type: Type.STRING },
-            rubrikPenilaian: { type: Type.STRING },
-            kktpDeskripsi: { type: Type.STRING },
-            lkpdJudul: { type: Type.STRING },
-            lkpdPetunjuk: { type: Type.STRING },
-            lkpdTugas: { type: Type.STRING },
+    const parsed = await generateGeminiJsonWithResilience<Record<string, unknown>>({
+      ai,
+      prompt,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          kompetensiAwal: { type: Type.STRING },
+          profilPelajarPancasila: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
           },
-          required: [
-            'kompetensiAwal',
-            'profilPelajarPancasila',
-            'saranaPrasarana',
-            'targetPesertaDidik',
-            'topikMateri',
-            'tujuanPembelajaran',
-            'pemahamanBermakna',
-            'pertanyaanPemantik',
-            'kegiatanPendahuluan',
-            'kegiatanInti',
-            'kegiatanPenutup',
-            'asesmenDiagnostik',
-            'asesmenFormatif',
-            'asesmenSumatif',
-            'rubrikPenilaian',
-            'kktpDeskripsi',
-            'lkpdJudul',
-            'lkpdPetunjuk',
-            'lkpdTugas',
-          ],
+          saranaPrasarana: { type: Type.STRING },
+          targetPesertaDidik: { type: Type.STRING },
+          topikMateri: { type: Type.STRING },
+          tujuanPembelajaran: { type: Type.STRING },
+          pemahamanBermakna: { type: Type.STRING },
+          pertanyaanPemantik: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          kegiatanPendahuluan: { type: Type.STRING },
+          kegiatanInti: { type: Type.STRING },
+          kegiatanPenutup: { type: Type.STRING },
+          asesmenDiagnostik: { type: Type.STRING },
+          asesmenFormatif: { type: Type.STRING },
+          asesmenSumatif: { type: Type.STRING },
+          rubrikPenilaian: { type: Type.STRING },
+          kktpDeskripsi: { type: Type.STRING },
+          lkpdJudul: { type: Type.STRING },
+          lkpdPetunjuk: { type: Type.STRING },
+          lkpdTugas: { type: Type.STRING },
         },
+        required: [
+          'kompetensiAwal',
+          'profilPelajarPancasila',
+          'saranaPrasarana',
+          'targetPesertaDidik',
+          'topikMateri',
+          'tujuanPembelajaran',
+          'pemahamanBermakna',
+          'pertanyaanPemantik',
+          'kegiatanPendahuluan',
+          'kegiatanInti',
+          'kegiatanPenutup',
+          'asesmenDiagnostik',
+          'asesmenFormatif',
+          'asesmenSumatif',
+          'rubrikPenilaian',
+          'kktpDeskripsi',
+          'lkpdJudul',
+          'lkpdPetunjuk',
+          'lkpdTugas',
+        ],
       },
     });
 
-    const rawText = response.text?.trim() ?? '';
-    if (!rawText) {
-      res.status(502).json({ error: 'Gemini tidak mengembalikan isi Modul Ajar.' });
-      return;
-    }
-
-    const parsed = JSON.parse(rawText) as Record<string, unknown>;
     const cleanArr = (val: unknown, maxItems: number, maxItemLen: number): string[] =>
       (Array.isArray(val) ? val : [])
         .map((v) => String(v ?? '').trim().slice(0, maxItemLen))
@@ -1885,10 +2082,9 @@ Isilah seluruh komponen JSON berikut secara mendalam, rapi, terstruktur dengan p
       },
     });
   } catch (err) {
-    console.error('Error /api/ai/generate-modul-ajar:', err);
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Gagal menyusun Modul Ajar Fase D dari Gemini AI.',
-    });
+    const mapped = mapGeminiError(err);
+    console.error('Error /api/ai/generate-modul-ajar:', mapped.httpStatus, mapped.message);
+    res.status(mapped.httpStatus).json({ error: mapped.message });
   }
 });
 
@@ -1902,6 +2098,7 @@ app.post('/api/ai/generate-cp-tp-master', async (req, res) => {
       tingkatFilter?: string;
       semesterFilter?: string;
       tahunAjaran?: string;
+      preferFast?: boolean;
     };
 
     const subjectName = cleanPromptText(body.subjectName, 120);
@@ -1924,10 +2121,10 @@ app.post('/api/ai/generate-cp-tp-master', async (req, res) => {
 
     const tahunAjaran = cleanPromptText(body.tahunAjaran, 30) || '2026/2027';
 
-    const scopeDescription =
-      tingkatFilter === 'ALL' && semesterFilter === 'ALL'
-        ? 'Seluruh Jenjang Fase D SMP: Kelas 7 (Ganjil & Genap), Kelas 8 (Ganjil & Genap), dan Kelas 9 (Ganjil & Genap). Berikan 4 sampai 5 TP penting per semester per jenjang kelas (total 24 sampai 30 TP yang runtut dan menyeluruh).'
-        : `Fokus pada Kelas ${tingkatFilter === 'ALL' ? '7, 8, dan 9' : tingkatFilter} Semester ${semesterFilter === 'ALL' ? 'Ganjil dan Genap' : semesterFilter}. Berikan 8 sampai 12 TP yang spesifik dan runtut.`;
+    const isFullScope = tingkatFilter === 'ALL' && semesterFilter === 'ALL';
+    const scopeDescription = isFullScope
+      ? 'Seluruh Jenjang Fase D SMP: Kelas 7 (Ganjil & Genap), Kelas 8 (Ganjil & Genap), dan Kelas 9 (Ganjil & Genap). Berikan tepat 4 TP penting per semester per jenjang kelas (total 24 TP yang runtut, padat, dan menyeluruh).'
+      : `Fokus pada Kelas ${tingkatFilter === 'ALL' ? '7, 8, dan 9' : tingkatFilter} Semester ${semesterFilter === 'ALL' ? 'Ganjil dan Genap' : semesterFilter}. Berikan 8 sampai 10 TP yang spesifik dan runtut.`;
 
     const ai = getGeminiClient();
     const prompt = `Anda adalah pakar Kurikulum Merdeka SMP (Fase D) Indonesia sesuai keputusan BSKAP terbaru tentang Capaian Pembelajaran (CP).
@@ -1937,53 +2134,16 @@ Susunlah master database CP dan TP untuk:
 - Cakupan TP: ${scopeDescription}
 
 Aturan keluaran JSON:
-1. "cpFaseD": Ringkasan lengkap Capaian Pembelajaran (CP) Umum Fase D SMP untuk mata pelajaran "${subjectName}", diorganisasi per elemen utama Kurikulum Merdeka (maks 3400 karakter, bahasa baku Indonesia, jelas dan langsung bisa dipakai guru).
+1. "cpFaseD": Ringkasan lengkap Capaian Pembelajaran (CP) Umum Fase D SMP untuk mata pelajaran "${subjectName}", diorganisasi per elemen utama Kurikulum Merdeka (maks 2800 karakter, bahasa baku Indonesia, jelas dan langsung bisa dipakai guru).
 2. "tps": Array berisi daftar Tujuan Pembelajaran (TP) terstruktur. Setiap item memiliki:
    - "tingkat": "7", "8", atau "9"
    - "semester": "Ganjil" atau "Genap"
    - "kodeTp": kode singkat terstruktur seperti "7.1.1", "7.2.1", "8.1.2", dst.
-   - "materi": judul lingkup materi/topik pokok (maks 180 karakter)
-   - "tp": rumusan Tujuan Pembelajaran operasional sesuai Fase D memakai kata kerja operasional terukur + materi + konteks (maks 340 karakter)
+   - "materi": judul lingkup materi/topik pokok (maks 140 karakter)
+   - "tp": rumusan Tujuan Pembelajaran operasional sesuai Fase D memakai kata kerja operasional terukur + materi + konteks (maks 280 karakter)
    - "alokasiJp": estimasi alokasi waktu, misalnya "6 JP" atau "8 JP"`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            cpFaseD: { type: Type.STRING },
-            tps: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  tingkat: { type: Type.STRING },
-                  semester: { type: Type.STRING },
-                  kodeTp: { type: Type.STRING },
-                  materi: { type: Type.STRING },
-                  tp: { type: Type.STRING },
-                  alokasiJp: { type: Type.STRING },
-                },
-                required: ['tingkat', 'semester', 'kodeTp', 'materi', 'tp', 'alokasiJp'],
-              },
-            },
-          },
-          required: ['cpFaseD', 'tps'],
-        },
-      },
-    });
-
-    const rawText = response.text?.trim() ?? '';
-    if (!rawText) {
-      res.status(502).json({ error: 'Gemini tidak mengembalikan data CP & TP.' });
-      return;
-    }
-
-    const parsed = JSON.parse(rawText) as {
+    const parsed = await generateGeminiJsonWithResilience<{
       cpFaseD?: string;
       tps?: Array<{
         tingkat?: string;
@@ -1993,9 +2153,35 @@ Aturan keluaran JSON:
         tp?: string;
         alokasiJp?: string;
       }>;
-    };
+    }>({
+      ai,
+      prompt,
+      preferFast: Boolean(body.preferFast) || isFullScope,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          cpFaseD: { type: Type.STRING },
+          tps: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                tingkat: { type: Type.STRING },
+                semester: { type: Type.STRING },
+                kodeTp: { type: Type.STRING },
+                materi: { type: Type.STRING },
+                tp: { type: Type.STRING },
+                alokasiJp: { type: Type.STRING },
+              },
+              required: ['tingkat', 'semester', 'kodeTp', 'materi', 'tp', 'alokasiJp'],
+            },
+          },
+        },
+        required: ['cpFaseD', 'tps'],
+      },
+    });
 
-    const cpFaseD = String(parsed.cpFaseD ?? '').trim().slice(0, 3950);
+    const cpFaseD = String(parsed.cpFaseD ?? '').trim().slice(0, 3600);
     const rawTps = Array.isArray(parsed.tps) ? parsed.tps : [];
     const tps = rawTps
       .slice(0, 120)
@@ -2029,10 +2215,9 @@ Aturan keluaran JSON:
 
     res.json({ cpFaseD, tps });
   } catch (err) {
-    console.error('Error /api/ai/generate-cp-tp-master:', err);
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Gagal menyusun database CP & TP dari Gemini AI.',
-    });
+    const mapped = mapGeminiError(err);
+    console.error('Error /api/ai/generate-cp-tp-master:', mapped.httpStatus, mapped.message);
+    res.status(mapped.httpStatus).json({ error: mapped.message });
   }
 });
 

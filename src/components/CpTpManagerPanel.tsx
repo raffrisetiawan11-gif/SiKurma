@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   BookOpenCheck,
   CheckCircle2,
   Cloud,
@@ -12,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   Wand2,
+  X,
 } from 'lucide-react';
 import type {
   CurriculumTpEntry,
@@ -118,6 +120,11 @@ export function CpTpManagerPanel({
   );
 
   const curMap = db.subjectCurriculums ?? {};
+  const latestCurMapRef = useRef(curMap);
+  useEffect(() => {
+    latestCurMapRef.current = db.subjectCurriculums ?? {};
+  }, [db.subjectCurriculums]);
+
   const activeCurriculum: SubjectCurriculum | undefined = activeSubject
     ? curMap[activeSubject.id]
     : undefined;
@@ -142,6 +149,7 @@ export function CpTpManagerPanel({
   const [aiScopeSemester, setAiScopeSemester] = useState<'ALL' | 'Ganjil' | 'Genap'>('ALL');
   const [aiMergeMode, setAiMergeMode] = useState<'merge' | 'replace'>('merge');
   const [generatingSingle, setGeneratingSingle] = useState(false);
+  const [singleAiError, setSingleAiError] = useState<string | null>(null);
 
   // AI batch generation state (all subjects for Kurikulum)
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -152,7 +160,7 @@ export function CpTpManagerPanel({
     total: number;
     currentName: string;
     succeeded: number;
-    failed: string[];
+    failed: Array<{ nama: string; reason: string }>;
   } | null>(null);
 
   // Add / Edit TP modal
@@ -214,6 +222,7 @@ export function CpTpManagerPanel({
 
   const handleSelectSubject = (sid: string) => {
     setActiveSubjectId(sid);
+    setSingleAiError(null);
     onChangeSubject?.(sid);
   };
 
@@ -235,12 +244,14 @@ export function CpTpManagerPanel({
   const handleGenerateSingleSubject = async () => {
     if (!activeSubject) return;
     setGeneratingSingle(true);
+    setSingleAiError(null);
     try {
       const res = await generateCpTpMasterAi({
         subjectName: activeSubject.nama,
         tingkatFilter: aiScopeTingkat,
         semesterFilter: aiScopeSemester,
         tahunAjaran: db.config.tahunAjaran,
+        preferFast: aiScopeTingkat === 'ALL' && aiScopeSemester === 'ALL',
       });
 
       const incomingTps: CurriculumTpEntry[] = res.tps.map((item) => ({
@@ -281,12 +292,12 @@ export function CpTpManagerPanel({
         `Database Cloud CP & ${incomingTps.length} TP untuk ${activeSubject.nama} berhasil dibuat AI dan disimpan ke cloud.`,
       );
     } catch (err) {
-      onNotify?.(
-        'error',
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Gagal mengisi CP & TP otomatis dengan AI.',
-      );
+          : 'Gagal mengisi CP & TP otomatis dengan AI.';
+      setSingleAiError(msg);
+      onNotify?.('error', msg);
     } finally {
       setGeneratingSingle(false);
     }
@@ -294,9 +305,10 @@ export function CpTpManagerPanel({
 
   const handleStartBatchAllSubjects = async () => {
     setBatchModalOpen(false);
+    const snapshotMap = latestCurMapRef.current;
     const targets = db.subjects.filter((sub) => {
       if (!batchOnlyEmpty) return true;
-      const sc = curMap[sub.id];
+      const sc = snapshotMap[sub.id];
       return !sc || (sc.tps.length === 0 && !sc.cpFaseD.trim());
     });
 
@@ -310,7 +322,7 @@ export function CpTpManagerPanel({
 
     setBatchRunning(true);
     let succeeded = 0;
-    const failed: string[] = [];
+    const failed: Array<{ nama: string; reason: string }> = [];
 
     for (let i = 0; i < targets.length; i += 1) {
       const sub = targets[i];
@@ -327,6 +339,7 @@ export function CpTpManagerPanel({
           tingkatFilter: 'ALL',
           semesterFilter: 'ALL',
           tahunAjaran: db.config.tahunAjaran,
+          preferFast: true,
         });
         const incomingTps: CurriculumTpEntry[] = res.tps.map((item) => ({
           id: makeTpId(),
@@ -339,7 +352,7 @@ export function CpTpManagerPanel({
           source: 'ai',
         }));
 
-        const existingSc = curMap[sub.id];
+        const existingSc = latestCurMapRef.current[sub.id];
         const nextCp = res.cpFaseD || existingSc?.cpFaseD || '';
         const nextTps = mergeTpEntries(
           existingSc?.tps ?? [],
@@ -356,8 +369,13 @@ export function CpTpManagerPanel({
           { silent: true },
         );
         succeeded += 1;
-      } catch {
-        failed.push(sub.nama);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : 'Gagal menghubungi layanan AI/Cloud.';
+        failed.push({ nama: sub.nama, reason });
+      }
+      if (i < targets.length - 1) {
+        await new Promise((r) => setTimeout(r, 350));
       }
     }
 
@@ -375,10 +393,15 @@ export function CpTpManagerPanel({
         'success',
         `Database Cloud CP & TP untuk ${succeeded} mata pelajaran berhasil diisi otomatis oleh AI.`,
       );
+    } else if (succeeded === 0) {
+      onNotify?.(
+        'error',
+        `Pengisian otomatis gagal untuk ${failed.length} mapel: ${failed[0].reason}`,
+      );
     } else {
       onNotify?.(
         'info',
-        `${succeeded} mapel berhasil diisi; ${failed.length} mapel gagal (${failed.join(', ')}).`,
+        `${succeeded} mapel berhasil diisi; ${failed.length} mapel gagal (${failed.map((f) => f.nama).join(', ')}).`,
       );
     }
   };
@@ -461,19 +484,23 @@ export function CpTpManagerPanel({
 
   const handleConfirmDeleteTp = async () => {
     if (!activeSubject || !deleteTpTarget) return;
-    const nextTps = (activeCurriculum?.tps ?? []).filter(
-      (t) => t.id !== deleteTpTarget.id,
-    );
-    await onSaveSubjectCurriculum(
-      {
-        subjectId: activeSubject.id,
-        cpFaseD: cpDraft.trim() || activeCurriculum?.cpFaseD || '',
-        tps: nextTps,
-      },
-      { silent: true },
-    );
-    setDeleteTpTarget(null);
-    onNotify?.('success', 'TP dihapus dari database cloud.');
+    try {
+      const nextTps = (activeCurriculum?.tps ?? []).filter(
+        (t) => t.id !== deleteTpTarget.id,
+      );
+      await onSaveSubjectCurriculum(
+        {
+          subjectId: activeSubject.id,
+          cpFaseD: cpDraft.trim() || activeCurriculum?.cpFaseD || '',
+          tps: nextTps,
+        },
+        { silent: true },
+      );
+      setDeleteTpTarget(null);
+      onNotify?.('success', 'TP dihapus dari database cloud.');
+    } catch {
+      setDeleteTpTarget(null);
+    }
   };
 
   if (allowedSubjects.length === 0) {
@@ -559,6 +586,21 @@ export function CpTpManagerPanel({
                 }}
               />
             </div>
+            {batchProgress.failed.length > 0 && (
+              <div className="bg-rose-950/50 border border-rose-300/40 rounded-lg p-2.5 text-[11px] text-rose-100 space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Rincian mapel gagal:</span>
+                </p>
+                <ul className="list-disc pl-4 space-y-0.5 max-h-24 overflow-y-auto">
+                  {batchProgress.failed.map((f, idx) => (
+                    <li key={`${f.nama}-${idx}`}>
+                      <strong>{f.nama}:</strong> {f.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -708,6 +750,23 @@ export function CpTpManagerPanel({
                     </option>
                   </select>
                 </div>
+
+                {singleAiError && (
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <p className="leading-relaxed break-words">{singleAiError}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSingleAiError(null)}
+                      className="p-0.5 text-rose-500 hover:text-rose-700 shrink-0"
+                      aria-label="Tutup pesan error"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"

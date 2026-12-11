@@ -74,6 +74,7 @@ import { ModulAjarView } from './components/ModulAjarView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
+import { resolveValidClassSubjectPair } from './utils/teachingAssignments.ts';
 
 export default function App() {
   const [db, setDb] = useState<DatabaseState | null>(null);
@@ -118,26 +119,44 @@ export default function App() {
     setDb(data);
     const activeUser = currentUserRef.current;
 
+    if (activeUser?.role === 'guru') {
+      setSelectedClassId((prevClass) => {
+        if (data.classes.some((c) => c.id === prevClass)) return prevClass;
+        if (
+          activeUser.waliClassId &&
+          data.classes.some((c) => c.id === activeUser.waliClassId)
+        ) {
+          return activeUser.waliClassId;
+        }
+        const pair = resolveValidClassSubjectPair(
+          activeUser,
+          data.classes,
+          data.subjects,
+        );
+        return pair.classId || data.classes[0]?.id || '';
+      });
+
+      setSelectedSubjectId((prevSub) => {
+        const allowedSubs = data.subjects.filter((s) =>
+          activeUser.subjectIds.includes(s.id),
+        );
+        if (allowedSubs.some((s) => s.id === prevSub)) return prevSub;
+        const pair = resolveValidClassSubjectPair(
+          activeUser,
+          data.classes,
+          data.subjects,
+        );
+        return pair.subjectId || allowedSubs[0]?.id || data.subjects[0]?.id || '';
+      });
+      return;
+    }
+
     setSelectedClassId((prev) => {
       if (data.classes.some((c) => c.id === prev)) return prev;
-      if (
-        activeUser?.role === 'guru' &&
-        activeUser.waliClassId &&
-        data.classes.some((c) => c.id === activeUser.waliClassId)
-      ) {
-        return activeUser.waliClassId;
-      }
       return data.classes[0]?.id ?? '';
     });
 
     setSelectedSubjectId((prev) => {
-      if (activeUser?.role === 'guru') {
-        const guruAllowed = data.subjects.filter((s) =>
-          activeUser.subjectIds.includes(s.id),
-        );
-        if (guruAllowed.some((s) => s.id === prev)) return prev;
-        if (guruAllowed.length > 0) return guruAllowed[0].id;
-      }
       if (data.subjects.some((s) => s.id === prev)) return prev;
       return data.subjects[0]?.id ?? '';
     });

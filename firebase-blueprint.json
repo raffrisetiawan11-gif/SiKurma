@@ -65,6 +65,10 @@
           "type": "array",
           "description": "Assigned subject IDs (max 50)."
         },
+        "teachingAssignments": {
+          "type": "array",
+          "description": "Explicit per-class subject pairs formatted as classId__subjectId (max 300)."
+        },
         "waliClassId": {
           "type": "string",
           "description": "Assigned homeroom class ID or empty string.",
@@ -132,6 +136,10 @@
         "subjectIds": {
           "type": "array",
           "description": "Authorized subject IDs (max 50)."
+        },
+        "teachingAssignments": {
+          "type": "array",
+          "description": "Explicit per-class subject pairs formatted as classId__subjectId (max 300)."
         },
         "waliClassId": {
           "type": "string",

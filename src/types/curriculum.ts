@@ -122,6 +122,8 @@ export interface UserAccount {
   nip?: string;
   role: RoleMode;
   subjectIds: string[];
+  /** Optional explicit per-class subject pairs formatted as `${classId}__${subjectId}` */
+  teachingAssignments?: string[];
   waliClassId: string;
   active: boolean;
   claimedUid?: string | null;

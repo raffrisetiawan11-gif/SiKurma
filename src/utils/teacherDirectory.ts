@@ -178,6 +178,16 @@ export function findMasterTeacherByName(
 export function countTeacherSyncMismatches(db: DatabaseState): number {
   let mismatches = 0;
 
+  const activeSubjectOwners = new Map<string, UserAccount[]>();
+  for (const u of db.users ?? []) {
+    if (!u.active || u.role !== 'guru') continue;
+    for (const sid of u.subjectIds ?? []) {
+      const list = activeSubjectOwners.get(sid) ?? [];
+      list.push(u);
+      activeSubjectOwners.set(sid, list);
+    }
+  }
+
   for (const u of db.users ?? []) {
     const savedNip = normalizeNipValue(u.nip);
     const effectiveNip = inferUserNip(u, db);
@@ -188,7 +198,21 @@ export function countTeacherSyncMismatches(db: DatabaseState): number {
     for (const sid of u.subjectIds ?? []) {
       const sub = db.subjects.find((s) => s.id === sid);
       if (!sub) continue;
-      if (
+      const owners = activeSubjectOwners.get(sid) ?? [];
+      if (owners.length > 1) {
+        const subNameKey = normalizeTeacherName(sub.guruPengampu);
+        const matchingOwner = owners.find(
+          (o) => normalizeTeacherName(o.nama) === subNameKey,
+        );
+        if (!matchingOwner && owners[0]?.id === u.id) {
+          mismatches += 1;
+        } else if (
+          matchingOwner?.id === u.id &&
+          normalizeNipValue(sub.nipGuru) !== effectiveNip
+        ) {
+          mismatches += 1;
+        }
+      } else if (
         sub.guruPengampu.trim() !== u.nama.trim() ||
         normalizeNipValue(sub.nipGuru) !== effectiveNip
       ) {

@@ -23,6 +23,7 @@ import {
   type StudentSubjectSummary,
 } from '../utils/calculations.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
+import { resolveTeacherForClassSubject } from '../utils/teachingAssignments.ts';
 
 interface RaporPtsViewProps {
   db: DatabaseState;
@@ -287,12 +288,15 @@ export function RaporPtsView({
           if (tuntas) jumlahTuntas += 1;
         }
 
+        const assignedTeacher =
+          resolveTeacherForClassSubject(db, sub, selectedClassId);
+
         return {
           subjectId: sub.id,
           kode: sub.kode,
           nama: sub.nama,
-          guruPengampu: sub.guruPengampu,
-          nipGuru: sub.nipGuru,
+          guruPengampu: assignedTeacher.nama,
+          nipGuru: assignedTeacher.nip,
           kktp: sub.kktp,
           summary,
           displayedScore,
