@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Archive,
   BookMarked,
   CheckCircle2,
@@ -27,8 +28,13 @@ import { generateModulAjarAi } from '../utils/aiClient.ts';
 import { formatNipLabel, formatPrintDateDMY } from '../utils/calculations.ts';
 import { exportModulAjarPDF, exportModulAjarWord } from '../utils/modulAjarExport.ts';
 import {
+  getAllowedClassesForUserSubject,
+  getAllowedSubjectsForUser,
+} from '../utils/teachingAssignments.ts';
+import {
   getMergedTpBankOptions,
   loadBankTpFromStorage,
+  normalizeTingkatDigit,
   removeBankTpItemFromStorage,
   upsertModulAjarToTpBank,
 } from '../utils/tpBankStorage.ts';
@@ -100,9 +106,12 @@ interface ModuleDraft {
   lkpdTugas: string;
 }
 
-function createEmptyDraft(subjectId: string): ModuleDraft {
+function createEmptyDraft(
+  subjectId: string,
+  tingkat: '7' | '8' | '9' = '7',
+): ModuleDraft {
   return {
-    tingkat: '7',
+    tingkat,
     subjectId,
     alokasiJp: '2 x 40 Menit (2 JP)',
     modelPembelajaran: 'Problem-Based Learning (PBL)',
@@ -147,17 +156,9 @@ export function ModulAjarView({
   onSaveSubjectCurriculum,
   onNotify,
 }: ModulAjarViewProps) {
-  const allowedSubjects = useMemo(() => {
-    if (currentUser.role === 'guru') {
-      const ids = currentUser.subjectIds ?? [];
-      return db.subjects.filter((s) => ids.includes(s.id));
-    }
-    return db.subjects;
-  }, [currentUser, db.subjects]);
-
-  const subjectMap = useMemo(
-    () => new Map(db.subjects.map((s) => [s.id, s])),
-    [db.subjects],
+  const allowedSubjects = useMemo(
+    () => getAllowedSubjectsForUser(currentUser, db.subjects),
+    [currentUser, db.subjects],
   );
 
   const subjectNameById = useMemo(
@@ -168,12 +169,20 @@ export function ModulAjarView({
   const defaultSubjectId =
     allowedSubjects.find((s) => s.id === selectedSubjectId)?.id ??
     allowedSubjects[0]?.id ??
-    db.subjects[0]?.id ??
     '';
+
+  const inferDefaultTingkat = (sid: string): '7' | '8' | '9' => {
+    if (!sid) return '7';
+    const clsList = getAllowedClassesForUserSubject(currentUser, db.classes, sid);
+    if (clsList.length > 0) {
+      return normalizeTingkatDigit(clsList[0].tingkat);
+    }
+    return '7';
+  };
 
   const [subTab, setSubTab] = useState<'editor' | 'archive' | 'cp_tp'>('editor');
   const [draft, setDraft] = useState<ModuleDraft>(() =>
-    createEmptyDraft(defaultSubjectId),
+    createEmptyDraft(defaultSubjectId, inferDefaultTingkat(defaultSubjectId)),
   );
   const [customJpMode, setCustomJpMode] = useState(false);
 
@@ -182,7 +191,9 @@ export function ModulAjarView({
   );
   const [selectedBankTpId, setSelectedBankTpId] = useState('');
   const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const topikInputRef = useRef<HTMLInputElement>(null);
 
   const [archiveFilterTingkat, setArchiveFilterTingkat] = useState<'ALL' | '7' | '8' | '9'>('ALL');
   const [archiveFilterSubject, setArchiveFilterSubject] = useState<string>('ALL');
@@ -195,12 +206,25 @@ export function ModulAjarView({
   const [deleteTarget, setDeleteTarget] = useState<TeachingModule | null>(null);
 
   useEffect(() => {
-    if (!draft.subjectId && defaultSubjectId) {
-      setDraft((prev) => ({ ...prev, subjectId: defaultSubjectId }));
+    if (allowedSubjects.length === 0) {
+      if (draft.subjectId !== '') {
+        setDraft((prev) => ({ ...prev, subjectId: '' }));
+      }
+      return;
     }
-  }, [defaultSubjectId, draft.subjectId]);
+    const isAllowed = allowedSubjects.some((s) => s.id === draft.subjectId);
+    if (!isAllowed && defaultSubjectId) {
+      const nextTingkat = inferDefaultTingkat(defaultSubjectId);
+      setDraft((prev) => ({
+        ...prev,
+        subjectId: defaultSubjectId,
+        tingkat: nextTingkat,
+      }));
+    }
+  }, [allowedSubjects, defaultSubjectId, draft.subjectId, currentUser, db.classes]);
 
-  const activeSubject = subjectMap.get(draft.subjectId) ?? allowedSubjects[0];
+  const activeSubject =
+    allowedSubjects.find((s) => s.id === draft.subjectId) ?? allowedSubjects[0];
 
   const mergedTpOptions = useMemo(
     () =>
@@ -266,7 +290,7 @@ export function ModulAjarView({
     TeachingModule,
     'id' | 'guruUid' | 'createdAt' | 'updatedAt'
   > => {
-    const sub = subjectMap.get(draft.subjectId) ?? activeSubject;
+    const sub = activeSubject;
     const guruNama =
       (currentUser.nama || sub?.guruPengampu || 'Guru Mata Pelajaran').trim();
     const guruNip = currentUser.nip || sub?.nipGuru || '';
@@ -305,6 +329,7 @@ export function ModulAjarView({
 
   const handleSelectBankTp = (tpId: string) => {
     setSelectedBankTpId(tpId);
+    setAiError(null);
     const chosen = mergedTpOptions.find((item) => item.id === tpId);
     if (!chosen) return;
     const firstVar = chosen.kegiatanVariasi[0];
@@ -320,12 +345,22 @@ export function ModulAjarView({
   };
 
   const handleGenerateAi = async () => {
+    setAiError(null);
     if (!activeSubject) {
-      onNotify('error', 'Pilih mata pelajaran terlebih dahulu.');
+      const msg =
+        allowedSubjects.length === 0
+          ? 'Akun guru ini belum memiliki penugasan mata pelajaran di Master Data. Hubungi Waka Kurikulum untuk mengatur mata pelajaran & kelas Anda.'
+          : 'Pilih mata pelajaran terlebih dahulu.';
+      setAiError(msg);
+      onNotify('error', msg);
       return;
     }
     if (!draft.topikMateri.trim()) {
-      onNotify('error', 'Isi Topik / Materi terlebih dahulu atau pilih dari Bank TP Fase D.');
+      const msg =
+        'Isi Topik / Materi Pokok terlebih dahulu atau pilih salah satu dari Bank TP Fase D.';
+      setAiError(msg);
+      onNotify('error', msg);
+      topikInputRef.current?.focus();
       return;
     }
 
@@ -378,16 +413,23 @@ export function ModulAjarView({
         'Modul Ajar lengkap standar Kurikulum Merdeka berhasil disusun. Anda dapat mengedit langsung lalu simpan ke arsip.',
       );
     } catch (err) {
-      onNotify(
-        'error',
-        err instanceof Error ? err.message : 'Gagal menyusun Modul Ajar dengan AI.',
-      );
+      const errMsg =
+        err instanceof Error ? err.message : 'Gagal menyusun Modul Ajar dengan AI.';
+      setAiError(errMsg);
+      onNotify('error', errMsg);
     } finally {
       setGeneratingAi(false);
     }
   };
 
   const handleSaveToArchive = async () => {
+    if (!activeSubject) {
+      onNotify(
+        'error',
+        'Akun guru Anda belum memiliki mata pelajaran yang ditugaskan untuk menyimpan Modul Ajar.',
+      );
+      return;
+    }
     const snap = buildModuleSnapshot();
     if (!snap.topikMateri) {
       onNotify('error', 'Topik / Materi Pokok wajib diisi sebelum menyimpan.');
@@ -592,8 +634,14 @@ export function ModulAjarView({
               <button
                 type="button"
                 onClick={() => {
-                  setDraft(createEmptyDraft(defaultSubjectId));
+                  setDraft(
+                    createEmptyDraft(
+                      defaultSubjectId,
+                      inferDefaultTingkat(defaultSubjectId),
+                    ),
+                  );
                   setSelectedBankTpId('');
+                  setAiError(null);
                   setCustomJpMode(false);
                   setSubTab('editor');
                 }}
@@ -632,6 +680,23 @@ export function ModulAjarView({
               </div>
 
               <div className="p-4 sm:p-6 space-y-4">
+                {currentUser.role === 'guru' && allowedSubjects.length === 0 && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">
+                        Belum ada mata pelajaran yang ditugaskan untuk akun guru Anda.
+                      </p>
+                      <p className="text-amber-800 mt-0.5">
+                        Hubungi Admin / Waka Kurikulum untuk memilih kelas &amp; mata pelajaran Anda di menu Master Data → Akun Pengguna agar fitur generator Modul Ajar aktif.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -657,20 +722,41 @@ export function ModulAjarView({
                       Mata Pelajaran
                     </label>
                     <select
-                      value={draft.subjectId}
+                      value={activeSubject?.id ?? ''}
+                      disabled={allowedSubjects.length === 0}
                       onChange={(e) => {
                         const sid = e.target.value;
-                        setDraft((prev) => ({ ...prev, subjectId: sid }));
+                        const allowedCls = getAllowedClassesForUserSubject(
+                          currentUser,
+                          db.classes,
+                          sid,
+                        );
+                        const allowedDigits = new Set(
+                          allowedCls.map((c) => normalizeTingkatDigit(c.tingkat)),
+                        );
+                        setDraft((prev) => ({
+                          ...prev,
+                          subjectId: sid,
+                          tingkat:
+                            allowedDigits.size > 0 && !allowedDigits.has(prev.tingkat)
+                              ? normalizeTingkatDigit(allowedCls[0].tingkat)
+                              : prev.tingkat,
+                        }));
                         onChangeSubject(sid);
                         setSelectedBankTpId('');
+                        setAiError(null);
                       }}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
                     >
-                      {allowedSubjects.map((sub) => (
-                        <option key={sub.id} value={sub.id}>
-                          {sub.nama} (KKTP {sub.kktp})
-                        </option>
-                      ))}
+                      {allowedSubjects.length === 0 ? (
+                        <option value="">-- Belum ada mata pelajaran --</option>
+                      ) : (
+                        allowedSubjects.map((sub) => (
+                          <option key={sub.id} value={sub.id}>
+                            {sub.nama} (KKTP {sub.kktp})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -770,6 +856,15 @@ export function ModulAjarView({
                           </option>
                         ))}
                       </select>
+                      {mergedTpOptions.length === 0 && activeSubject && (
+                        <button
+                          type="button"
+                          onClick={() => setSubTab('cp_tp')}
+                          className="mt-1.5 text-[11px] font-semibold text-violet-700 hover:text-violet-900 underline underline-offset-2"
+                        >
+                          Belum ada TP tersimpan untuk Kelas {draft.tingkat}? Buka Bank CP &amp; TP Cloud →
+                        </button>
+                      )}
                     </div>
 
                     <div>
@@ -777,11 +872,13 @@ export function ModulAjarView({
                         Topik / Materi Pokok <span className="text-rose-600">*</span>
                       </label>
                       <input
+                        ref={topikInputRef}
                         type="text"
                         value={draft.topikMateri}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, topikMateri: e.target.value }))
-                        }
+                        onChange={(e) => {
+                          setAiError(null);
+                          setDraft((prev) => ({ ...prev, topikMateri: e.target.value }));
+                        }}
                         placeholder="Contoh: Persamaan Linear Satu Variabel / Teks Prosedur"
                         className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
@@ -800,7 +897,7 @@ export function ModulAjarView({
                     <button
                       type="button"
                       onClick={handleGenerateAi}
-                      disabled={generatingAi || !draft.topikMateri.trim()}
+                      disabled={generatingAi || !activeSubject}
                       className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 rounded-xl shadow-xs transition-all whitespace-nowrap"
                     >
                       {generatingAi ? (
@@ -815,6 +912,16 @@ export function ModulAjarView({
                       </span>
                     </button>
                   </div>
+
+                  {aiError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{aiError}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>

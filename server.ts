@@ -1629,7 +1629,7 @@ async function generateGeminiJsonWithResilience<T>(params: {
 
   for (let i = 0; i < modelPlan.length; i += 1) {
     const model = modelPlan[i];
-    const timeoutMs = model === 'gemini-4-hydrogen' ? 24_000 : 38_000;
+    const timeoutMs = model === 'gemini-4-hydrogen' ? 24_000 : 45_000;
 
     try {
       const config: {
@@ -1968,7 +1968,7 @@ Susunlah MODUL AJAR SMP (FASE D) yang sangat lengkap, operasional, dan siap dice
 - Model Pembelajaran Wajib: ${modelPembelajaran}
 - Kriteria Ketuntasan (KKTP) Acuan Sekolah: Nilai minimal ${kktp}
 
-Isilah seluruh komponen JSON berikut secara mendalam, rapi, terstruktur dengan penomoran yang jelas:
+Isilah seluruh 19 komponen JSON berikut secara lengkap, operasional, padat, terstruktur dengan penomoran yang jelas (jaga tiap bagian ringkas namun menyeluruh agar seluruh JSON selesai utuh tanpa terpotong):
 1. "kompetensiAwal": Prasyarat pengetahuan/keterampilan awal siswa.
 2. "profilPelajarPancasila": Array berisi 3 sampai 5 dimensi Profil Pelajar Pancasila yang relevan beserta konteks singkatnya.
 3. "saranaPrasarana": Media, alat, bahan, sumber belajar, dan teknologi yang dibutuhkan.
@@ -1978,7 +1978,7 @@ Isilah seluruh komponen JSON berikut secara mendalam, rapi, terstruktur dengan p
 7. "pemahamanBermakna": Kalimat pemahaman bermakna bagi kehidupan nyata siswa.
 8. "pertanyaanPemantik": Array berisi 3 sampai 5 pertanyaan pemantik yang memicu rasa ingin tahu.
 9. "kegiatanPendahuluan": Langkah pembukaan (salam, doa, presensi, apersepsi, pertanyaan pemantik, penyampaian TP & motivasi).
-10. "kegiatanInti": Langkah kegiatan inti yang WAJIB mengikuti sintaks resmi model "${modelPembelajaran}" secara eksplisit (misal Fase 1 s.d. Fase 5/6) beserta estimasi waktu tiap tahap dan aktivitas guru-siswa.
+10. "kegiatanInti": Langkah kegiatan inti yang WAJIB mengikuti sintaks resmi model "${modelPembelajaran}" secara eksplisit (misal Fase 1 s.d. Fase 5/6) beserta estimasi waktu tiap tahap dan aktivitas guru-siswa (maks 500 kata).
 11. "kegiatanPenutup": Kesimpulan bersama, refleksi pembelajaran, umpan balik, informasi pertemuan berikutnya, doa.
 12. "asesmenDiagnostik": Instrumen/teknik asesmen diagnostik awal (kognitif & non-kognitif).
 13. "asesmenFormatif": Teknik dan bentuk asesmen formatif selama proses pembelajaran.
@@ -1992,6 +1992,7 @@ Isilah seluruh komponen JSON berikut secara mendalam, rapi, terstruktur dengan p
     const parsed = await generateGeminiJsonWithResilience<Record<string, unknown>>({
       ai,
       prompt,
+      preferFast: true,
       responseSchema: {
         type: Type.OBJECT,
         properties: {

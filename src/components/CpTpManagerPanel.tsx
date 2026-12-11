@@ -23,6 +23,7 @@ import type {
   UserAccount,
 } from '../types/curriculum.ts';
 import { generateCpTpMasterAi } from '../utils/aiClient.ts';
+import { getAllowedSubjectsForUser } from '../utils/teachingAssignments.ts';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
 export interface SaveSubjectCurriculumPayload {
@@ -84,13 +85,10 @@ export function CpTpManagerPanel({
   allowBatchAllSubjects = false,
   onUseTpInModule,
 }: CpTpManagerPanelProps) {
-  const allowedSubjects = useMemo(() => {
-    if (currentUser.role === 'guru') {
-      const ids = currentUser.subjectIds ?? [];
-      return db.subjects.filter((s) => ids.includes(s.id));
-    }
-    return db.subjects;
-  }, [currentUser.role, currentUser.subjectIds, db.subjects]);
+  const allowedSubjects = useMemo(
+    () => getAllowedSubjectsForUser(currentUser, db.subjects),
+    [currentUser, db.subjects],
+  );
 
   const [activeSubjectId, setActiveSubjectId] = useState<string>(() => {
     if (

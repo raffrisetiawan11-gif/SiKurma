@@ -74,7 +74,10 @@ import { ModulAjarView } from './components/ModulAjarView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
-import { resolveValidClassSubjectPair } from './utils/teachingAssignments.ts';
+import {
+  getAllowedSubjectsForUser,
+  resolveValidClassSubjectPair,
+} from './utils/teachingAssignments.ts';
 
 export default function App() {
   const [db, setDb] = useState<DatabaseState | null>(null);
@@ -95,6 +98,7 @@ export default function App() {
   const unsubscribeSchoolRef = useRef<(() => void) | null>(null);
   const greetedUidRef = useRef<string | null>(null);
   const currentUserRef = useRef<UserAccount | null>(null);
+  const dbRef = useRef<DatabaseState | null>(null);
 
   useEffect(() => {
     currentUserRef.current = currentUser;
@@ -116,6 +120,7 @@ export default function App() {
   }, []);
 
   const applyLoadedState = useCallback((data: DatabaseState) => {
+    dbRef.current = data;
     setDb(data);
     const activeUser = currentUserRef.current;
 
@@ -137,16 +142,14 @@ export default function App() {
       });
 
       setSelectedSubjectId((prevSub) => {
-        const allowedSubs = data.subjects.filter((s) =>
-          activeUser.subjectIds.includes(s.id),
-        );
+        const allowedSubs = getAllowedSubjectsForUser(activeUser, data.subjects);
         if (allowedSubs.some((s) => s.id === prevSub)) return prevSub;
         const pair = resolveValidClassSubjectPair(
           activeUser,
           data.classes,
           data.subjects,
         );
-        return pair.subjectId || allowedSubs[0]?.id || data.subjects[0]?.id || '';
+        return pair.subjectId || allowedSubs[0]?.id || '';
       });
       return;
     }
@@ -220,10 +223,23 @@ export default function App() {
                   ? 'input_nilai'
                   : prev,
               );
-              if (nextUser.subjectIds.length > 0) {
+              const currentSubjects = dbRef.current?.subjects ?? [];
+              if (currentSubjects.length > 0) {
+                const allowedSubs = getAllowedSubjectsForUser(
+                  nextUser,
+                  currentSubjects,
+                );
+                setSelectedSubjectId((prev) =>
+                  allowedSubs.some((s) => s.id === prev)
+                    ? prev
+                    : (allowedSubs[0]?.id ?? ''),
+                );
+              } else if (nextUser.subjectIds.length > 0) {
                 setSelectedSubjectId((prev) =>
                   nextUser.subjectIds.includes(prev) ? prev : nextUser.subjectIds[0],
                 );
+              } else {
+                setSelectedSubjectId('');
               }
             }
           },

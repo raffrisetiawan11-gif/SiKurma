@@ -9,7 +9,7 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
   const idToken = await user.getIdToken();
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 70_000);
+  const timer = setTimeout(() => controller.abort(), 95_000);
 
   let res: Response;
   try {
@@ -25,7 +25,7 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error(
-        'Permintaan ke server AI melebihi batas waktu tunggu (70 detik). Silakan coba lagi.',
+        'Permintaan ke server AI melebihi batas waktu tunggu (95 detik). Silakan coba lagi.',
       );
     }
     throw new Error(
