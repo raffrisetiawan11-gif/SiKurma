@@ -23,7 +23,6 @@ import {
   type StudentSubjectSummary,
 } from '../utils/calculations.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
-import { resolveTeacherForClassSubject } from '../utils/teachingAssignments.ts';
 
 interface RaporPtsViewProps {
   db: DatabaseState;
@@ -50,8 +49,6 @@ interface StudentPtsComputedRow {
     subjectId: string;
     kode: string;
     nama: string;
-    guruPengampu: string;
-    nipGuru: string;
     kktp: number;
     summary: StudentSubjectSummary;
     displayedScore: number | null;
@@ -288,15 +285,10 @@ export function RaporPtsView({
           if (tuntas) jumlahTuntas += 1;
         }
 
-        const assignedTeacher =
-          resolveTeacherForClassSubject(db, sub, selectedClassId);
-
         return {
           subjectId: sub.id,
           kode: sub.kode,
           nama: sub.nama,
-          guruPengampu: assignedTeacher.nama,
-          nipGuru: assignedTeacher.nip,
           kktp: sub.kktp,
           summary,
           displayedScore,
@@ -1029,10 +1021,6 @@ function RaporPtsSheet({
                   </td>
                   <td className="border border-slate-300 py-2 px-3">
                     <div className="font-medium text-slate-900">{item.nama}</div>
-                    <div className="text-[10px] text-slate-500">
-                      {item.guruPengampu}
-                      {item.nipGuru ? ` · ${formatNipLabel(item.nipGuru)}` : ''}
-                    </div>
                   </td>
                   <td className="border border-slate-300 py-2 px-2 text-center font-mono tabular-nums text-slate-600">
                     {item.kktp}
