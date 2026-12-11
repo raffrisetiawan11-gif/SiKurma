@@ -7,6 +7,7 @@ import {
   formatNipLabel,
   formatPrintDateDMY,
 } from '../utils/calculations.ts';
+import { exportLegerXLSX } from '../utils/gradeExcel.ts';
 import { exportLegerPDF } from '../utils/legerPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
@@ -168,6 +169,44 @@ export function LegerView({
     );
   };
 
+  const handleExportLegerExcel = () => {
+    if (!currentClass) return;
+    const scoreModeLabel =
+      scoreMode === 'pts'
+        ? 'Tengah Semester (PTS/STS)'
+        : scoreMode === 'akhir'
+          ? 'Nilai Akhir (Setelah Katrol)'
+          : 'Nilai Murni';
+    const fileSuffix =
+      scoreMode === 'pts'
+        ? 'Tengah_Semester_PTS'
+        : scoreMode === 'akhir'
+          ? 'Setelah_Katrol'
+          : 'Murni';
+
+    exportLegerXLSX({
+      config: db.config,
+      classroom: currentClass,
+      subjects: db.subjects,
+      scoreModeLabel,
+      fileSuffix,
+      rows: filteredAndSortedRows.map((row, idx) => ({
+        no: sortMode === 'absen' ? (row.student.noAbsen ?? idx + 1) : idx + 1,
+        nis: row.student.nis || '',
+        nisn: row.student.nisn || '',
+        nama: row.student.nama,
+        jenisKelamin: row.student.jenisKelamin,
+        subjectValues: db.subjects.map(
+          (s) => row.subjectScores[s.id]?.nilaiDitampilkan ?? '',
+        ),
+        jumlahNilai: row.jumlahMapelDinilai > 0 ? row.jumlahNilai : '',
+        rataRata: row.rataRata ?? '',
+        tuntasText: `${row.jumlahTuntas}/${db.subjects.length}`,
+        peringkat: row.peringkat ?? '',
+      })),
+    });
+  };
+
   if (!currentClass) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
@@ -257,11 +296,19 @@ export function LegerView({
           </button>
           <button
             type="button"
+            onClick={handleExportLegerExcel}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 rounded-xl hover:from-emerald-700 hover:to-teal-700 shadow-xs transition-all whitespace-nowrap shrink-0"
+          >
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            <span>Ekspor Excel (.xlsx)</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportLegerCSV}
-            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 rounded-xl hover:from-indigo-700 hover:to-blue-700 shadow-xs transition-all whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4 shrink-0" />
-            <span>Ekspor CSV</span>
+            <span>CSV</span>
           </button>
         </div>
       </div>

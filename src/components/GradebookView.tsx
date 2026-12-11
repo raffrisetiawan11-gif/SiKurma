@@ -3,9 +3,9 @@ import {
   BookOpenCheck,
   CheckCircle2,
   ChevronDown,
-  ClipboardPaste,
   Download,
   FileDown,
+  FileSpreadsheet,
   Lock,
   Pencil,
   Plus,
@@ -15,6 +15,8 @@ import {
   SlidersHorizontal,
   Trash2,
   Unlock,
+  Upload,
+  X,
 } from 'lucide-react';
 import type {
   AssessmentColumn,
@@ -28,6 +30,7 @@ import {
   formatNipLabel,
   formatPrintDateDMY,
 } from '../utils/calculations.ts';
+import { exportGradesXLSX } from '../utils/gradeExcel.ts';
 import { exportGradebookPDF } from '../utils/gradebookPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
 import {
@@ -42,6 +45,7 @@ import {
   loadBankTpFromStorage,
   normalizeTingkatDigit,
 } from '../utils/tpBankStorage.ts';
+import { GradeImportModal } from './GradeImportModal.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
@@ -409,10 +413,9 @@ export function GradebookView({
     null,
   );
 
-  // Paste from Excel modal
-  const [pasteModalOpen, setPasteModalOpen] = useState(false);
-  const [pasteTargetColId, setPasteTargetColId] = useState('');
-  const [pasteText, setPasteText] = useState('');
+  // Import Excel Modal
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
   // Subject KKTP & Weights Modal
   const [weightsModalOpen, setWeightsModalOpen] = useState(false);
@@ -612,37 +615,77 @@ export function GradebookView({
     setAssessmentModalOpen(false);
   };
 
-  const handleApplyPaste = () => {
-    if (!pasteTargetColId) return;
-    const lines = pasteText
-      .split(/\r?\n/)
-      .map((l) => l.trim().replace(',', '.'));
+  const handleApplyExcelImport = async (
+    updates: Array<{
+      studentId: string;
+      scores: Record<string, string>;
+      catatanGuru?: string;
+    }>,
+    stats: { matchedStudents: number; updatedCells: number },
+  ) => {
+    if (!selectedClassId || !selectedSubjectId) return;
 
-    setDraftScores((prev) => {
-      const next = { ...prev };
-      classStudents.forEach((stu, idx) => {
-        if (idx >= lines.length) return;
-        const valStr = lines[idx];
-        if (valStr === '' || valStr === '-') {
-          next[stu.id] = { ...(next[stu.id] ?? {}), [pasteTargetColId]: '' };
-          return;
+    const nextScores: Record<string, Record<string, string>> = {
+      ...draftScores,
+    };
+    const nextNotes: Record<string, string> = { ...draftNotes };
+
+    for (const upd of updates) {
+      nextScores[upd.studentId] = {
+        ...(nextScores[upd.studentId] ?? {}),
+        ...upd.scores,
+      };
+      if (upd.catatanGuru !== undefined) {
+        nextNotes[upd.studentId] = upd.catatanGuru;
+      }
+    }
+
+    const recordsToSave = classStudents.map((stu) => {
+      const stuDraft = nextScores[stu.id] ?? {};
+      const scores: Record<string, number | null> = {};
+      for (const col of classAssessments) {
+        const raw = stuDraft[col.id];
+        if (raw === undefined || raw.trim() === '') {
+          scores[col.id] = null;
+        } else {
+          const num = Number(raw);
+          scores[col.id] = Number.isNaN(num)
+            ? null
+            : Math.max(0, Math.min(100, num));
         }
-        const num = Number(valStr);
-        if (!Number.isNaN(num)) {
-          const clamped = Math.max(0, Math.min(100, Math.round(num * 10) / 10));
-          next[stu.id] = {
-            ...(next[stu.id] ?? {}),
-            [pasteTargetColId]: String(clamped),
-          };
-        }
-      });
-      return next;
+      }
+      return {
+        studentId: stu.id,
+        scores,
+        catatanGuru: nextNotes[stu.id] ?? '',
+      };
     });
+
     draftVersionRef.current += 1;
+    const saveVersion = draftVersionRef.current;
     hasUnsavedRef.current = true;
+    setDraftScores(nextScores);
+    setDraftNotes(nextNotes);
     setHasUnsavedChanges(true);
-    setPasteModalOpen(false);
-    setPasteText('');
+
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await onSaveGrades(selectedClassId, selectedSubjectId, recordsToSave, {
+        silent: false,
+      });
+      if (draftVersionRef.current === saveVersion) {
+        hasUnsavedRef.current = false;
+        setHasUnsavedChanges(false);
+        pendingFlushRef.current = null;
+      }
+      setImportFeedback(
+        `Impor Excel berhasil: ${stats.matchedStudents} siswa (${stats.updatedCells} nilai) diterapkan & disimpan ke cloud.`,
+      );
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   // Compute live summaries from draftScores
@@ -816,6 +859,27 @@ export function GradebookView({
     assignedTeacher?.nama || currentSubject.guruPengampu;
   const effectiveTeacherNip =
     assignedTeacher?.nip ?? currentSubject.nipGuru;
+
+  const handleExportExcel = (mode: 'full' | 'template' = 'full') => {
+    if (!currentClass || !currentSubject) return;
+    exportGradesXLSX({
+      config: db.config,
+      classroom: currentClass,
+      subject: currentSubject,
+      teacherName: effectiveTeacherName,
+      orderedCols,
+      rows: liveSummaries.map(({ absenNo, student, summary }) => ({
+        absenNo,
+        student,
+        summary,
+        draftRow: draftScores[student.id] ?? {},
+        catatanGuru: draftNotes[student.id] ?? '',
+      })),
+      hasKatrol: classStats.hasKatrol,
+      mode,
+      includeExistingScores: mode === 'full',
+    });
+  };
 
   const handleExportPDF = () => {
     if (!currentClass || !currentSubject) return;
@@ -1175,20 +1239,39 @@ export function GradebookView({
                   <SlidersHorizontal className="w-4 h-4 text-teal-700 shrink-0" />
                   <span>Atur KKTP &amp; Bobot</span>
                 </button>
-                {orderedCols.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasteTargetColId(orderedCols[0].id);
-                      setPasteModalOpen(true);
-                      setMobileActionsOpen(false);
-                    }}
-                    className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
-                  >
-                    <ClipboardPaste className="w-4 h-4 text-slate-500 shrink-0" />
-                    <span>Tempel Nilai Excel</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    setImportModalOpen(true);
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-teal-800 hover:bg-teal-50 flex items-center gap-2.5"
+                >
+                  <Upload className="w-4 h-4 text-teal-700 shrink-0" />
+                  <span>Impor Excel (.xlsx / .csv)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handleExportExcel('full');
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-emerald-800 hover:bg-emerald-50 flex items-center gap-2.5"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>Ekspor Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileActionsOpen(false);
+                    handleExportExcel('template');
+                  }}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                >
+                  <Download className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Unduh Template Nilai (.xlsx)</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1238,19 +1321,23 @@ export function GradebookView({
             <span>Tambah Asesmen</span>
           </button>
 
-          {orderedCols.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setPasteTargetColId(orderedCols[0].id);
-                setPasteModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <ClipboardPaste className="w-4 h-4 text-slate-500" />
-              <span>Tempel Excel</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-xl hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Upload className="w-4 h-4 text-teal-700" />
+            <span>Impor Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportExcel('full')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+            <span>Ekspor Excel (.xlsx)</span>
+          </button>
 
           <button
             type="button"
@@ -1273,10 +1360,11 @@ export function GradebookView({
           <button
             type="button"
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            title="Ekspor format CSV"
           >
-            <Download className="w-4 h-4" />
-            <span>Ekspor CSV</span>
+            <Download className="w-4 h-4 text-slate-500" />
+            <span>CSV</span>
           </button>
 
           <button
@@ -1453,6 +1541,26 @@ export function GradebookView({
         </div>
         </div>
       </div>
+
+      {importFeedback && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-900 no-print"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span>{importFeedback}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setImportFeedback(null)}
+            className="p-1 rounded-md text-emerald-700 hover:bg-emerald-100 shrink-0"
+            aria-label="Tutup pemberitahuan impor"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Mobile Student-by-Student & Focus-1-Column Input (Screen < md) */}
       <div className="md:hidden space-y-3 print:hidden">
@@ -2259,62 +2367,31 @@ export function GradebookView({
         </form>
       </Modal>
 
-      {/* Paste from Excel Modal */}
-      <Modal
-        open={pasteModalOpen}
-        onClose={() => setPasteModalOpen(false)}
-        title="Tempel Nilai dari Excel"
-        subtitle={`Salin 1 kolom nilai dari Excel lalu tempel di bawah (urutan sesuai ${classStudents.length} siswa di Kelas ${currentClass.nama})`}
-      >
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Kolom Asesmen Tujuan
-            </label>
-            <select
-              value={pasteTargetColId}
-              onChange={(e) => setPasteTargetColId(e.target.value)}
-              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-            >
-              {orderedCols.map((col) => (
-                <option key={col.id} value={col.id}>
-                  {col.nama} ({JENIS_LABEL[col.jenis]})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Tempel Daftar Nilai (1 baris = 1 siswa)
-            </label>
-            <textarea
-              rows={8}
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-              placeholder={'85\n90\n78\n82'}
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-            />
-          </div>
-
-          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setPasteModalOpen(false)}
-              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
-            >
-              Batal
-            </button>
-            <button
-              type="button"
-              onClick={handleApplyPaste}
-              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
-            >
-              Terapkan ke Tabel
-            </button>
-          </div>
-        </div>
-      </Modal>
+      {/* Import Nilai Excel Modal */}
+      <GradeImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        config={db.config}
+        classroom={currentClass}
+        subject={currentSubject}
+        teacherName={effectiveTeacherName}
+        students={liveSummaries.map(({ absenNo, student, summary }) => ({
+          absenNo,
+          student,
+          summary,
+          draftRow: draftScores[student.id] ?? {},
+          catatanGuru: draftNotes[student.id] ?? '',
+        }))}
+        orderedCols={orderedCols}
+        hasKatrol={classStats.hasKatrol}
+        onCreateDefaultAssessments={() =>
+          onApplyDefaultAssessments({
+            classId: selectedClassId,
+            subjectId: selectedSubjectId,
+          })
+        }
+        onApplyImport={handleApplyExcelImport}
+      />
 
       {/* Subject KKTP & Weights Modal */}
       <Modal
