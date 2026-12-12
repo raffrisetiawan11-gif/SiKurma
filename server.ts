@@ -2154,6 +2154,419 @@ Isilah seluruh 19 komponen JSON berikut secara lengkap, operasional, padat, ters
   }
 });
 
+app.post('/api/ai/generate-modul-ajar-lengkap', async (req, res) => {
+  try {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+
+    const body = (req.body ?? {}) as {
+      sekolah?: string;
+      tglBuat?: string;
+      namaKepsek?: string;
+      nipKepsek?: string;
+      namaGuru?: string;
+      nipGuru?: string;
+      mapel?: string;
+      kelasSem?: string;
+      materi?: string;
+      jmlPertemuan?: number;
+      jpPertemuan?: string;
+      targetSiswa?: string;
+      diferensiasi?: string;
+      autoAiTp?: boolean;
+      tpInput?: string;
+      metode?: string;
+      useSSK?: boolean;
+      sskTema?: string;
+      dplList?: unknown;
+      bentukSoal?: string;
+      jmlSoal?: number;
+      levelC?: string;
+    };
+
+    const sekolah = cleanPromptText(body.sekolah, 160) || '[Nama SMP]';
+    const tglBuat = cleanPromptText(body.tglBuat, 120) || '[Tempat, Tanggal Pengesahan]';
+    const namaKepsek = cleanPromptText(body.namaKepsek, 140) || '[Nama Kepala Sekolah]';
+    const nipKepsek = cleanPromptText(body.nipKepsek, 60) || '-';
+    const namaGuru = cleanPromptText(body.namaGuru, 140) || '[Nama Guru Mapel]';
+    const nipGuru = cleanPromptText(body.nipGuru, 60) || '-';
+    const mapel = cleanPromptText(body.mapel, 120);
+    const kelasSem = cleanPromptText(body.kelasSem, 100) || 'Fase D / Kelas 7 / Semester Ganjil';
+    const materi = cleanPromptText(body.materi, 260);
+    const jmlPertemuan = Math.max(1, Math.min(12, Math.round(Number(body.jmlPertemuan ?? 2) || 2)));
+    const jpPertemuan = cleanPromptText(body.jpPertemuan, 80) || '2 x 40 menit';
+    const targetSiswa =
+      cleanPromptText(body.targetSiswa, 220) ||
+      'Peserta didik reguler/tipikal (dengan diferensiasi untuk siswa perlu bimbingan dan pencapaian tinggi)';
+    const diferensiasi =
+      cleanPromptText(body.diferensiasi, 200) ||
+      '32 siswa | Diferensiasi Konten, Proses, dan Produk';
+    const autoAiTp = Boolean(body.autoAiTp);
+    const tpInput = cleanPromptText(body.tpInput, 1800);
+    const metode = cleanPromptText(body.metode, 120) || 'Problem Based Learning (PBL)';
+    const useSSK = Boolean(body.useSSK);
+    const sskTema =
+      cleanPromptText(body.sskTema, 220) ||
+      'Otomatis pilih isu kependudukan yang paling relevan dengan materi pelajaran';
+    const dplList = (Array.isArray(body.dplList) ? body.dplList : [])
+      .map((d) => cleanPromptText(d, 100))
+      .filter(Boolean)
+      .slice(0, 8);
+    const dplText =
+      dplList.length > 0 ? dplList.join(', ') : 'Penalaran Kritis, Kolaborasi, Komunikasi';
+    const bentukSoal =
+      cleanPromptText(body.bentukSoal, 160) ||
+      'Campuran (Pilihan Ganda Kompleks, Studi Kasus, dan Uraian)';
+    const jmlSoal = Math.max(1, Math.min(30, Math.round(Number(body.jmlSoal ?? 6) || 6)));
+    const levelC =
+      cleanPromptText(body.levelC, 180) ||
+      '30% C1-C2 (Pengetahuan & Pemahaman), 50% C3 (Aplikasi), 20% C4 (Analisis)';
+
+    if (!mapel || !materi) {
+      res.status(400).json({ error: 'Mata pelajaran dan Materi Pokok wajib diisi.' });
+      return;
+    }
+
+    const tpSection =
+      autoAiTp || !tpInput
+        ? `* **Tujuan Pembelajaran (TP):** Rumuskan secara otomatis 2–3 Tujuan Pembelajaran (TP) yang spesifik, operasional, dan terukur untuk mata pelajaran **${mapel}** (${kelasSem}) pada topik **${materi}** sesuai Capaian Pembelajaran (CP) Fase D Kurikulum Merdeka terbaru.`
+        : `* **Tujuan Pembelajaran (TP) (Gunakan TP pilihan guru berikut ini secara persis sebagai dasar penyusunan KKTP, kegiatan inti, dan asesmen):**\n${tpInput}`;
+
+    const sskDataLine = useSSK
+      ? `* **Integrasi Sekolah Siaga Kependudukan (SSK):** YA – Integrasikan isu kependudukan dengan fokus: **${sskTema}** secara kontekstual dan alami ke dalam Pemahaman Bermakna, Kegiatan Pembelajaran (tandai dengan label **[Integrasi SSK]**), Bahan Bacaan, dan minimal 1 soal/konteks pada LKPD.\n`
+      : '';
+
+    const sskStructureLine = useSSK
+      ? `     * Sisipkan integrasi materi **Sekolah Siaga Kependudukan (SSK)** sesuai fokus (${sskTema}) secara alami dan tandai dengan label **[Integrasi SSK]**.\n`
+      : '';
+
+    const prompt = `Bertindaklah sebagai ahli kurikulum, pengembang perangkat ajar profesional, dan pakar pedagogi Kurikulum Merdeka jenjang SMP/MTs. Buatkan Modul Ajar lengkap, operasional, dan siap cetak berdasarkan spesifikasi berikut:
+
+### A. DATA INPUT MODUL AJAR
+* **Satuan Pendidikan:** ${sekolah}
+* **Kepala Sekolah & NIP:** ${namaKepsek} / NIP. ${nipKepsek}
+* **Guru Mata Pelajaran & NIP:** ${namaGuru} / NIP. ${nipGuru}
+* **Tempat & Tanggal Pengesahan (Khusus Tanda Tangan Bawah):** ${tglBuat}
+* **Mata Pelajaran:** ${mapel}
+* **Fase / Kelas / Semester:** ${kelasSem}
+* **Materi Pokok / Topik:** ${materi}
+* **Alokasi Waktu:** ${jmlPertemuan} Pertemuan (${jpPertemuan} per pertemuan)
+* **Target Peserta Didik:** ${targetSiswa} (${diferensiasi})
+${tpSection}
+* **Model / Metode Pembelajaran:** ${metode}
+* **Pendekatan Pembelajaran Mendalam (Deep Learning):** Terapkan prinsip **Berkesadaran (Mindful)**, **Bermakna (Meaningful)**, dan **Menggembirakan (Joyful)** secara eksplisit di dalam langkah pembelajaran.
+${sskDataLine}* **Dimensi Profil Lulusan (DPL) yang Dinilai:** ${dplText}
+* **Spesifikasi LKPD & Asesmen:**
+  * **Bentuk Soal LKPD:** ${bentukSoal}
+  * **Distribusi Level Kognitif (Taksonomi Bloom Revisi):** ${levelC}
+  * **Jumlah Soal LKPD:** ${jmlSoal} soal
+
+---
+
+### B. INSTRUKSI STRUKTUR OUTPUT MODUL AJAR
+Susun modul ajar dengan sistematika dan ketentuan berikut dan isikan seluruhnya ke dalam properti JSON secara lengkap dan operasional tanpa menyingkat bagian kegiatan inti maupun soal LKPD:
+
+1. **INFORMASI UMUM**
+   * "kompetensiAwal": Pengetahuan/keterampilan prasyarat sebelum mempelajari materi ini.
+   * "dimensiProfilLulusan": Array berisi objek { "dimensi", "indikator" } untuk setiap DPL yang dipilih (${dplText}), menjabarkan indikator perilaku spesifik yang diamati/dinilai.
+   * "saranaPrasarana": Media, alat, bahan, lingkungan belajar, pemanfaatan digital, dan sumber belajar konkret.
+   * "targetPesertaDidik": Uraikan karakteristik, jumlah siswa, serta strategi diferensiasi konkret (${diferensiasi}) untuk mengakomodasi siswa yang perlu bimbingan, reguler, dan pencapaian tinggi.
+
+2. **KOMPONEN INTI**
+   * "tujuanPembelajaran": Array string berisi TP sesuai spesifikasi di atas.
+   * "kktp": Array string berisi Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) yang terukur sesuai TP dan CP Fase D terbaru.
+   * "pemahamanBermakna": Manfaat kontekstual materi dalam kehidupan nyata siswa SMP${useSSK ? ` (sertakan konteks SSK: ${sskTema})` : ''}.
+   * "pertanyaanPemantik": Array string berisi 2–3 pertanyaan terbuka HOTS.
+   * "pertemuan": Array berisi TEPAT ${jmlPertemuan} objek pertemuan (pertemuanKe 1 sampai ${jmlPertemuan}, alokasiWaktu "${jpPertemuan}"). Setiap pertemuan WAJIB memuat:
+     - "pendahuluan": Langkah pembukaan lengkap estimasi menit, kesiapan belajar, apersepsi, pertanyaan pemantik, dan label **[Mindful]**, **[Meaningful]**, **[Joyful]** yang relevan.
+     - "kegiatanInti": Langkah inti lengkap estimasi menit yang WAJIB mengikuti sintak resmi dari model **${metode}** (tuliskan nama tahapan sintak secara eksplisit pada setiap fase kegiatan), memuat pengalaman belajar Pembelajaran Mendalam (Memahami, Mengaplikasi, Merefleksi), serta label **[Mindful]**, **[Meaningful]**, dan **[Joyful]**.
+${sskStructureLine}     - "penutup": Kesimpulan bermakna, refleksi, umpan balik, tindak lanjut, dan doa lengkap estimasi menit.
+   * "refleksiPesertaDidik": Pertanyaan reflektif untuk peserta didik.
+   * "refleksiPendidik": Pertanyaan reflektif untuk pendidik.
+
+3. **LAMPIRAN LENGKAP**
+   * "lampiran1BahanBacaan": Lampiran 1 - Ringkasan materi ajar esensial untuk topik **${materi}** (${mapel} ${kelasSem}) secara lengkap, sistematis, akurat, dan komunikatif untuk guru dan peserta didik.
+   * "lampiran2LkpdJudul", "lampiran2LkpdTujuan", "lampiran2LkpdPetunjuk": Identitas, tujuan, dan petunjuk kerja LKPD.
+   * "lampiran2LkpdSoal": Lampiran 2 - Array berisi TEPAT ${jmlSoal} butir soal dengan bentuk **${bentukSoal}** dan distribusi level kognitif **${levelC}**. Setiap item berisi { "nomor": 1..${jmlSoal}, "levelKognitif": "C1".."C6", "pertanyaan": teks soal lengkap (jika pilihan ganda/kompleks sertakan pilihan A/B/C/D secara jelas dalam teks pertanyaan), "kunciJawaban": kunci jawaban / pembahasan singkat }.${useSSK ? ' Pastikan minimal 1 soal/konteks mengintegrasikan unsur SSK ([Integrasi SSK]).' : ''}
+   * "lampiran3AsesmenDiagnostik": Instrumen/pertanyaan singkat asesmen diagnostik awal.
+   * "lampiran3FormatifRubrik": Array rubrik observasi sikap/kinerja sesuai Dimensi Profil Lulusan (${dplText}) skala 1–4, masing-masing { "aspekDpl", "skor4SangatBaik", "skor3Baik", "skor2Cukup", "skor1PerluBimbingan" }.
+   * "lampiran3SumatifPenskoran": Pedoman penskoran LKPD dan rumus konversi nilai akhir (0–100).
+   * "lampiran4Pengayaan": Aktivitas tindak lanjut pengayaan konkret.
+   * "lampiran4Remedial": Aktivitas tindak lanjut remedial konkret.
+   * "lampiran5Glosarium": Array { "istilah", "definisi" } berisi istilah kunci materi.
+   * "lampiran5DaftarPustaka": Array string mencantumkan buku teks utama Kurikulum Merdeka Kemendikbudristek dan referensi relevan.
+
+Pastikan bahasa profesional, instruksional, aplikatif bagi guru di kelas, dan setiap JSON array memiliki jumlah item tepat (${jmlPertemuan} pertemuan dan ${jmlSoal} soal LKPD).`;
+
+    const ai = getGeminiClient();
+    const parsed = await generateGeminiJsonWithResilience<Record<string, unknown>>({
+      ai,
+      prompt,
+      preferFast: true,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          kompetensiAwal: { type: Type.STRING },
+          dimensiProfilLulusan: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                dimensi: { type: Type.STRING },
+                indikator: { type: Type.STRING },
+              },
+              required: ['dimensi', 'indikator'],
+            },
+          },
+          saranaPrasarana: { type: Type.STRING },
+          targetPesertaDidik: { type: Type.STRING },
+          tujuanPembelajaran: { type: Type.ARRAY, items: { type: Type.STRING } },
+          kktp: { type: Type.ARRAY, items: { type: Type.STRING } },
+          pemahamanBermakna: { type: Type.STRING },
+          pertanyaanPemantik: { type: Type.ARRAY, items: { type: Type.STRING } },
+          pertemuan: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                pertemuanKe: { type: Type.INTEGER },
+                alokasiWaktu: { type: Type.STRING },
+                pendahuluan: { type: Type.STRING },
+                kegiatanInti: { type: Type.STRING },
+                penutup: { type: Type.STRING },
+              },
+              required: ['pertemuanKe', 'alokasiWaktu', 'pendahuluan', 'kegiatanInti', 'penutup'],
+            },
+          },
+          refleksiPesertaDidik: { type: Type.STRING },
+          refleksiPendidik: { type: Type.STRING },
+          lampiran1BahanBacaan: { type: Type.STRING },
+          lampiran2LkpdJudul: { type: Type.STRING },
+          lampiran2LkpdTujuan: { type: Type.STRING },
+          lampiran2LkpdPetunjuk: { type: Type.STRING },
+          lampiran2LkpdSoal: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                nomor: { type: Type.INTEGER },
+                levelKognitif: { type: Type.STRING },
+                pertanyaan: { type: Type.STRING },
+                kunciJawaban: { type: Type.STRING },
+              },
+              required: ['nomor', 'levelKognitif', 'pertanyaan', 'kunciJawaban'],
+            },
+          },
+          lampiran3AsesmenDiagnostik: { type: Type.STRING },
+          lampiran3FormatifRubrik: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                aspekDpl: { type: Type.STRING },
+                skor4SangatBaik: { type: Type.STRING },
+                skor3Baik: { type: Type.STRING },
+                skor2Cukup: { type: Type.STRING },
+                skor1PerluBimbingan: { type: Type.STRING },
+              },
+              required: [
+                'aspekDpl',
+                'skor4SangatBaik',
+                'skor3Baik',
+                'skor2Cukup',
+                'skor1PerluBimbingan',
+              ],
+            },
+          },
+          lampiran3SumatifPenskoran: { type: Type.STRING },
+          lampiran4Pengayaan: { type: Type.STRING },
+          lampiran4Remedial: { type: Type.STRING },
+          lampiran5Glosarium: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                istilah: { type: Type.STRING },
+                definisi: { type: Type.STRING },
+              },
+              required: ['istilah', 'definisi'],
+            },
+          },
+          lampiran5DaftarPustaka: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: [
+          'kompetensiAwal',
+          'dimensiProfilLulusan',
+          'saranaPrasarana',
+          'targetPesertaDidik',
+          'tujuanPembelajaran',
+          'kktp',
+          'pemahamanBermakna',
+          'pertanyaanPemantik',
+          'pertemuan',
+          'refleksiPesertaDidik',
+          'refleksiPendidik',
+          'lampiran1BahanBacaan',
+          'lampiran2LkpdJudul',
+          'lampiran2LkpdTujuan',
+          'lampiran2LkpdPetunjuk',
+          'lampiran2LkpdSoal',
+          'lampiran3AsesmenDiagnostik',
+          'lampiran3FormatifRubrik',
+          'lampiran3SumatifPenskoran',
+          'lampiran4Pengayaan',
+          'lampiran4Remedial',
+          'lampiran5Glosarium',
+          'lampiran5DaftarPustaka',
+        ],
+      },
+    });
+
+    const cleanStringArr = (val: unknown, maxItems: number): string[] =>
+      (Array.isArray(val) ? val : [])
+        .map((v) => String(v ?? '').trim())
+        .filter(Boolean)
+        .slice(0, maxItems);
+
+    const dplArr = (Array.isArray(parsed.dimensiProfilLulusan) ? parsed.dimensiProfilLulusan : [])
+      .slice(0, 8)
+      .map((item) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          dimensi: String(obj.dimensi ?? '').trim(),
+          indikator: String(obj.indikator ?? '').trim(),
+        };
+      })
+      .filter((it) => it.dimensi || it.indikator);
+
+    const pertemuanArr = (Array.isArray(parsed.pertemuan) ? parsed.pertemuan : [])
+      .slice(0, 12)
+      .map((item, idx) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          pertemuanKe: Number(obj.pertemuanKe) || idx + 1,
+          alokasiWaktu: String(obj.alokasiWaktu ?? jpPertemuan).trim() || jpPertemuan,
+          pendahuluan: String(obj.pendahuluan ?? '').trim(),
+          kegiatanInti: String(obj.kegiatanInti ?? '').trim(),
+          penutup: String(obj.penutup ?? '').trim(),
+        };
+      })
+      .filter((p) => p.pendahuluan || p.kegiatanInti || p.penutup);
+
+    const soalArr = (Array.isArray(parsed.lampiran2LkpdSoal) ? parsed.lampiran2LkpdSoal : [])
+      .slice(0, 30)
+      .map((item, idx) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          nomor: Number(obj.nomor) || idx + 1,
+          levelKognitif: String(obj.levelKognitif ?? 'C3').trim(),
+          pertanyaan: String(obj.pertanyaan ?? '').trim(),
+          kunciJawaban: String(obj.kunciJawaban ?? '').trim(),
+        };
+      })
+      .filter((s) => s.pertanyaan);
+
+    const rubrikArr = (
+      Array.isArray(parsed.lampiran3FormatifRubrik) ? parsed.lampiran3FormatifRubrik : []
+    )
+      .slice(0, 8)
+      .map((item) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          aspekDpl: String(obj.aspekDpl ?? '').trim(),
+          skor4SangatBaik: String(obj.skor4SangatBaik ?? '').trim(),
+          skor3Baik: String(obj.skor3Baik ?? '').trim(),
+          skor2Cukup: String(obj.skor2Cukup ?? '').trim(),
+          skor1PerluBimbingan: String(obj.skor1PerluBimbingan ?? '').trim(),
+        };
+      })
+      .filter((r) => r.aspekDpl);
+
+    const glosariumArr = (
+      Array.isArray(parsed.lampiran5Glosarium) ? parsed.lampiran5Glosarium : []
+    )
+      .slice(0, 20)
+      .map((item) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          istilah: String(obj.istilah ?? '').trim(),
+          definisi: String(obj.definisi ?? '').trim(),
+        };
+      })
+      .filter((g) => g.istilah && g.definisi);
+
+    res.json({
+      modul: {
+        identitas: {
+          sekolah,
+          tglBuat,
+          namaKepsek,
+          nipKepsek,
+          namaGuru,
+          nipGuru,
+          mapel,
+          kelasSem,
+          materi,
+          jmlPertemuan,
+          jpPertemuan,
+          targetSiswa,
+          diferensiasi,
+          autoAiTp,
+          tpInput,
+          metode,
+          useSSK,
+          sskTema,
+          dplList,
+          bentukSoal,
+          jmlSoal,
+          levelC,
+        },
+        informasiUmum: {
+          kompetensiAwal: String(parsed.kompetensiAwal ?? '').trim(),
+          dimensiProfilLulusan: dplArr,
+          saranaPrasarana: String(parsed.saranaPrasarana ?? '').trim(),
+          targetPesertaDidik: String(parsed.targetPesertaDidik ?? '').trim(),
+        },
+        komponenInti: {
+          tujuanPembelajaran: cleanStringArr(parsed.tujuanPembelajaran, 10),
+          kktp: cleanStringArr(parsed.kktp, 12),
+          pemahamanBermakna: String(parsed.pemahamanBermakna ?? '').trim(),
+          pertanyaanPemantik: cleanStringArr(parsed.pertanyaanPemantik, 8),
+          pertemuan: pertemuanArr,
+          refleksiPesertaDidik: String(parsed.refleksiPesertaDidik ?? '').trim(),
+          refleksiPendidik: String(parsed.refleksiPendidik ?? '').trim(),
+        },
+        lampiran: {
+          lampiran1BahanBacaan: String(parsed.lampiran1BahanBacaan ?? '').trim(),
+          lampiran2Lkpd: {
+            judul: String(parsed.lampiran2LkpdJudul ?? `LKPD: ${materi}`).trim(),
+            tujuan: String(parsed.lampiran2LkpdTujuan ?? '').trim(),
+            petunjuk: String(parsed.lampiran2LkpdPetunjuk ?? '').trim(),
+            daftarSoal: soalArr,
+          },
+          lampiran3Asesmen: {
+            asesmenDiagnostik: String(parsed.lampiran3AsesmenDiagnostik ?? '').trim(),
+            asesmenFormatifRubrik: rubrikArr,
+            asesmenSumatifPenskoran: String(parsed.lampiran3SumatifPenskoran ?? '').trim(),
+          },
+          lampiran4PengayaanRemedial: {
+            pengayaan: String(parsed.lampiran4Pengayaan ?? '').trim(),
+            remedial: String(parsed.lampiran4Remedial ?? '').trim(),
+          },
+          lampiran5GlosariumDaftarPustaka: {
+            glosarium: glosariumArr,
+            daftarPustaka: cleanStringArr(parsed.lampiran5DaftarPustaka, 12),
+          },
+        },
+      },
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    console.error('Error /api/ai/generate-modul-ajar-lengkap:', mapped.httpStatus, mapped.message);
+    res.status(mapped.httpStatus).json({ error: mapped.message });
+  }
+});
+
 app.post('/api/ai/generate-cp-tp-master', async (req, res) => {
   try {
     const fbUser = await verifyFirebaseBearerToken(req, res);

@@ -1,7 +1,15 @@
 import { auth } from '../firebase.ts';
 import type { BankTpActivityVariation, LearningModelType } from '../types/curriculum.ts';
+import type {
+  GeneratedFullModulAjar,
+  ModulGeneratorFormInput,
+} from './modulCurriculumData.ts';
 
-async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>): Promise<T> {
+async function postAiJson<T>(
+  endpoint: string,
+  payload: Record<string, unknown>,
+  timeoutMs = 75_000,
+): Promise<T> {
   const user = auth.currentUser;
   if (!user) {
     throw new Error('Sesi login Firebase tidak ditemukan. Silakan masuk ulang.');
@@ -10,7 +18,7 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
 
   const attemptRequest = async (): Promise<T> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 75_000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     let res: Response;
     try {
@@ -199,4 +207,19 @@ export async function generateCpTpMasterAi(params: {
 }): Promise<GeneratedCpTpMasterResponse> {
   return postAiJson<GeneratedCpTpMasterResponse>('/api/ai/generate-cp-tp-master', params);
 }
+
+export async function generateFullModulAjarAi(
+  input: ModulGeneratorFormInput,
+): Promise<GeneratedFullModulAjar> {
+  const data = await postAiJson<{ modul?: GeneratedFullModulAjar }>(
+    '/api/ai/generate-modul-ajar-lengkap',
+    input as unknown as Record<string, unknown>,
+    90_000,
+  );
+  if (!data?.modul || typeof data.modul !== 'object') {
+    throw new Error('Data Modul Ajar lengkap dari server AI kosong. Silakan coba lagi.');
+  }
+  return data.modul;
+}
+
 
