@@ -16,6 +16,7 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
     res = await fetch(endpoint, {
       method: 'POST',
       headers: {
+        Accept: 'application/json',
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
@@ -42,6 +43,11 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
   try {
     parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   } catch {
+    if (res.status === 404) {
+      throw new Error(
+        `Endpoint AI (${endpoint}) tidak ditemukan (404). Muat ulang halaman atau pastikan server aplikasi berjalan.`,
+      );
+    }
     throw new Error(
       res.ok
         ? 'Respons AI tidak dapat dibaca.'

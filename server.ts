@@ -1497,12 +1497,36 @@ function getUpstreamErrorDetails(err: unknown): {
   message: string;
 } {
   if (typeof err === 'object' && err !== null) {
-    const maybeStatus = (err as { status?: unknown }).status;
+    const rec = err as {
+      status?: unknown;
+      statusCode?: unknown;
+      code?: unknown;
+      error?: { code?: unknown; status?: unknown; message?: unknown };
+    };
+    const maybeStatus =
+      rec.status ?? rec.statusCode ?? rec.error?.code ?? rec.error?.status;
     const status = typeof maybeStatus === 'number' ? maybeStatus : undefined;
-    const message = err instanceof Error ? err.message : String(err);
+    const message =
+      err instanceof Error
+        ? err.message
+        : typeof rec.error?.message === 'string'
+          ? rec.error.message
+          : String(err);
     return { status, message };
   }
   return { message: String(err ?? '') };
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const { status, message } = getUpstreamErrorDetails(err);
+  const lower = message.toLowerCase();
+  return (
+    status === 404 ||
+    lower.includes('not_found') ||
+    lower.includes('was not found') ||
+    lower.includes('status: 404') ||
+    lower.includes('(404)')
+  );
 }
 
 function mapGeminiError(err: unknown): GeminiRouteError {
@@ -1531,10 +1555,10 @@ function mapGeminiError(err: unknown): GeminiRouteError {
       'Kuota permintaan Gemini API sedang penuh (RESOURCE_EXHAUSTED). Tunggu beberapa saat atau gunakan kunci API berbayar di Settings > Secrets.',
     );
   }
-  if (status === 404 || lower.includes('not_found')) {
+  if (isModelNotFoundError(err)) {
     return new GeminiRouteError(
       502,
-      'Model Gemini yang diminta tidak ditemukan atau tidak tersedia.',
+      'Model Gemini yang diminta sementara tidak tersedia. Silakan coba lagi.',
     );
   }
   if (
@@ -1566,12 +1590,10 @@ function mapGeminiError(err: unknown): GeminiRouteError {
 function isTransientGeminiFailure(err: unknown): boolean {
   const { status, message } = getUpstreamErrorDetails(err);
   const lower = message.toLowerCase();
-  if (
-    status === 400 ||
-    status === 401 ||
-    status === 403 ||
-    status === 404
-  ) {
+  if (status === 400 || status === 401 || status === 403) {
+    return false;
+  }
+  if (isModelNotFoundError(err)) {
     return false;
   }
   if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
@@ -1622,14 +1644,14 @@ async function generateGeminiJsonWithResilience<T>(params: {
   const hydrogenRecentlyDegraded = Date.now() < hydrogenDegradedUntil;
   const modelPlan: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> =
     preferFast || hydrogenRecentlyDegraded
-      ? ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']
-      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'];
+      ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite']
+      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
 
   let lastError: unknown;
 
   for (let i = 0; i < modelPlan.length; i += 1) {
     const model = modelPlan[i];
-    const timeoutMs = model === 'gemini-4-hydrogen' ? 24_000 : 45_000;
+    const timeoutMs = model === 'gemini-4-hydrogen' ? 28_000 : 38_000;
 
     try {
       const config: {
@@ -1679,12 +1701,18 @@ async function generateGeminiJsonWithResilience<T>(params: {
         hydrogenDegradedUntil = Date.now() + 90_000;
       }
 
-      if (!isTransientGeminiFailure(err)) {
+      const hasAlternateModelRemaining = modelPlan
+        .slice(i + 1)
+        .some((candidate) => candidate !== model);
+      const canFallbackOnNotFound =
+        isModelNotFoundError(err) && hasAlternateModelRemaining;
+
+      if (!isTransientGeminiFailure(err) && !canFallbackOnNotFound) {
         throw mapGeminiError(err);
       }
 
       if (i < modelPlan.length - 1) {
-        await sleep(700 * (i + 1));
+        await sleep(600 * (i + 1));
       }
     }
   }
@@ -2222,6 +2250,12 @@ Aturan keluaran JSON:
   }
 });
 
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    error: `Endpoint API tidak ditemukan: ${req.method} ${req.originalUrl}`,
+  });
+});
+
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -2243,4 +2277,8 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+  startServer();
+}
+
+export default app;
