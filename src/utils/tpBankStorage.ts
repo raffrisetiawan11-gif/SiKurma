@@ -58,6 +58,7 @@ export function saveGeneratedTpItemsToBank(params: {
   subjectId: string;
   subjectNama: string;
   semester: 'Ganjil' | 'Genap';
+  source?: 'ai' | 'manual';
   items: Array<{
     tp: string;
     materi: string;
@@ -66,6 +67,7 @@ export function saveGeneratedTpItemsToBank(params: {
 }): BankTpItem[] {
   const existing = loadBankTpFromStorage();
   const now = new Date().toISOString();
+  const itemSource = params.source ?? 'ai';
 
   const keyFor = (it: { tingkat: string; subjectId: string; tp: string }) =>
     `${it.tingkat}__${it.subjectId}__${it.tp.trim().toLowerCase()}`;
@@ -98,7 +100,7 @@ export function saveGeneratedTpItemsToBank(params: {
         gen.kegiatanVariasi.length > 0
           ? gen.kegiatanVariasi
           : prev?.kegiatanVariasi ?? [],
-      source: 'ai',
+      source: itemSource,
       createdAt: prev?.createdAt ?? now,
     });
   }

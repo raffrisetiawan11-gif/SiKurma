@@ -45,6 +45,11 @@ import {
 } from '../utils/journalPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
 import {
+  getMateriOptionsFor,
+  getTpOptionsFor,
+  matchMapelOptionFromSubjectName,
+} from '../utils/modulCurriculumData.ts';
+import {
   canUserAccessClassSubject,
   getAllowedClassesForUserSubject,
   getAllowedSubjectsForUser,
@@ -635,10 +640,20 @@ export function JurnalGuruView({
     }
   };
 
+  const resolveActiveFormSubject = () => {
+    const direct = subjectMap.get(formSubjectId);
+    if (direct) return direct;
+    const fallback = allowedSubjects[0] ?? (!isKurikulum ? undefined : db.subjects[0]);
+    if (fallback) {
+      setFormSubjectId(fallback.id);
+    }
+    return fallback;
+  };
+
   const handleLoadTpFromAi = async () => {
-    const sub = subjectMap.get(formSubjectId);
+    const sub = resolveActiveFormSubject();
     if (!sub) {
-      setAiError('Pilih mata pelajaran terlebih dahulu.');
+      setAiError('Akun guru belum memiliki penugasan mata pelajaran aktif. Hubungi Urusan Kurikulum atau pilih mapel terlebih dahulu.');
       return;
     }
     setAiError(null);
@@ -652,9 +667,10 @@ export function JurnalGuruView({
       });
       const updatedBank = saveGeneratedTpItemsToBank({
         tingkat: formTingkatDigit,
-        subjectId: formSubjectId,
+        subjectId: sub.id,
         subjectNama: sub.nama,
         semester: db.config.semester,
+        source: 'ai',
         items: generated,
       });
       setBankTpLocal(updatedBank);
@@ -670,6 +686,65 @@ export function JurnalGuruView({
     } finally {
       setLoadingTpAi(false);
     }
+  };
+
+  const handleLoadTpFromBuiltinCurriculum = () => {
+    const sub = resolveActiveFormSubject();
+    if (!sub) {
+      setAiError('Akun guru belum memiliki penugasan mata pelajaran aktif. Hubungi Urusan Kurikulum atau pilih mapel terlebih dahulu.');
+      return;
+    }
+    setAiError(null);
+    const matchedMapel = matchMapelOptionFromSubjectName(sub.nama);
+    const kelasSemStr = `Fase D / Kelas ${formTingkatDigit} / Semester ${db.config.semester}`;
+    const topics = getMateriOptionsFor(matchedMapel, kelasSemStr);
+    const generatedItems: Array<{
+      tp: string;
+      materi: string;
+      kegiatanVariasi: Array<{
+        label: string;
+        pendahuluan: string;
+        inti: string;
+        penutup: string;
+      }>;
+    }> = [];
+
+    for (const topic of topics) {
+      const tps = getTpOptionsFor(matchedMapel, kelasSemStr, topic, '');
+      for (const tpStr of tps) {
+        generatedItems.push({
+          tp: tpStr.slice(0, 380),
+          materi: topic.slice(0, 220),
+          kegiatanVariasi: [
+            {
+              label: 'Diskusi & Eksplorasi',
+              pendahuluan: `Guru membuka pembelajaran dengan salam, doa, cek kehadiran, apersepsi topik ${topic}, dan menyampaikan tujuan pembelajaran.`,
+              inti: `Peserta didik mengeksplorasi konsep ${topic}, berdiskusi dalam kelompok kecil untuk menyelesaikan aktivitas terkait TP, dan mempresentasikan hasilnya.`,
+              penutup: `Guru bersama peserta didik menyimpulkan materi ${topic}, melakukan refleksi singkat, dan menyampaikan agenda pertemuan berikutnya.`,
+            },
+          ],
+        });
+      }
+    }
+
+    if (generatedItems.length === 0) {
+      setAiError(`Data TP bawaan untuk ${sub.nama} Kelas ${formTingkatDigit} Semester ${db.config.semester} belum tersedia.`);
+      return;
+    }
+
+    const updatedBank = saveGeneratedTpItemsToBank({
+      tingkat: formTingkatDigit,
+      subjectId: sub.id,
+      subjectNama: sub.nama,
+      semester: db.config.semester,
+      source: 'manual',
+      items: generatedItems,
+    });
+    setBankTpLocal(updatedBank);
+    onNotify?.(
+      'success',
+      `${generatedItems.length} opsi TP & Materi Kurikulum (${matchedMapel} Kelas ${formTingkatDigit} ${db.config.semester}) berhasil dimuat ke Bank TP.`,
+    );
   };
 
   const handleSelectBankTp = (bankId: string) => {
@@ -1918,24 +1993,35 @@ export function JurnalGuruView({
                   Muat daftar TP AI sesuai CP Fase D terbaru atau pilih dari arsip Modul Ajar untuk mengisi TP, Materi, &amp; Kegiatan otomatis.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleLoadTpFromAi()}
-                disabled={loadingTpAi || !formSubjectId}
-                className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 disabled:opacity-60 rounded-xl shadow-2xs whitespace-nowrap shrink-0"
-              >
-                {loadingTpAi ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Memuat TP Fase D...</span>
-                  </>
-                ) : (
-                  <>
-                    <Wand2 className="w-3.5 h-3.5" />
-                    <span>Muat Daftar TP &amp; Materi Fase D (AI)</span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleLoadTpFromBuiltinCurriculum}
+                  disabled={loadingTpAi}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-cyan-800 bg-white border border-cyan-300 hover:bg-cyan-50 disabled:opacity-60 rounded-xl shadow-2xs whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Muat TP Bawaan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLoadTpFromAi()}
+                  disabled={loadingTpAi}
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 disabled:opacity-60 rounded-xl shadow-2xs whitespace-nowrap"
+                >
+                  {loadingTpAi ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Memuat TP Fase D...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>Muat Daftar TP (AI)</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {aiError && (
@@ -1955,12 +2041,12 @@ export function JurnalGuruView({
               >
                 <option value="">
                   {bankTpOptions.length === 0
-                    ? '— Belum ada TP tersimpan; klik tombol Muat Daftar TP (AI) di atas —'
+                    ? '— Belum ada TP tersimpan; klik Muat TP Bawaan atau Muat Daftar TP (AI) di atas —'
                     : '— Pilih Tujuan Pembelajaran (TP) untuk isi otomatis —'}
                 </option>
                 {bankTpOptions.map((item) => (
                   <option key={item.id} value={item.id}>
-                    [{item.source === 'modul_ajar' ? 'Modul Ajar' : item.kodeTp ? `Cloud ${item.kodeTp}` : 'Bank AI'}] {item.materi} — {item.tp.slice(0, 75)}
+                    [{item.source === 'modul_ajar' ? 'Modul Ajar' : item.source === 'manual' ? 'Kurikulum' : 'Bank AI'}] {item.materi} — {item.tp.slice(0, 75)}
                     {item.tp.length > 75 ? '…' : ''}
                   </option>
                 ))}

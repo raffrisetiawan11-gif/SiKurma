@@ -8,7 +8,7 @@ import type {
 async function postAiJson<T>(
   endpoint: string,
   payload: Record<string, unknown>,
-  timeoutMs = 75_000,
+  timeoutMs = 95_000,
 ): Promise<T> {
   const user = auth.currentUser;
   if (!user) {
@@ -35,7 +35,7 @@ async function postAiJson<T>(
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw new Error(
-          'Permintaan ke server AI melebihi batas waktu tunggu (75 detik). Silakan coba lagi.',
+          `Permintaan ke server AI melebihi batas waktu tunggu (${Math.round(timeoutMs / 1000)} detik). Silakan coba lagi.`,
         );
       }
       throw new Error(
@@ -87,7 +87,7 @@ async function postAiJson<T>(
   } catch (err) {
     const status = (err as { status?: number })?.status;
     if (status === 502 || status === 503 || status === 504) {
-      await new Promise((resolve) => setTimeout(resolve, 900));
+      await new Promise((resolve) => setTimeout(resolve, 1200));
       return await attemptRequest();
     }
     throw err;

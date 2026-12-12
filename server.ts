@@ -1417,15 +1417,32 @@ async function verifyFirebaseBearerToken(
   }
   const fbCfg = { apiKey: fbApiKey };
 
-  const verifyRes = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbCfg.apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    },
-  );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  let verifyRes: Response;
+  try {
+    verifyRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbCfg.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: controller.signal,
+      },
+    );
+  } catch (err) {
+    console.error('Firebase token lookup network error:', err);
+    res.status(503).json({
+      error: 'Gagal memverifikasi sesi login ke server otentikasi. Silakan coba lagi.',
+    });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+
   if (!verifyRes.ok) {
+    const errBody = await verifyRes.text().catch(() => '');
+    console.warn('Firebase token lookup rejected:', verifyRes.status, errBody.slice(0, 180));
     res.status(401).json({ error: 'Sesi Firebase tidak valid atau telah berakhir. Silakan masuk ulang.' });
     return null;
   }
@@ -1648,15 +1665,15 @@ async function generateGeminiJsonWithResilience<T>(params: {
   const { ai, prompt, responseSchema, preferFast = false } = params;
   const hydrogenRecentlyDegraded = Date.now() < hydrogenDegradedUntil;
   const modelPlan: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> =
-    preferFast || hydrogenRecentlyDegraded
-      ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen']
-      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+    preferFast && !hydrogenRecentlyDegraded
+      ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-hydrogen']
+      : ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
 
   let lastError: unknown;
 
   for (let i = 0; i < modelPlan.length; i += 1) {
     const model = modelPlan[i];
-    const timeoutMs = model === 'gemini-4-hydrogen' ? 34_000 : 24_000;
+    const timeoutMs = model === 'gemini-4-hydrogen' ? 48_000 : 30_000;
 
     try {
       const config: {
@@ -1706,23 +1723,19 @@ async function generateGeminiJsonWithResilience<T>(params: {
       );
 
       if (model === 'gemini-4-hydrogen' && isTransientGeminiFailure(err)) {
-        // Cooldown primary model briefly when experiencing high demand or slowness
-        hydrogenDegradedUntil = Date.now() + 90_000;
+        hydrogenDegradedUntil = Date.now() + 60_000;
       }
 
-      const hasAlternateModelRemaining = modelPlan
-        .slice(i + 1)
-        .some((candidate) => candidate !== model);
-      const canFallbackOnNotFound =
-        isModelNotFoundError(err) && hasAlternateModelRemaining;
+      const hasMoreAttempts = i < modelPlan.length - 1;
+      const canRetryModel =
+        hasMoreAttempts &&
+        (isTransientGeminiFailure(err) || isModelNotFoundError(err));
 
-      if (!isTransientGeminiFailure(err) && !canFallbackOnNotFound) {
+      if (!canRetryModel) {
         throw mapGeminiError(err);
       }
 
-      if (i < modelPlan.length - 1) {
-        await sleep(600 * (i + 1));
-      }
+      await sleep(750 * (i + 1));
     }
   }
 
@@ -1780,20 +1793,20 @@ app.post('/api/ai/generate-tp', async (req, res) => {
 
     const ai = getGeminiClient();
     const prompt = `Anda adalah pakar pengembang Kurikulum Merdeka SMP (Fase D) Kemendikbudristek terbaru (BSKAP No. 032/H/KR/2024).
-Susunlah daftar 9 (sembilan) Tujuan Pembelajaran (TP) dan Topik Materi Pokok untuk:
+Susunlah daftar 6 (enam) Tujuan Pembelajaran (TP) dan Topik Materi Pokok paling esensial untuk:
 - Jenjang/Fase: SMP Kelas ${tingkat} (Fase D)
 - Mata Pelajaran: ${subjectName}
 - Semester: ${semester}
 - Tahun Ajaran: ${tahunAjaran}
 
-Ketentuan setiap item:
-1. "tp": Rumusan Tujuan Pembelajaran spesifik, terukur, memuat kompetensi & lingkup materi sesuai CP Fase D SMP Kelas ${tingkat} Semester ${semester} (maksimal 280 karakter).
-2. "materi": Judul Topik / Materi Pokok ringkas (maksimal 120 karakter).
-3. "kegiatanVariasi": Berikan tepat 3 variasi draf kegiatan tatap muka di kelas (misal: "Diskusi & Kolaborasi", "Eksplorasi Kontekstual", "Praktik & Presentasi"). Setiap variasi wajib memiliki:
+Ketentuan setiap item (ringkas dan padat agar cepat diproses):
+1. "tp": Rumusan Tujuan Pembelajaran spesifik, terukur, memuat kompetensi & lingkup materi sesuai CP Fase D SMP Kelas ${tingkat} Semester ${semester} (maksimal 220 karakter).
+2. "materi": Judul Topik / Materi Pokok ringkas (maksimal 100 karakter).
+3. "kegiatanVariasi": Berikan 2 variasi draf kegiatan tatap muka di kelas (misal: "Diskusi & Kolaborasi", "Praktik & Presentasi"). Setiap variasi wajib memiliki:
    - "label": nama pendekatan (2-4 kata)
-   - "pendahuluan": kegiatan pendahuluan ringkas (apersepsi, motivasi, penyampaian TP)
-   - "inti": kegiatan inti konkret sesuai materi & TP
-   - "penutup": refleksi, kesimpulan, dan umpan balik
+   - "pendahuluan": 1-2 kalimat apersepsi, motivasi, dan penyampaian TP
+   - "inti": 2-3 kalimat kegiatan inti konkret sesuai materi & TP
+   - "penutup": 1-2 kalimat refleksi, kesimpulan, dan tindak lanjut
 
 Gunakan Bahasa Indonesia baku yang natural, ringkas, dan siap dipakai guru di kelas.`;
 
