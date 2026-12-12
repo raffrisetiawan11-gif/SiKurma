@@ -1491,7 +1491,7 @@ export function buildModulPromptFromHtmlSpec(
 
   const exportStepLine = options?.forDirectJsonApi
     ? `5. **PENYAJIAN DATA TERSTRUKTUR**\n   * Isikan seluruh 1–4 di atas ke dalam properti JSON yang diminta secara lengkap, jelas, dan tidak disingkat agar langsung tampil di aplikasi serta siap diekspor menjadi dokumen Word (.docx) dan PDF.`
-    : `5. **EKSPOR KE FILE MICROSOFT WORD (.DOCX)**\n   * Setelah menyusun seluruh Modul Ajar di atas secara lengkap tanpa disingkat, **buatkan dan sediakan tautan unduh (download) dalam format dokumen Microsoft Word (.docx)** dengan tata letak rapi, margin standar A4, tabel yang bersih, serta blok tanda tangan sejajar siap cetak.`;
+    : `5. **EKSPOR KE FILE MICROSOFT WORD (.DOCX) DAN PDF (.PDF)**\n   * Setelah menyusun seluruh Modul Ajar di atas secara lengkap tanpa disingkat, **buatkan dan sediakan tautan unduh (download) dalam DUA format sekaligus: dokumen Microsoft Word (.docx) dan dokumen PDF (.pdf)** dengan tata letak rapi, margin standar A4, tabel yang bersih, serta blok tanda tangan sejajar siap cetak.`;
 
   return (
     `Bertindaklah sebagai ahli kurikulum, pengembang perangkat ajar profesional, dan pakar pedagogi Kurikulum Merdeka jenjang SMP/MTs. Buatkan Modul Ajar lengkap, operasional, dan siap cetak berdasarkan spesifikasi berikut:\n\n` +

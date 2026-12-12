@@ -831,3 +831,59 @@ export function exportFullModulAjarPDF(modul: GeneratedFullModulAjar): void {
     `Modul_Ajar_${sanitizeFileSlug(identitas.mapel)}_${sanitizeFileSlug(identitas.materi)}.pdf`,
   );
 }
+
+export function exportPromptPdf(promptText: string, mapel: string, kelasSem: string): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 16;
+  const contentWidth = pageWidth - marginX * 2;
+  let y = 18;
+
+  const title = `Prompt Modul Ajar - ${mapel || 'Modul_Ajar'}${kelasSem ? ` (${kelasSem})` : ''}`;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(15, 118, 110);
+  const titleLines = doc.splitTextToSize(title, contentWidth) as string[];
+  doc.text(titleLines, marginX, y);
+  y += titleLines.length * 5.5 + 1;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    'Siap disalin & ditempelkan ke Gemini / ChatGPT untuk menghasilkan Modul Ajar (.docx & .pdf)',
+    marginX,
+    y,
+  );
+  y += 3.5;
+
+  doc.setDrawColor(15, 118, 110);
+  doc.setLineWidth(0.5);
+  doc.line(marginX, y, pageWidth - marginX, y);
+  y += 6;
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8.8);
+  doc.setTextColor(30, 41, 59);
+
+  const paragraphs = String(promptText || '').split(/\r?\n/);
+  const lineHeight = 4.2;
+
+  for (const para of paragraphs) {
+    const wrapped = para ? (doc.splitTextToSize(para, contentWidth) as string[]) : [''];
+    for (const line of wrapped) {
+      if (y + lineHeight > pageHeight - 15) {
+        doc.addPage();
+        y = 16;
+      }
+      if (line) {
+        doc.text(line, marginX, y);
+      }
+      y += lineHeight;
+    }
+  }
+
+  doc.save(`Prompt_Modul_Ajar_${sanitizeFileSlug(mapel || 'SMP')}.pdf`);
+}
