@@ -1,4 +1,6 @@
 import React from 'react';
+import { signOut } from 'firebase/auth';
+import { auth } from '../firebase.ts';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -77,13 +79,29 @@ export class ErrorBoundary extends React.Component<
             <p className="text-sm text-slate-600 leading-relaxed">
               {this.state.message}
             </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="w-full py-2.5 px-4 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors"
-            >
-              Muat Ulang Aplikasi
-            </button>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full py-2.5 px-4 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors"
+              >
+                Muat Ulang Aplikasi
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await signOut(auth);
+                  } catch {
+                    // Ignore signOut error
+                  }
+                  window.location.reload();
+                }}
+                className="w-full py-2.5 px-4 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Keluar &amp; Ganti Akun Google
+              </button>
+            </div>
           </div>
         </div>
       );

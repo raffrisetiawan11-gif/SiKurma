@@ -38,6 +38,7 @@ import {
   generateTpListAi,
   generateVariationKegiatanAi,
 } from '../utils/aiClient.ts';
+import { fetchDailyAttendanceByClassDate } from '../services/firestoreSync.ts';
 import { formatNipLabel } from '../utils/calculations.ts';
 import {
   exportJournalPDF,
@@ -411,38 +412,64 @@ export function JurnalGuruView({
     ],
   );
 
+  const mapDailyRecordsToList = useCallback(
+    (clsId: string, tgl: string, records: Record<string, string>) => {
+      const roster = getStudentsForClass(db.students, clsId);
+      const list: JournalAbsentStudent[] = [];
+      roster.forEach((stu, idx) => {
+        const st = records[stu.id];
+        if (st === 'S' || st === 'I' || st === 'A') {
+          list.push({
+            studentId: stu.id,
+            nama: stu.nama,
+            noAbsen: stu.noAbsen ?? idx + 1,
+            status: st,
+          });
+        }
+      });
+      return {
+        list,
+        note:
+          list.length > 0
+            ? `Otomatis menarik ${list.length} siswa tidak hadir (S/I/A) dari Menu Absensi tanggal ${tgl}.`
+            : `Menu Absensi tanggal ${tgl} mencatat seluruh siswa hadir.`,
+      };
+    },
+    [db.students],
+  );
+
   const pullDailyAttendanceForClassDate = useCallback(
-    (clsId: string, tgl: string): { list: JournalAbsentStudent[]; note: string } => {
+    (clsId: string, tgl: string): { list: JournalAbsentStudent[]; note: string; needsRemoteFetch: boolean } => {
       const pairKey = `${clsId}__${tgl}`;
       const dailyRec = db.dailyAttendance?.[pairKey];
-      const roster = getStudentsForClass(db.students, clsId);
       if (dailyRec) {
-        const list: JournalAbsentStudent[] = [];
-        roster.forEach((stu, idx) => {
-          const st = dailyRec.records[stu.id];
-          if (st === 'S' || st === 'I' || st === 'A') {
-            list.push({
-              studentId: stu.id,
-              nama: stu.nama,
-              noAbsen: stu.noAbsen ?? idx + 1,
-              status: st,
-            });
-          }
-        });
-        return {
-          list,
-          note:
-            list.length > 0
-              ? `Otomatis menarik ${list.length} siswa tidak hadir (S/I/A) dari Menu Absensi tanggal ${tgl}.`
-              : `Menu Absensi tanggal ${tgl} mencatat seluruh siswa hadir.`,
-        };
+        const mapped = mapDailyRecordsToList(clsId, tgl, dailyRec.records ?? {});
+        return { ...mapped, needsRemoteFetch: false };
       }
       return {
         list: [],
         note: `Belum ada data Absensi Harian untuk kelas & tanggal ${tgl} di Menu Absensi (Anda dapat menandai manual di bawah).`,
+        needsRemoteFetch: Boolean(clsId && /^\d{4}-\d{2}-\d{2}$/.test(tgl)),
       };
     },
-    [db.dailyAttendance, db.students],
+    [db.dailyAttendance, mapDailyRecordsToList],
+  );
+
+  const applyDailyAttendanceForClassDate = useCallback(
+    (clsId: string, tgl: string) => {
+      const pulled = pullDailyAttendanceForClassDate(clsId, tgl);
+      setFormAbsent(pulled.list);
+      setAttendanceSyncNote(pulled.note);
+      if (pulled.needsRemoteFetch) {
+        void fetchDailyAttendanceByClassDate(clsId, tgl).then((remote) => {
+          if (!remote) return;
+          const mapped = mapDailyRecordsToList(clsId, tgl, remote.records ?? {});
+          setFormAbsent(mapped.list);
+          setAttendanceSyncNote(mapped.note);
+        });
+      }
+    },
+    [mapDailyRecordsToList, pullDailyAttendanceForClassDate],
   );
 
   const tpSuggestions = useMemo(() => {
@@ -519,13 +546,11 @@ export function JurnalGuruView({
           setFormKendala(String(parsed.catatanKendala ?? ''));
           setFormRefleksi(String(parsed.refleksiTindakLanjut ?? ''));
 
-          const pulled = pullDailyAttendanceForClassDate(validCls, validTgl);
           if (Array.isArray(parsed.absentStudents) && parsed.absentStudents.length > 0) {
             setFormAbsent(parsed.absentStudents as JournalAbsentStudent[]);
             setAttendanceSyncNote('Memuat daftar ketidakhadiran dari draf terakhir.');
           } else {
-            setFormAbsent(pulled.list);
-            setAttendanceSyncNote(pulled.note);
+            applyDailyAttendanceForClassDate(validCls, validTgl);
           }
           restored = true;
         }
@@ -544,9 +569,7 @@ export function JurnalGuruView({
       setFormKegiatan('');
       setFormKendala('');
       setFormRefleksi('');
-      const pulled = pullDailyAttendanceForClassDate(defaultClass, todayStr);
-      setFormAbsent(pulled.list);
-      setAttendanceSyncNote(pulled.note);
+      applyDailyAttendanceForClassDate(defaultClass, todayStr);
     }
     setFormOpen(true);
   };
@@ -591,9 +614,7 @@ export function JurnalGuruView({
         onChangeSubject(pair.subjectId);
       }
     }
-    const pulled = pullDailyAttendanceForClassDate(nextClassId, formTanggal);
-    setFormAbsent(pulled.list);
-    setAttendanceSyncNote(pulled.note);
+    applyDailyAttendanceForClassDate(nextClassId, formTanggal);
   };
 
   const handleSubjectChangeInForm = (nextSubjectId: string) => {
@@ -611,9 +632,7 @@ export function JurnalGuruView({
       if (pair.classId) {
         setFormClassId(pair.classId);
         onChangeClass(pair.classId);
-        const pulled = pullDailyAttendanceForClassDate(pair.classId, formTanggal);
-        setFormAbsent(pulled.list);
-        setAttendanceSyncNote(pulled.note);
+        applyDailyAttendanceForClassDate(pair.classId, formTanggal);
       }
     }
   };
@@ -621,9 +640,7 @@ export function JurnalGuruView({
   const handleDateChangeInForm = (nextDate: string) => {
     setFormTanggal(nextDate);
     if (!editingId) {
-      const pulled = pullDailyAttendanceForClassDate(formClassId, nextDate);
-      setFormAbsent(pulled.list);
-      setAttendanceSyncNote(pulled.note);
+      applyDailyAttendanceForClassDate(formClassId, nextDate);
     }
   };
 
@@ -2173,11 +2190,7 @@ export function JurnalGuruView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const pulled = pullDailyAttendanceForClassDate(formClassId, formTanggal);
-                    setFormAbsent(pulled.list);
-                    setAttendanceSyncNote(pulled.note);
-                  }}
+                  onClick={() => applyDailyAttendanceForClassDate(formClassId, formTanggal)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-cyan-800 bg-cyan-50 border border-cyan-200 rounded-lg hover:bg-cyan-100 whitespace-nowrap"
                 >
                   <RefreshCw className="w-3 h-3" />

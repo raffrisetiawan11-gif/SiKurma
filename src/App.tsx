@@ -261,8 +261,30 @@ export default function App() {
           setAuthError(err.message);
           await signOut(auth);
         } else {
-          const wrapped = err instanceof Error ? err : new Error(String(err));
-          setFatalError(wrapped);
+          const raw = err instanceof Error ? err.message : String(err);
+          let friendly = raw;
+          try {
+            const parsed = JSON.parse(raw) as {
+              error?: string;
+              operationType?: string;
+              path?: string | null;
+            };
+            if (parsed?.error) {
+              if (parsed.error.toLowerCase().includes('missing or insufficient permissions')) {
+                friendly = `Gagal memverifikasi akses akun guru (${parsed.operationType ?? 'read'}: ${parsed.path ?? '-'}). Pastikan akun Anda terdaftar aktif di Urusan Kurikulum dan coba masuk kembali.`;
+              } else {
+                friendly = parsed.error;
+              }
+            }
+          } catch {
+            // Keep raw error message
+          }
+          setAuthError(friendly);
+          try {
+            await signOut(auth);
+          } catch {
+            // Ignore signOut failure
+          }
         }
       } finally {
         setAuthenticating(false);
@@ -297,6 +319,12 @@ export default function App() {
         setAuthError('Jendela login Google ditutup sebelum selesai. Silakan coba kembali.');
       } else if (code === 'auth/popup-blocked') {
         setAuthError('Browser memblokir jendela login Google. Izinkan pop-up untuk situs ini.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError('Domain situs ini belum terdaftar di Firebase Authentication (Authorized Domains). Hubungi pengelola aplikasi.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Koneksi internet bermasalah saat menghubungi Google Login. Periksa jaringan Anda lalu coba lagi.');
+      } else if (code === 'auth/user-disabled') {
+        setAuthError('Akun Google ini dinonaktifkan oleh administrator Firebase.');
       } else {
         setAuthError(
           err instanceof Error ? err.message : 'Gagal masuk dengan akun Google.',

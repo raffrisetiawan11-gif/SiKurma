@@ -483,33 +483,34 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().uid == existing().uid &&
         incoming().email == existing().email &&
-        incoming().inviteId == existing().inviteId &&
         incoming().updatedAt == request.time &&
         (
           (
             isAdmin() &&
+            incoming().inviteId == existing().inviteId &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments', 'waliClassId', 'active', 'updatedAt'
             ])
           ) ||
           (
             isOwner(uid) &&
-            hasValidActiveInvite(existing().inviteId) &&
+            incoming().email == request.auth.token.email.lower() &&
+            hasValidActiveInvite(incoming().inviteId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments', 'waliClassId', 'active', 'updatedAt'
+              'nama', 'nip', 'role', 'subjectIds', 'teachingAssignments', 'waliClassId', 'inviteId', 'active', 'updatedAt'
             ]) &&
-            incoming().role == get(invitePath(existing().inviteId)).data.role &&
-            incoming().subjectIds == get(invitePath(existing().inviteId)).data.subjectIds &&
+            incoming().role == get(invitePath(incoming().inviteId)).data.role &&
+            incoming().subjectIds == get(invitePath(incoming().inviteId)).data.subjectIds &&
             (
-              (!('teachingAssignments' in incoming()) && !('teachingAssignments' in get(invitePath(existing().inviteId)).data)) ||
-              ('teachingAssignments' in incoming() && 'teachingAssignments' in get(invitePath(existing().inviteId)).data && incoming().teachingAssignments == get(invitePath(existing().inviteId)).data.teachingAssignments)
+              (!('teachingAssignments' in incoming()) && !('teachingAssignments' in get(invitePath(incoming().inviteId)).data)) ||
+              ('teachingAssignments' in incoming() && 'teachingAssignments' in get(invitePath(incoming().inviteId)).data && incoming().teachingAssignments == get(invitePath(incoming().inviteId)).data.teachingAssignments)
             ) &&
-            incoming().waliClassId == get(invitePath(existing().inviteId)).data.waliClassId &&
-            incoming().active == get(invitePath(existing().inviteId)).data.active &&
+            incoming().waliClassId == get(invitePath(incoming().inviteId)).data.waliClassId &&
+            incoming().active == get(invitePath(incoming().inviteId)).data.active &&
             (
               !('nip' in incoming()) ||
-              (!('nip' in get(invitePath(existing().inviteId)).data) && incoming().nip == '') ||
-              ('nip' in get(invitePath(existing().inviteId)).data && incoming().nip == get(invitePath(existing().inviteId)).data.nip)
+              (!('nip' in get(invitePath(incoming().inviteId)).data) && incoming().nip == '') ||
+              ('nip' in get(invitePath(incoming().inviteId)).data && incoming().nip == get(invitePath(incoming().inviteId)).data.nip)
             )
           )
         );
@@ -634,8 +635,7 @@ service cloud.firestore {
       allow list: if isActiveStaff() && (
         isAdmin() ||
         myInviteData().role == 'kurikulum' ||
-        myInviteData().waliClassId == resource.data.classId ||
-        exists(/databases/$(database)/documents/classStudents/$(resource.data.classId))
+        myInviteData().waliClassId == resource.data.classId
       );
       allow create: if isVerifiedUser() &&
         isValidId(pairId) &&

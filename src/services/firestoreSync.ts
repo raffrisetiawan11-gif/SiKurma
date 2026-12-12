@@ -3,6 +3,7 @@ import {
   Timestamp,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   limit,
@@ -454,10 +455,13 @@ export async function resolveSignedInStaff(
     );
   }
 
-  const cleanInviteSubjects = Array.isArray(invite.subjectIds)
-    ? invite.subjectIds.slice(0, 50)
+  const rawInviteSubjects = Array.isArray(invite.subjectIds)
+    ? invite.subjectIds.filter((v): v is string => typeof v === 'string' && v.length > 0).slice(0, 50)
     : [];
-  const cleanInviteAssignments = sanitizeTeachingAssignmentsList(invite.teachingAssignments);
+  const rawInviteAssignments = Array.isArray(invite.teachingAssignments)
+    ? invite.teachingAssignments.filter((v): v is string => typeof v === 'string').slice(0, 300)
+    : undefined;
+  const cleanInviteAssignments = sanitizeTeachingAssignmentsList(rawInviteAssignments);
   const cleanWaliClassId = String(invite.waliClassId ?? '').slice(0, 128);
   const cleanNama =
     String(invite.nama || firebaseUser.displayName || emailLower.split('@')[0])
@@ -474,9 +478,9 @@ export async function resolveSignedInStaff(
         nama: cleanNama,
         nip: rawInviteNip,
         role: cleanRole,
-        subjectIds: cleanInviteSubjects,
-        ...(cleanInviteAssignments !== undefined
-          ? { teachingAssignments: cleanInviteAssignments }
+        subjectIds: rawInviteSubjects,
+        ...(rawInviteAssignments !== undefined
+          ? { teachingAssignments: rawInviteAssignments }
           : {}),
         waliClassId: cleanWaliClassId,
         inviteId: emailHash,
@@ -490,8 +494,11 @@ export async function resolveSignedInStaff(
   } else {
     const existing = profileSnap.data();
     const existingNip = typeof existing.nip === 'string' ? existing.nip : '';
-    const existingAssignments = sanitizeTeachingAssignmentsList(existing.teachingAssignments);
+    const existingAssignments = Array.isArray(existing.teachingAssignments)
+      ? existing.teachingAssignments.filter((v): v is string => typeof v === 'string')
+      : undefined;
     const needsSync =
+      existing.inviteId !== emailHash ||
       existing.nama !== cleanNama ||
       existingNip !== rawInviteNip ||
       existing.role !== cleanRole ||
@@ -499,23 +506,27 @@ export async function resolveSignedInStaff(
       existing.active !== invite.active ||
       !sameStringArray(
         Array.isArray(existing.subjectIds) ? existing.subjectIds : [],
-        cleanInviteSubjects,
+        rawInviteSubjects,
       ) ||
-      !sameOptionalStringArray(existingAssignments, cleanInviteAssignments);
+      !sameOptionalStringArray(existingAssignments, rawInviteAssignments);
     if (needsSync) {
       try {
-        await updateDoc(profileRef, {
+        const updatePayload: Record<string, unknown> = {
+          inviteId: emailHash,
           nama: cleanNama,
           nip: rawInviteNip,
           role: cleanRole,
-          subjectIds: cleanInviteSubjects,
-          ...(cleanInviteAssignments !== undefined
-            ? { teachingAssignments: cleanInviteAssignments }
-            : {}),
+          subjectIds: rawInviteSubjects,
           waliClassId: cleanWaliClassId,
           active: invite.active,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (rawInviteAssignments !== undefined) {
+          updatePayload.teachingAssignments = rawInviteAssignments;
+        } else if ('teachingAssignments' in existing) {
+          updatePayload.teachingAssignments = deleteField();
+        }
+        await updateDoc(profileRef, updatePayload);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, profilePath);
       }
@@ -547,7 +558,7 @@ export async function resolveSignedInStaff(
       nama: cleanNama,
       nip: sanitizeNip(rawInviteNip),
       role: cleanRole,
-      subjectIds: cleanInviteSubjects,
+      subjectIds: rawInviteSubjects,
       ...(cleanInviteAssignments !== undefined
         ? { teachingAssignments: cleanInviteAssignments }
         : {}),
@@ -848,6 +859,8 @@ export function subscribeSchoolState(params: {
   const { currentUser, inviteId, onStateChange, onUserChange, onRevoked, onError } = params;
 
   let disposed = false;
+  let activeRole: RoleMode = currentUser.role;
+  let activeWaliClassId: string = currentUser.waliClassId ?? '';
   let configData: SchoolConfig | null = null;
   let catalogLoaded = false;
   let classesMap: Record<string, Classroom> = {};
@@ -872,6 +885,7 @@ export function subscribeSchoolState(params: {
   > = {};
 
   const classSubs = new Map<string, Unsubscribe[]>();
+  const dailyAttSubs = new Map<string, Unsubscribe>();
   const subjectSubs = new Map<string, Unsubscribe>();
   const curriculumSubs = new Map<string, Unsubscribe>();
   const curriculumBySubject: Record<string, SubjectCurriculum> = {};
@@ -1148,6 +1162,25 @@ export function subscribeSchoolState(params: {
           },
           (err) => forwardError(err, `classPtsMeta/${cid}`),
         );
+        classSubs.set(cid, [unsubStudents, unsubPts]);
+      }
+    }
+
+    // Scope daily attendance list queries strictly to kurikulum or the teacher's waliClassId
+    const desiredDailyClassIds = new Set<string>(
+      classIds.filter(
+        (cid) => activeRole === 'kurikulum' || (Boolean(activeWaliClassId) && cid === activeWaliClassId),
+      ),
+    );
+    for (const [cid, unsub] of dailyAttSubs.entries()) {
+      if (!desiredDailyClassIds.has(cid)) {
+        unsub();
+        dailyAttSubs.delete(cid);
+        dailyAttendanceByClass.delete(cid);
+      }
+    }
+    for (const cid of desiredDailyClassIds) {
+      if (!dailyAttSubs.has(cid)) {
         const unsubDaily = onSnapshot(
           query(
             collection(db, 'classDailyAttendance'),
@@ -1180,7 +1213,7 @@ export function subscribeSchoolState(params: {
           },
           (err) => forwardError(err, `classDailyAttendance/${cid}`),
         );
-        classSubs.set(cid, [unsubStudents, unsubPts, unsubDaily]);
+        dailyAttSubs.set(cid, unsubDaily);
       }
     }
 
@@ -1524,6 +1557,14 @@ export function subscribeSchoolState(params: {
           const nextRole: RoleMode = inv.role === 'kurikulum' ? 'kurikulum' : 'guru';
           const nextSubjects = Array.isArray(inv.subjectIds) ? inv.subjectIds : [];
           const nextAssignments = sanitizeTeachingAssignmentsList(inv.teachingAssignments);
+          const nextWaliClassId = inv.waliClassId ?? '';
+          const attendanceScopeChanged =
+            nextRole !== activeRole || nextWaliClassId !== activeWaliClassId;
+          activeRole = nextRole;
+          activeWaliClassId = nextWaliClassId;
+          if (attendanceScopeChanged && catalogLoaded) {
+            syncDynamicListeners();
+          }
           syncJournalListeners(nextRole, nextSubjects);
           syncModuleListeners(nextRole, nextSubjects);
           onUserChange({
@@ -1535,7 +1576,7 @@ export function subscribeSchoolState(params: {
             ...(nextAssignments !== undefined
               ? { teachingAssignments: nextAssignments }
               : { teachingAssignments: undefined }),
-            waliClassId: inv.waliClassId ?? '',
+            waliClassId: nextWaliClassId,
             active: inv.active,
           });
         },
@@ -1554,6 +1595,7 @@ export function subscribeSchoolState(params: {
     disposed = true;
     rootSubs.forEach((u) => u());
     classSubs.forEach((list) => list.forEach((u) => u()));
+    dailyAttSubs.forEach((u) => u());
     subjectSubs.forEach((u) => u());
     curriculumSubs.forEach((u) => u());
     gradeSubs.forEach((u) => u());
@@ -3471,6 +3513,49 @@ export async function saveDailyAttendanceDoc(
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchDailyAttendanceByClassDate(
+  classId: string,
+  tanggal: string,
+): Promise<DailyAttendanceRecord | null> {
+  if (!auth.currentUser) return null;
+  const cleanClassId = sanitizeId(classId, 'cls');
+  const tanggalRaw = String(tanggal ?? '').trim();
+  if (!cleanClassId || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalRaw)) {
+    return null;
+  }
+  const pairId = `${cleanClassId}__${tanggalRaw}`;
+  try {
+    const snap = await getDoc(doc(db, 'classDailyAttendance', pairId));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Record<string, unknown>;
+    const rawRecords = (raw.records ?? {}) as Record<string, unknown>;
+    const cleanRecs: Record<string, DailyAttendanceStatus> = {};
+    for (const [stuId, st] of Object.entries(rawRecords)) {
+      if (st === 'S' || st === 'I' || st === 'A') {
+        cleanRecs[stuId] = st;
+      }
+    }
+    const updatedRaw = raw.updatedAt;
+    const updatedIso =
+      updatedRaw instanceof Timestamp
+        ? updatedRaw.toDate().toISOString()
+        : typeof updatedRaw === 'string'
+          ? updatedRaw
+          : '';
+    return {
+      pairId: snap.id,
+      classId: String(raw.classId ?? cleanClassId),
+      tanggal: String(raw.tanggal ?? tanggalRaw).slice(0, 10),
+      records: cleanRecs,
+      recordedByUid: String(raw.recordedByUid ?? ''),
+      recordedByNama: String(raw.recordedByNama ?? ''),
+      updatedAt: updatedIso,
+    };
+  } catch {
+    return null;
   }
 }
 
