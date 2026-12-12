@@ -8,62 +8,82 @@ async function postAiJson<T>(endpoint: string, payload: Record<string, unknown>)
   }
   const idToken = await user.getIdToken();
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 95_000);
+  const attemptRequest = async (): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 75_000);
 
-  let res: Response;
+    let res: Response;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error(
+          'Permintaan ke server AI melebihi batas waktu tunggu (75 detik). Silakan coba lagi.',
+        );
+      }
+      throw new Error(
+        err instanceof Error
+          ? `Gagal terhubung ke server AI: ${err.message}`
+          : 'Gagal terhubung ke server AI.',
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const text = await res.text();
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      if (res.status === 404) {
+        throw new Error(
+          `Endpoint AI (${endpoint}) tidak ditemukan (404). Muat ulang halaman atau pastikan server aplikasi berjalan.`,
+        );
+      }
+      const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const err = new Error(
+        res.ok
+          ? 'Respons AI tidak dapat dibaca.'
+          : `Server AI mengembalikan error (${res.status})${snippet ? `: ${snippet}` : '.'}`,
+      );
+      (err as Error & { status?: number }).status = res.status;
+      throw err;
+    }
+
+    if (!res.ok) {
+      const serverMsg =
+        typeof parsed.error === 'string' && parsed.error
+          ? parsed.error
+          : typeof parsed.message === 'string' && parsed.message
+            ? parsed.message
+            : `Permintaan AI gagal (${res.status}).`;
+      const err = new Error(serverMsg);
+      (err as Error & { status?: number }).status = res.status;
+      throw err;
+    }
+
+    return parsed as T;
+  };
+
   try {
-    res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
+    return await attemptRequest();
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error(
-        'Permintaan ke server AI melebihi batas waktu tunggu (95 detik). Silakan coba lagi.',
-      );
+    const status = (err as { status?: number })?.status;
+    if (status === 502 || status === 503 || status === 504) {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      return await attemptRequest();
     }
-    throw new Error(
-      err instanceof Error
-        ? `Gagal terhubung ke server AI: ${err.message}`
-        : 'Gagal terhubung ke server AI.',
-    );
-  } finally {
-    clearTimeout(timer);
+    throw err;
   }
-
-  const text = await res.text();
-  let parsed: Record<string, unknown> = {};
-  try {
-    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-  } catch {
-    if (res.status === 404) {
-      throw new Error(
-        `Endpoint AI (${endpoint}) tidak ditemukan (404). Muat ulang halaman atau pastikan server aplikasi berjalan.`,
-      );
-    }
-    throw new Error(
-      res.ok
-        ? 'Respons AI tidak dapat dibaca.'
-        : `Server AI mengembalikan error (${res.status}).`,
-    );
-  }
-
-  if (!res.ok) {
-    throw new Error(
-      typeof parsed.error === 'string' && parsed.error
-        ? parsed.error
-        : `Permintaan AI gagal (${res.status}).`,
-    );
-  }
-
-  return parsed as T;
 }
 
 export interface GeneratedTpOption {
@@ -139,11 +159,20 @@ export async function generateModulAjarAi(params: {
   tahunAjaran: string;
   namaSekolah: string;
   kktp: number;
+  pembelajaranMendalam?: boolean;
+  dimensiProfilLulusan?: string[];
+  prinsipMendalam?: string[];
+  kemitraanPembelajaran?: string;
+  lingkunganPembelajaran?: string;
+  pemanfaatanDigital?: string;
 }): Promise<GeneratedModulAjarResponse> {
-  const data = await postAiJson<{ modul: GeneratedModulAjarResponse }>(
+  const data = await postAiJson<{ modul?: GeneratedModulAjarResponse }>(
     '/api/ai/generate-modul-ajar',
     params,
   );
+  if (!data?.modul || typeof data.modul !== 'object') {
+    throw new Error('Data Modul Ajar dari server AI kosong. Silakan coba lagi.');
+  }
   return data.modul;
 }
 

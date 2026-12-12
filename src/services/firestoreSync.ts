@@ -3475,8 +3475,13 @@ export async function saveDailyAttendanceDoc(
 }
 
 export async function saveTeachingModuleDoc(
-  payload: Omit<TeachingModule, 'id' | 'guruUid' | 'guruNama' | 'guruNip' | 'createdAt' | 'updatedAt'> & {
+  payload: Omit<
+    TeachingModule,
+    'id' | 'guruUid' | 'guruNama' | 'guruNip' | 'createdAt' | 'updatedAt'
+  > & {
     id?: string;
+    guruNama?: string;
+    guruNip?: string;
   },
   currentUser: UserAccount,
   currentDb: DatabaseState,
@@ -3494,9 +3499,14 @@ export async function saveTeachingModuleDoc(
   const ref = doc(db, 'teachingModules', moduleId);
   const ts = serverTimestamp();
 
+  const customGuruNama = String(payload.guruNama ?? '').trim();
   const resolvedGuruNama =
-    (currentUser.nama || subject.guruPengampu || 'Guru Mapel').trim().slice(0, 120) || 'Guru Mapel';
-  const resolvedGuruNip = sanitizeNip(currentUser.nip || subject.nipGuru);
+    (customGuruNama || currentUser.nama || subject.guruPengampu || 'Guru Mapel')
+      .trim()
+      .slice(0, 120) || 'Guru Mapel';
+  const resolvedGuruNip = customGuruNama
+    ? sanitizeNip(payload.guruNip)
+    : sanitizeNip(currentUser.nip || subject.nipGuru);
 
   const tingkat: '7' | '8' | '9' =
     payload.tingkat === '8' || payload.tingkat === '9' ? payload.tingkat : '7';

@@ -28,6 +28,12 @@ import { generateModulAjarAi } from '../utils/aiClient.ts';
 import { formatNipLabel, formatPrintDateDMY } from '../utils/calculations.ts';
 import { exportModulAjarPDF, exportModulAjarWord } from '../utils/modulAjarExport.ts';
 import {
+  buildMasterTeacherOptions,
+  inferUserNip,
+  normalizeNipValue,
+  normalizeTeacherName,
+} from '../utils/teacherDirectory.ts';
+import {
   getAllowedClassesForUserSubject,
   getAllowedSubjectsForUser,
 } from '../utils/teachingAssignments.ts';
@@ -53,7 +59,7 @@ interface ModulAjarViewProps {
   onSaveModule: (
     payload: Omit<
       TeachingModule,
-      'id' | 'guruUid' | 'guruNama' | 'guruNip' | 'createdAt' | 'updatedAt'
+      'id' | 'guruUid' | 'createdAt' | 'updatedAt'
     > & { id?: string },
   ) => Promise<string>;
   onDeleteModule: (moduleId: string) => Promise<void>;
@@ -78,6 +84,23 @@ const JP_PRESETS = [
   '4 x 40 Menit (2 Pertemuan)',
   '6 x 40 Menit (3 Pertemuan)',
 ];
+
+const DIMENSI_PROFIL_LULUSAN = [
+  'Keimanan & Ketakwaan terhadap Tuhan YME',
+  'Kewargaan',
+  'Penalaran Kritis',
+  'Kreativitas',
+  'Kolaborasi',
+  'Kemandirian',
+  'Kesehatan',
+  'Komunikasi',
+] as const;
+
+const PRINSIP_PEMBELAJARAN_MENDALAM = [
+  'Berkesadaran (Mindful)',
+  'Bermakna (Meaningful)',
+  'Menggembirakan (Joyful)',
+] as const;
 
 interface ModuleDraft {
   id?: string;
@@ -104,11 +127,15 @@ interface ModuleDraft {
   lkpdJudul: string;
   lkpdPetunjuk: string;
   lkpdTugas: string;
+  guruNama: string;
+  guruNip: string;
 }
 
 function createEmptyDraft(
   subjectId: string,
   tingkat: '7' | '8' | '9' = '7',
+  defaultGuruNama = '',
+  defaultGuruNip = '',
 ): ModuleDraft {
   return {
     tingkat,
@@ -116,10 +143,11 @@ function createEmptyDraft(
     alokasiJp: '2 x 40 Menit (2 JP)',
     modelPembelajaran: 'Problem-Based Learning (PBL)',
     kompetensiAwal: '',
-    profilText: 'Bernalar Kritis\nKreatif\nGotong Royong',
-    saranaPrasarana: 'Buku Paket Kurikulum Merdeka, LKPD, Papan Tulis, Proyektor/Gawai',
+    profilText: 'Penalaran Kritis\nKreativitas\nKolaborasi',
+    saranaPrasarana:
+      'Sarana: Buku Paket Kurikulum Merdeka, LKPD, Papan Tulis, Proyektor.\nLingkungan Belajar: Ruang kelas kolaboratif, aman, nyaman, dan saling menghargai.\nPemanfaatan Digital: Presentasi interaktif / kuis daring / video kontekstual.',
     targetPesertaDidik:
-      'Peserta didik reguler/tipikal dengan diferensiasi konten, proses, dan produk sesuai kesiapan belajar.',
+      'Peserta didik reguler/tipikal dengan diferensiasi konten, proses, dan produk serta kemitraan belajar antarteman sebaya dan orang tua.',
     topikMateri: '',
     tujuanPembelajaran: '',
     pemahamanBermakna: '',
@@ -135,6 +163,8 @@ function createEmptyDraft(
     lkpdJudul: '',
     lkpdPetunjuk: '',
     lkpdTugas: '',
+    guruNama: defaultGuruNama,
+    guruNip: defaultGuruNip,
   };
 }
 
@@ -180,11 +210,62 @@ export function ModulAjarView({
     return '7';
   };
 
+  const teacherOptions = useMemo(() => {
+    const master = buildMasterTeacherOptions(db);
+    const currentKey = normalizeTeacherName(currentUser.nama);
+    if (currentKey && !master.some((t) => t.key === currentKey)) {
+      return [
+        {
+          key: currentKey,
+          nama: currentUser.nama.trim(),
+          nip: inferUserNip(currentUser, db),
+          badge: currentUser.role === 'kurikulum' ? 'Kurikulum' : 'Akun Guru',
+          userId: currentUser.id,
+          subjectIds: [...(currentUser.subjectIds ?? [])],
+          waliClassId: currentUser.waliClassId ?? '',
+        },
+        ...master,
+      ];
+    }
+    return master;
+  }, [db, currentUser]);
+
+  const defaultGuruNama =
+    (currentUser.nama ||
+      allowedSubjects.find((s) => s.id === defaultSubjectId)?.guruPengampu ||
+      teacherOptions[0]?.nama ||
+      '').trim();
+  const defaultGuruNip =
+    inferUserNip(currentUser, db) ||
+    normalizeNipValue(
+      teacherOptions.find((t) => t.key === normalizeTeacherName(defaultGuruNama))?.nip ??
+        allowedSubjects.find((s) => s.id === defaultSubjectId)?.nipGuru,
+    );
+
   const [subTab, setSubTab] = useState<'editor' | 'archive' | 'cp_tp'>('editor');
   const [draft, setDraft] = useState<ModuleDraft>(() =>
-    createEmptyDraft(defaultSubjectId, inferDefaultTingkat(defaultSubjectId)),
+    createEmptyDraft(
+      defaultSubjectId,
+      inferDefaultTingkat(defaultSubjectId),
+      defaultGuruNama,
+      defaultGuruNip,
+    ),
   );
   const [customJpMode, setCustomJpMode] = useState(false);
+  const [customGuruMode, setCustomGuruMode] = useState(false);
+  const [deepLearningEnabled, setDeepLearningEnabled] = useState(true);
+  const [selectedDimensi, setSelectedDimensi] = useState<string[]>([
+    'Penalaran Kritis',
+    'Kreativitas',
+    'Kolaborasi',
+  ]);
+  const [selectedPrinsip, setSelectedPrinsip] = useState<string[]>([
+    ...PRINSIP_PEMBELAJARAN_MENDALAM,
+  ]);
+  const [showDeepFramework, setShowDeepFramework] = useState(false);
+  const [kemitraanHint, setKemitraanHint] = useState('');
+  const [lingkunganHint, setLingkunganHint] = useState('');
+  const [digitalHint, setDigitalHint] = useState('');
 
   const [bankTpLocal, setBankTpLocal] = useState<BankTpItem[]>(() =>
     loadBankTpFromStorage(),
@@ -292,8 +373,10 @@ export function ModulAjarView({
   > => {
     const sub = activeSubject;
     const guruNama =
-      (currentUser.nama || sub?.guruPengampu || 'Guru Mata Pelajaran').trim();
-    const guruNip = currentUser.nip || sub?.nipGuru || '';
+      (draft.guruNama || currentUser.nama || sub?.guruPengampu || 'Guru Mata Pelajaran').trim();
+    const guruNip = draft.guruNama.trim()
+      ? normalizeNipValue(draft.guruNip)
+      : normalizeNipValue(currentUser.nip || sub?.nipGuru);
     return {
       tingkat: draft.tingkat,
       fase: 'Fase D',
@@ -377,6 +460,12 @@ export function ModulAjarView({
         tahunAjaran: db.config.tahunAjaran,
         namaSekolah: db.config.namaSekolah,
         kktp: activeSubject.kktp,
+        pembelajaranMendalam: deepLearningEnabled,
+        dimensiProfilLulusan: deepLearningEnabled ? selectedDimensi : undefined,
+        prinsipMendalam: deepLearningEnabled ? selectedPrinsip : undefined,
+        kemitraanPembelajaran: deepLearningEnabled ? kemitraanHint.trim() || undefined : undefined,
+        lingkunganPembelajaran: deepLearningEnabled ? lingkunganHint.trim() || undefined : undefined,
+        pemanfaatanDigital: deepLearningEnabled ? digitalHint.trim() || undefined : undefined,
       });
 
       setDraft((prev) => ({
@@ -478,6 +567,8 @@ export function ModulAjarView({
         lkpdJudul: snap.lkpdJudul,
         lkpdPetunjuk: snap.lkpdPetunjuk,
         lkpdTugas: snap.lkpdTugas,
+        guruNama: snap.guruNama,
+        guruNip: snap.guruNip,
       });
       setDraft((prev) => ({ ...prev, id: savedId }));
 
@@ -527,7 +618,13 @@ export function ModulAjarView({
       lkpdJudul: mod.lkpdJudul,
       lkpdPetunjuk: mod.lkpdPetunjuk,
       lkpdTugas: mod.lkpdTugas,
+      guruNama: mod.guruNama || defaultGuruNama,
+      guruNip: mod.guruNip || '',
     });
+    const modTeacherKey = normalizeTeacherName(mod.guruNama);
+    setCustomGuruMode(
+      Boolean(modTeacherKey) && !teacherOptions.some((t) => t.key === modTeacherKey),
+    );
     setCustomJpMode(!JP_PRESETS.includes(mod.alokasiJp));
     onChangeSubject(mod.subjectId);
     setSubTab('editor');
@@ -638,11 +735,14 @@ export function ModulAjarView({
                     createEmptyDraft(
                       defaultSubjectId,
                       inferDefaultTingkat(defaultSubjectId),
+                      defaultGuruNama,
+                      defaultGuruNip,
                     ),
                   );
                   setSelectedBankTpId('');
                   setAiError(null);
                   setCustomJpMode(false);
+                  setCustomGuruMode(false);
                   setSubTab('editor');
                 }}
                 className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-indigo-800 bg-white hover:bg-indigo-50 rounded-xl shadow-xs transition-colors whitespace-nowrap"
@@ -885,19 +985,99 @@ export function ModulAjarView({
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                    <p className="text-xs text-slate-600">
-                      Penyusun:{' '}
-                      <strong className="text-slate-900">
-                        {currentUser.nama || activeSubject?.guruPengampu || '-'}
-                      </strong>
-                      {(currentUser.nip || activeSubject?.nipGuru) &&
-                        ` (${formatNipLabel(currentUser.nip || activeSubject?.nipGuru)})`}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleGenerateAi}
-                      disabled={generatingAi || !activeSubject}
+                  <div className="pt-1 border-t border-violet-200/70 space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Guru Penyusun Modul Ajar
+                        </label>
+                        {!customGuruMode ? (
+                          <select
+                            value={
+                              teacherOptions.find(
+                                (t) => t.key === normalizeTeacherName(draft.guruNama),
+                              )?.key ?? '__manual__'
+                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__manual__') {
+                                setCustomGuruMode(true);
+                                return;
+                              }
+                              const chosen = teacherOptions.find((t) => t.key === val);
+                              if (chosen) {
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  guruNama: chosen.nama,
+                                  guruNip: chosen.nip,
+                                }));
+                              }
+                            }}
+                            className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            {teacherOptions.map((t) => (
+                              <option key={t.key} value={t.key}>
+                                {t.nama}
+                                {t.nip ? ` (NIP ${t.nip})` : ''} · {t.badge}
+                              </option>
+                            ))}
+                            <option value="__manual__">Ketik manual nama &amp; NIP guru...</option>
+                          </select>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={draft.guruNama}
+                              onChange={(e) =>
+                                setDraft((prev) => ({ ...prev, guruNama: e.target.value }))
+                              }
+                              placeholder="Nama lengkap + gelar guru"
+                              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={draft.guruNip}
+                                onChange={(e) =>
+                                  setDraft((prev) => ({ ...prev, guruNip: e.target.value }))
+                                }
+                                placeholder="NIP (opsional)"
+                                className="flex-1 min-w-0 min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCustomGuruMode(false);
+                                  if (!teacherOptions.some((t) => t.key === normalizeTeacherName(draft.guruNama))) {
+                                    setDraft((prev) => ({
+                                      ...prev,
+                                      guruNama: defaultGuruNama,
+                                      guruNip: defaultGuruNip,
+                                    }));
+                                  }
+                                }}
+                                className="px-2.5 py-2 text-xs text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl whitespace-nowrap"
+                              >
+                                Daftar
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-xs text-slate-600">
+                          Penyusun terpilih:{' '}
+                          <strong className="text-slate-900">
+                            {draft.guruNama || currentUser.nama || activeSubject?.guruPengampu || '-'}
+                          </strong>
+                          {(draft.guruNama ? draft.guruNip : currentUser.nip || activeSubject?.nipGuru) &&
+                            ` (${formatNipLabel(draft.guruNama ? draft.guruNip : currentUser.nip || activeSubject?.nipGuru)})`}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleGenerateAi}
+                          disabled={generatingAi || !activeSubject}
                       className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 rounded-xl shadow-xs transition-all whitespace-nowrap"
                     >
                       {generatingAi ? (
@@ -910,7 +1090,152 @@ export function ModulAjarView({
                           ? 'Menyusun Modul Ajar Fase D...'
                           : 'Buat Modul Ajar Lengkap (Gemini AI)'}
                       </span>
-                    </button>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Pembelajaran Mendalam (Deep Learning) Panel */}
+                  <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={deepLearningEnabled}
+                          onChange={(e) => setDeepLearningEnabled(e.target.checked)}
+                          className="w-4 h-4 rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="text-xs sm:text-sm font-semibold text-indigo-950">
+                          Akomodasi Pembelajaran Mendalam (Deep Learning)
+                        </span>
+                      </label>
+                      {deepLearningEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => setShowDeepFramework((v) => !v)}
+                          className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 underline underline-offset-2 self-start sm:self-auto"
+                        >
+                          {showDeepFramework
+                            ? 'Sembunyikan Detail Kerangka'
+                            : 'Atur Kemitraan, Lingkungan & Digital'}
+                        </button>
+                      )}
+                    </div>
+
+                    {deepLearningEnabled && (
+                      <div className="space-y-2.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-700 mr-1">
+                            Prinsip:
+                          </span>
+                          {PRINSIP_PEMBELAJARAN_MENDALAM.map((prinsip) => {
+                            const active = selectedPrinsip.includes(prinsip);
+                            return (
+                              <button
+                                key={prinsip}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPrinsip((prev) =>
+                                    active
+                                      ? prev.length > 1
+                                        ? prev.filter((p) => p !== prinsip)
+                                        : prev
+                                      : [...prev, prinsip],
+                                  );
+                                }}
+                                className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                                  active
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                }`}
+                              >
+                                {prinsip}
+                              </button>
+                            );
+                          })}
+                          <span className="text-[11px] text-indigo-800 ml-1">
+                            · Pengalaman Belajar: <strong>Memahami → Mengaplikasi → Merefleksi</strong>
+                          </span>
+                        </div>
+
+                        <div>
+                          <span className="block font-semibold text-slate-700 mb-1.5">
+                            8 Dimensi Profil Lulusan (klik untuk sinkronkan ke Modul):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {DIMENSI_PROFIL_LULUSAN.map((dim) => {
+                              const active = selectedDimensi.includes(dim);
+                              return (
+                                <button
+                                  key={dim}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? selectedDimensi.filter((d) => d !== dim)
+                                      : [...selectedDimensi, dim].slice(0, 8);
+                                    setSelectedDimensi(next);
+                                    if (next.length > 0) {
+                                      setDraft((prev) => ({
+                                        ...prev,
+                                        profilText: next.join('\n'),
+                                      }));
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                                    active
+                                      ? 'bg-violet-600 text-white border-violet-600'
+                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {dim}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {showDeepFramework && (
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Kemitraan Pembelajaran (opsional)
+                              </label>
+                              <input
+                                type="text"
+                                value={kemitraanHint}
+                                onChange={(e) => setKemitraanHint(e.target.value)}
+                                placeholder="Misal: Kolaborasi teman sebaya & orang tua"
+                                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Lingkungan Pembelajaran (opsional)
+                              </label>
+                              <input
+                                type="text"
+                                value={lingkunganHint}
+                                onChange={(e) => setLingkunganHint(e.target.value)}
+                                placeholder="Misal: Kelas kolaboratif aman & terbuka"
+                                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Pemanfaatan Digital (opsional)
+                              </label>
+                              <input
+                                type="text"
+                                value={digitalHint}
+                                onChange={(e) => setDigitalHint(e.target.value)}
+                                placeholder="Misal: PhET / Quizizz / Canva / Video"
+                                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {aiError && (
@@ -953,7 +1278,7 @@ export function ModulAjarView({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Dimensi Profil Pelajar Pancasila (1 dimensi per baris)
+                      Dimensi Profil Lulusan / Profil Pelajar Pancasila (1 per baris)
                     </label>
                     <textarea
                       rows={3}
@@ -961,13 +1286,13 @@ export function ModulAjarView({
                       onChange={(e) =>
                         setDraft((prev) => ({ ...prev, profilText: e.target.value }))
                       }
-                      placeholder="Bernalar Kritis&#10;Kreatif&#10;Gotong Royong"
+                      placeholder="Penalaran Kritis&#10;Kreativitas&#10;Kolaborasi"
                       className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Sarana &amp; Prasarana
+                      Sarana, Lingkungan Belajar &amp; Pemanfaatan Digital
                     </label>
                     <textarea
                       rows={3}
@@ -980,7 +1305,7 @@ export function ModulAjarView({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Target Peserta Didik (Reguler &amp; Diferensiasi)
+                      Target Siswa, Diferensiasi &amp; Kemitraan Pembelajaran
                     </label>
                     <textarea
                       rows={3}
@@ -1027,7 +1352,7 @@ export function ModulAjarView({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Pemahaman Bermakna
+                        Pemahaman Bermakna &amp; Prinsip Mendalam (Berkesadaran · Bermakna · Menggembirakan)
                       </label>
                       <textarea
                         rows={4}
@@ -1038,13 +1363,13 @@ export function ModulAjarView({
                             pemahamanBermakna: e.target.value,
                           }))
                         }
-                        placeholder="Manfaat kontekstual yang dipahami siswa dalam kehidupan nyata..."
+                        placeholder="Manfaat kontekstual dalam kehidupan nyata serta penekanan belajar berkesadaran, bermakna, dan menggembirakan..."
                         className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Pertanyaan Pemantik (1 pertanyaan per baris)
+                        Pertanyaan Pemantik HOTS (1 pertanyaan per baris)
                       </label>
                       <textarea
                         rows={4}
@@ -1066,14 +1391,18 @@ export function ModulAjarView({
                   <div className="flex items-center gap-2.5">
                     <ClipboardList className="w-4 h-4 text-cyan-700 shrink-0" />
                     <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                      C. Kegiatan Pembelajaran ({draft.modelPembelajaran})
+                      C. Kegiatan Pembelajaran Mendalam ({draft.modelPembelajaran})
                     </h3>
                   </div>
+                  <span className="hidden sm:inline text-[11px] font-medium text-cyan-900">
+                    Memahami · Mengaplikasi · Merefleksi
+                  </span>
                 </div>
                 <div className="p-4 sm:p-6 space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      1. Pendahuluan <span className="text-rose-600">*</span>
+                      1. Pendahuluan (Berkesadaran · Bermakna · Menggembirakan){' '}
+                      <span className="text-rose-600">*</span>
                     </label>
                     <textarea
                       rows={4}
@@ -1084,13 +1413,13 @@ export function ModulAjarView({
                           kegiatanPendahuluan: e.target.value,
                         }))
                       }
-                      placeholder="Salam, doa, apersepsi, penyampaian tujuan pembelajaran, dan pertanyaan pemantik..."
+                      placeholder="Salam, doa, kesiapan belajar berkesadaran (mindful), apersepsi bermakna, suasana menggembirakan, dan tujuan pembelajaran..."
                       className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      2. Kegiatan Inti (Sesuai Sintaks {draft.modelPembelajaran}){' '}
+                      2. Kegiatan Inti (Sintaks {draft.modelPembelajaran} · Memahami → Mengaplikasi → Merefleksi){' '}
                       <span className="text-rose-600">*</span>
                     </label>
                     <textarea
@@ -1099,13 +1428,14 @@ export function ModulAjarView({
                       onChange={(e) =>
                         setDraft((prev) => ({ ...prev, kegiatanInti: e.target.value }))
                       }
-                      placeholder="Langkah-langkah inti bernomor sesuai tahapan model pembelajaran..."
+                      placeholder="Tahap Memahami, Tahap Mengaplikasi, dan Tahap Merefleksi sesuai sintaks model pembelajaran..."
                       className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      3. Penutup <span className="text-rose-600">*</span>
+                      3. Penutup (Refleksi Mendalam &amp; Tindak Lanjut){' '}
+                      <span className="text-rose-600">*</span>
                     </label>
                     <textarea
                       rows={3}
@@ -1116,7 +1446,7 @@ export function ModulAjarView({
                           kegiatanPenutup: e.target.value,
                         }))
                       }
-                      placeholder="Kesimpulan bersama, refleksi, penguatan, informasi pertemuan berikutnya, dan salam..."
+                      placeholder="Kesimpulan bermakna bersama murid, refleksi diri/kelompok berkesadaran, penguatan, rencana tindak lanjut, dan salam..."
                       className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     />
                   </div>
@@ -1689,7 +2019,7 @@ export function ModulAjarView({
                   </tr>
                   <tr>
                     <td className="border border-black px-2 py-1 font-semibold">
-                      Profil Pelajar Pancasila
+                      Dimensi Profil Lulusan
                     </td>
                     <td className="border border-black px-2 py-1">
                       {printPreviewModule.profilPelajarPancasila.join(', ') || '-'}
@@ -1697,7 +2027,7 @@ export function ModulAjarView({
                   </tr>
                   <tr>
                     <td className="border border-black px-2 py-1 font-semibold">
-                      Sarana &amp; Target Siswa
+                      Sarana, Lingkungan &amp; Kemitraan
                     </td>
                     <td className="border border-black px-2 py-1 whitespace-pre-line">
                       {printPreviewModule.saranaPrasarana || '-'}
@@ -1733,7 +2063,7 @@ export function ModulAjarView({
                   </tr>
                   <tr>
                     <td className="border border-black px-2 py-1 font-semibold">
-                      Pemahaman Bermakna
+                      Pemahaman Bermakna &amp; Prinsip Mendalam
                     </td>
                     <td className="border border-black px-2 py-1 whitespace-pre-line">
                       {printPreviewModule.pemahamanBermakna || '-'}
@@ -1757,19 +2087,19 @@ export function ModulAjarView({
 
             <div>
               <h3 className="font-bold bg-slate-100 border border-black px-2 py-1">
-                C. KEGIATAN PEMBELAJARAN ({printPreviewModule.modelPembelajaran})
+                C. KEGIATAN PEMBELAJARAN MENDALAM ({printPreviewModule.modelPembelajaran})
               </h3>
               <div className="border border-t-0 border-black p-2.5 space-y-2 text-[11px]">
                 <div>
-                  <p className="font-bold">1. Pendahuluan</p>
+                  <p className="font-bold">1. Pendahuluan (Berkesadaran · Bermakna · Menggembirakan)</p>
                   <p className="whitespace-pre-line">{printPreviewModule.kegiatanPendahuluan}</p>
                 </div>
                 <div>
-                  <p className="font-bold">2. Kegiatan Inti</p>
+                  <p className="font-bold">2. Kegiatan Inti (Memahami · Mengaplikasi · Merefleksi)</p>
                   <p className="whitespace-pre-line">{printPreviewModule.kegiatanInti}</p>
                 </div>
                 <div>
-                  <p className="font-bold">3. Penutup</p>
+                  <p className="font-bold">3. Penutup (Refleksi Mendalam &amp; Tindak Lanjut)</p>
                   <p className="whitespace-pre-line">{printPreviewModule.kegiatanPenutup}</p>
                 </div>
               </div>
@@ -1869,19 +2199,21 @@ export function ModulAjarView({
                 </td>
               </tr>
               <tr>
-                <td className="border border-black px-2 py-1 font-semibold">Model Pembelajaran</td>
-                <td className="border border-black px-2 py-1">{printPreviewModule.modelPembelajaran}</td>
+                <td className="border border-black px-2 py-1 font-semibold">Model &amp; Pendekatan</td>
+                <td className="border border-black px-2 py-1">
+                  {printPreviewModule.modelPembelajaran} (Pembelajaran Mendalam)
+                </td>
               </tr>
               <tr>
                 <td className="border border-black px-2 py-1 font-semibold">Kompetensi Awal</td>
                 <td className="border border-black px-2 py-1 whitespace-pre-line">{printPreviewModule.kompetensiAwal || '-'}</td>
               </tr>
               <tr>
-                <td className="border border-black px-2 py-1 font-semibold">Profil Pelajar Pancasila</td>
+                <td className="border border-black px-2 py-1 font-semibold">Dimensi Profil Lulusan</td>
                 <td className="border border-black px-2 py-1">{printPreviewModule.profilPelajarPancasila.join(', ') || '-'}</td>
               </tr>
               <tr>
-                <td className="border border-black px-2 py-1 font-semibold">Sarana &amp; Target</td>
+                <td className="border border-black px-2 py-1 font-semibold">Sarana, Lingkungan &amp; Kemitraan</td>
                 <td className="border border-black px-2 py-1 whitespace-pre-line">
                   {printPreviewModule.saranaPrasarana || '-'}{'\n'}{printPreviewModule.targetPesertaDidik || '-'}
                 </td>
@@ -1901,7 +2233,7 @@ export function ModulAjarView({
                 <td className="border border-black px-2 py-1 whitespace-pre-line">{printPreviewModule.tujuanPembelajaran}</td>
               </tr>
               <tr>
-                <td className="border border-black px-2 py-1 font-semibold">Pemahaman Bermakna</td>
+                <td className="border border-black px-2 py-1 font-semibold">Pemahaman Bermakna &amp; Prinsip Mendalam</td>
                 <td className="border border-black px-2 py-1 whitespace-pre-line">{printPreviewModule.pemahamanBermakna || '-'}</td>
               </tr>
               <tr>
@@ -1913,11 +2245,11 @@ export function ModulAjarView({
             </tbody>
           </table>
 
-          <h3 className="font-bold">C. KEGIATAN PEMBELAJARAN</h3>
+          <h3 className="font-bold">C. KEGIATAN PEMBELAJARAN MENDALAM ({printPreviewModule.modelPembelajaran})</h3>
           <div className="border border-black p-2 text-[11px] space-y-1.5">
-            <p className="whitespace-pre-line"><strong>1. Pendahuluan:</strong>{'\n'}{printPreviewModule.kegiatanPendahuluan}</p>
-            <p className="whitespace-pre-line"><strong>2. Kegiatan Inti:</strong>{'\n'}{printPreviewModule.kegiatanInti}</p>
-            <p className="whitespace-pre-line"><strong>3. Penutup:</strong>{'\n'}{printPreviewModule.kegiatanPenutup}</p>
+            <p className="whitespace-pre-line"><strong>1. Pendahuluan (Berkesadaran · Bermakna · Menggembirakan):</strong>{'\n'}{printPreviewModule.kegiatanPendahuluan}</p>
+            <p className="whitespace-pre-line"><strong>2. Kegiatan Inti (Memahami · Mengaplikasi · Merefleksi):</strong>{'\n'}{printPreviewModule.kegiatanInti}</p>
+            <p className="whitespace-pre-line"><strong>3. Penutup (Refleksi Mendalam &amp; Tindak Lanjut):</strong>{'\n'}{printPreviewModule.kegiatanPenutup}</p>
           </div>
 
           <h3 className="font-bold">D. ASESMEN, RUBRIK &amp; KKTP</h3>

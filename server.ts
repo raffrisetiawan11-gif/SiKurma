@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import firebaseAppletConfig from './firebase-applet-config.json' with { type: 'json' };
 import { createInitialState } from './src/data/initialSeed.ts';
 import { validateAndNormalizeDatabase } from './src/utils/backupValidation.ts';
 import {
@@ -1399,18 +1400,22 @@ async function verifyFirebaseBearerToken(
     return null;
   }
 
-  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  if (!fs.existsSync(cfgPath)) {
-    res.status(500).json({ error: 'Konfigurasi Firebase server tidak ditemukan.' });
-    return null;
-  }
-  const fbCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
-    apiKey?: string;
-  };
-  if (!fbCfg.apiKey) {
+  const fbApiKey =
+    typeof firebaseAppletConfig?.apiKey === 'string' && firebaseAppletConfig.apiKey
+      ? firebaseAppletConfig.apiKey
+      : (() => {
+          const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+          if (!fs.existsSync(cfgPath)) return '';
+          const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
+            apiKey?: string;
+          };
+          return parsed.apiKey ?? '';
+        })();
+  if (!fbApiKey) {
     res.status(500).json({ error: 'API key Firebase tidak tersedia.' });
     return null;
   }
+  const fbCfg = { apiKey: fbApiKey };
 
   const verifyRes = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbCfg.apiKey)}`,
@@ -1644,14 +1649,14 @@ async function generateGeminiJsonWithResilience<T>(params: {
   const hydrogenRecentlyDegraded = Date.now() < hydrogenDegradedUntil;
   const modelPlan: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> =
     preferFast || hydrogenRecentlyDegraded
-      ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite']
-      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+      ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen']
+      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
 
   let lastError: unknown;
 
   for (let i = 0; i < modelPlan.length; i += 1) {
     const model = modelPlan[i];
-    const timeoutMs = model === 'gemini-4-hydrogen' ? 28_000 : 38_000;
+    const timeoutMs = model === 'gemini-4-hydrogen' ? 34_000 : 24_000;
 
     try {
       const config: {
@@ -1686,7 +1691,11 @@ async function generateGeminiJsonWithResilience<T>(params: {
       }
 
       const cleanedJson = extractCleanJsonText(rawText);
-      return JSON.parse(cleanedJson) as T;
+      const parsedObj = JSON.parse(cleanedJson) as unknown;
+      if (typeof parsedObj !== 'object' || parsedObj === null || Array.isArray(parsedObj)) {
+        throw new Error(`Format JSON Gemini (${model}) tidak valid.`);
+      }
+      return parsedObj as T;
     } catch (err) {
       lastError = err;
       const { status, message } = getUpstreamErrorDetails(err);
@@ -1958,6 +1967,12 @@ app.post('/api/ai/generate-modul-ajar', async (req, res) => {
       tahunAjaran?: string;
       namaSekolah?: string;
       kktp?: number;
+      pembelajaranMendalam?: boolean;
+      dimensiProfilLulusan?: unknown;
+      prinsipMendalam?: unknown;
+      kemitraanPembelajaran?: string;
+      lingkunganPembelajaran?: string;
+      pemanfaatanDigital?: string;
     };
 
     const tingkatRaw = cleanPromptText(body.tingkatKelas, 10);
@@ -1977,6 +1992,18 @@ app.post('/api/ai/generate-modul-ajar', async (req, res) => {
     const tahunAjaran = cleanPromptText(body.tahunAjaran, 30) || '2026/2027';
     const namaSekolah = cleanPromptText(body.namaSekolah, 120) || 'SMP Negeri';
     const kktp = Math.max(0, Math.min(100, Number(body.kktp ?? 75) || 75));
+    const pembelajaranMendalam = body.pembelajaranMendalam !== false;
+    const dimensiDipilih = (Array.isArray(body.dimensiProfilLulusan) ? body.dimensiProfilLulusan : [])
+      .map((d) => cleanPromptText(d, 80))
+      .filter(Boolean)
+      .slice(0, 8);
+    const prinsipDipilih = (Array.isArray(body.prinsipMendalam) ? body.prinsipMendalam : [])
+      .map((p) => cleanPromptText(p, 60))
+      .filter(Boolean)
+      .slice(0, 3);
+    const kemitraanHint = cleanPromptText(body.kemitraanPembelajaran, 240);
+    const lingkunganHint = cleanPromptText(body.lingkunganPembelajaran, 240);
+    const digitalHint = cleanPromptText(body.pemanfaatanDigital, 240);
 
     if (!subjectName || !topik) {
       res.status(400).json({ error: 'Mata pelajaran dan Topik/Materi wajib diisi.' });
@@ -1984,7 +2011,16 @@ app.post('/api/ai/generate-modul-ajar', async (req, res) => {
     }
 
     const ai = getGeminiClient();
-    const prompt = `Anda adalah ahli Kurikulum Merdeka SMP (Fase D) Indonesia.
+    const deepLearningDirectives = pembelajaranMendalam
+      ? `
+PENDEKATAN WAJIB: PEMBELAJARAN MENDALAM (DEEP LEARNING - KEMENDIKDASMEN):
+- Prinsip Utama: ${prinsipDipilih.length > 0 ? prinsipDipilih.join(', ') : 'Berkesadaran (Mindful), Bermakna (Meaningful), Menggembirakan (Joyful)'}.
+- Siklus Pengalaman Belajar: Wajib terlihat jelas tahapan MEMAHAMI, MENGAPLIKASI, dan MEREFLEKSI pada kegiatan pembelajaran.
+- 8 Dimensi Profil Lulusan Acuan: Keimanan & Ketakwaan terhadap Tuhan YME, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.${dimensiDipilih.length > 0 ? ` (Prioritaskan dimensi pilihan guru: ${dimensiDipilih.join(', ')})` : ''}
+- Kerangka Pembelajaran: Praktik Pedagogis (${modelPembelajaran}), Kemitraan Pembelajaran (${kemitraanHint || 'kolaborasi teman sebaya/orang tua/narasumber relevan'}), Lingkungan Pembelajaran (${lingkunganHint || 'iklim kelas aman, nyaman, interaktif, saling menghargai'}), dan Pemanfaatan Digital (${digitalHint || 'media visual/simulasi/kuis interaktif sesuai konteks SMP'}).`
+      : '';
+
+    const prompt = `Anda adalah ahli Kurikulum Merdeka & Pembelajaran Mendalam SMP (Fase D) Indonesia.
 Susunlah MODUL AJAR SMP (FASE D) yang sangat lengkap, operasional, dan siap dicetak/digunakan guru dengan rincian berikut:
 - Nama Sekolah: ${namaSekolah}
 - Jenjang/Fase: SMP Kelas ${tingkat} (Fase D)
@@ -1995,27 +2031,28 @@ Susunlah MODUL AJAR SMP (FASE D) yang sangat lengkap, operasional, dan siap dice
 - Alokasi Waktu: ${alokasiJp}
 - Model Pembelajaran Wajib: ${modelPembelajaran}
 - Kriteria Ketuntasan (KKTP) Acuan Sekolah: Nilai minimal ${kktp}
+${deepLearningDirectives}
 
 Isilah seluruh 19 komponen JSON berikut secara lengkap, operasional, padat, terstruktur dengan penomoran yang jelas (jaga tiap bagian ringkas namun menyeluruh agar seluruh JSON selesai utuh tanpa terpotong):
-1. "kompetensiAwal": Prasyarat pengetahuan/keterampilan awal siswa.
-2. "profilPelajarPancasila": Array berisi 3 sampai 5 dimensi Profil Pelajar Pancasila yang relevan beserta konteks singkatnya.
-3. "saranaPrasarana": Media, alat, bahan, sumber belajar, dan teknologi yang dibutuhkan.
-4. "targetPesertaDidik": Penjelasan target siswa reguler beserta strategi pembelajaran berdiferensiasi (konten, proses, dan produk).
+1. "kompetensiAwal": Prasyarat pengetahuan/keterampilan & kesiapan belajar awal siswa.
+2. "profilPelajarPancasila": Array berisi 3 sampai 5 Dimensi Profil Lulusan / Profil Pelajar Pancasila yang relevan (cantumkan nama dimensi + konteks singkat penerapannya).
+3. "saranaPrasarana": Cantumkan terstruktur: (a) Sarana, Media & Sumber Belajar, (b) Lingkungan Pembelajaran (${lingkunganHint || 'iklim aman, nyaman, kolaboratif'}), dan (c) Pemanfaatan Digital (${digitalHint || 'alat/platform digital pendukung'}).
+4. "targetPesertaDidik": Penjelasan target siswa reguler, strategi pembelajaran berdiferensiasi (konten, proses, produk), dan Kemitraan Pembelajaran (${kemitraanHint || 'kolaborasi antarsiswa/orang tua/lingkungan sekitar'}).
 5. "topikMateri": Topik/Materi pokok yang jelas (maks 220 karakter).
 6. "tujuanPembelajaran": Rumusan Tujuan Pembelajaran Fase D yang terukur dan operasional (maks 900 karakter).
-7. "pemahamanBermakna": Kalimat pemahaman bermakna bagi kehidupan nyata siswa.
-8. "pertanyaanPemantik": Array berisi 3 sampai 5 pertanyaan pemantik yang memicu rasa ingin tahu.
-9. "kegiatanPendahuluan": Langkah pembukaan (salam, doa, presensi, apersepsi, pertanyaan pemantik, penyampaian TP & motivasi).
-10. "kegiatanInti": Langkah kegiatan inti yang WAJIB mengikuti sintaks resmi model "${modelPembelajaran}" secara eksplisit (misal Fase 1 s.d. Fase 5/6) beserta estimasi waktu tiap tahap dan aktivitas guru-siswa (maks 500 kata).
-11. "kegiatanPenutup": Kesimpulan bersama, refleksi pembelajaran, umpan balik, informasi pertemuan berikutnya, doa.
-12. "asesmenDiagnostik": Instrumen/teknik asesmen diagnostik awal (kognitif & non-kognitif).
-13. "asesmenFormatif": Teknik dan bentuk asesmen formatif selama proses pembelajaran.
-14. "asesmenSumatif": Contoh soal/proyek asesmen sumatif lingkup materi lengkap dengan kunci/indikator jawaban ringkas.
-15. "rubrikPenilaian": Rubrik penilaian terstruktur (kriteria dan rentang skor 1-4: Perlu Bimbingan, Cukup, Baik, Sangat Baik).
+7. "pemahamanBermakna": Kalimat pemahaman bermakna bagi kehidupan nyata siswa sekaligus penekanan Prinsip Pembelajaran Mendalam (Berkesadaran/Mindful, Bermakna/Meaningful, Menggembirakan/Joyful).
+8. "pertanyaanPemantik": Array berisi 3 sampai 5 pertanyaan pemantik HOTS yang memicu rasa ingin tahu mendalam.
+9. "kegiatanPendahuluan": Langkah pembukaan yang membangun kesiapan Berkesadaran (Mindful: fokus, kesadaran tujuan, koneksi diri), apersepsi Bermakna (Meaningful), dan suasana Menggembirakan (Joyful: ice breaking/tantangan ringan).
+10. "kegiatanInti": Langkah kegiatan inti yang WAJIB memadukan sintaks resmi model "${modelPembelajaran}" dengan 3 Pengalaman Belajar Pembelajaran Mendalam secara eksplisit: (1) TAHAP MEMAHAMI (eksplorasi konsep esensial), (2) TAHAP MENGAPLIKASI (penerapan kontekstual/proyek/solusi masalah), dan (3) TAHAP MEREFLEKSI (penarikan makna & evaluasi proses belajar), disertai estimasi waktu & label prinsip Berkesadaran/Bermakna/Menggembirakan (padat, 220-360 kata).
+11. "kegiatanPenutup": Refleksi mendalam siswa (pemahaman, perasaan, strategi belajar), kesimpulan bermakna bersama, umpan balik konstruktif, tindak lanjut, dan doa.
+12. "asesmenDiagnostik": Instrumen/teknik asesmen awal (assessment as/for learning: kesiapan kognitif & profil belajar siswa).
+13. "asesmenFormatif": Teknik asesmen formatif proses (observasi kolaborasi, diskusi, penilaian diri/antarsejawat, dan umpan balik mendalam).
+14. "asesmenSumatif": 3-4 contoh soal/tugas autentik HOTS lingkup materi lengkap dengan indikator/kunci jawaban ringkas.
+15. "rubrikPenilaian": Rubrik penilaian autentik terstruktur (kriteria pemahaman konsep, aplikasi/keterampilan, refleksi/kolaborasi dengan rentang skor 1-4: Perlu Bimbingan, Cukup, Baik, Sangat Baik).
 16. "kktpDeskripsi": Penjabaran KKTP (interval nilai dan kriteria ketercapaian berdasarkan nilai acuan ${kktp}, serta rencana tindak lanjut remedial & pengayaan).
 17. "lkpdJudul": Judul Lembar Kerja Peserta Didik (LKPD).
-18. "lkpdPetunjuk": Petunjuk pengerjaan LKPD untuk siswa (identitas kelompok, alat bahan, aturan kerja).
-19. "lkpdTugas": Isi lengkap LKPD siap cetak berisi stimulus/kasus, tabel pengamatan atau 4-6 pertanyaan pemandu bertingkat (HOTS), dan ruang kesimpulan.`;
+18. "lkpdPetunjuk": Petunjuk pengerjaan LKPD untuk siswa (identitas kelompok, alat bahan, aturan kerja kolaboratif).
+19. "lkpdTugas": Isi LKPD siap cetak berisi stimulus/kasus kontekstual (Memahami), panduan/tabel aktivitas pemecahan masalah (Mengaplikasi), 4 pertanyaan pemandu HOTS, dan kotak Refleksi Belajar Mendalam (Merefleksi).`;
 
     const parsed = await generateGeminiJsonWithResilience<Record<string, unknown>>({
       ai,

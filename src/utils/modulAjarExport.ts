@@ -64,16 +64,16 @@ export function exportModulAjarPDF(
       ['Mata Pelajaran', modul.subjectNama],
       ['Topik / Materi Pokok', modul.topikMateri],
       ['Alokasi Waktu', modul.alokasiJp],
-      ['Model Pembelajaran', modul.modelPembelajaran],
+      ['Model & Pendekatan', `${modul.modelPembelajaran} (Pembelajaran Mendalam)`],
       ['Kompetensi Awal', modul.kompetensiAwal || '-'],
       [
-        'Dimensi Profil Pelajar Pancasila',
+        'Dimensi Profil Lulusan / Profil Pelajar Pancasila',
         modul.profilPelajarPancasila.length > 0
           ? modul.profilPelajarPancasila.map((p, i) => `${i + 1}. ${p}`).join('\n')
           : '-',
       ],
-      ['Sarana & Prasarana', modul.saranaPrasarana || '-'],
-      ['Target Peserta Didik (Diferensiasi)', modul.targetPesertaDidik || '-'],
+      ['Sarana, Lingkungan Belajar & Pemanfaatan Digital', modul.saranaPrasarana || '-'],
+      ['Target Siswa, Diferensiasi & Kemitraan', modul.targetPesertaDidik || '-'],
     ],
     margin: { left: marginX, right: marginX },
     theme: 'grid',
@@ -101,7 +101,7 @@ export function exportModulAjarPDF(
     head: [['B. KOMPONEN INTI', 'URAIAN']],
     body: [
       ['Tujuan Pembelajaran (Fase D)', modul.tujuanPembelajaran],
-      ['Pemahaman Bermakna', modul.pemahamanBermakna || '-'],
+      ['Pemahaman Bermakna & Prinsip Mendalam', modul.pemahamanBermakna || '-'],
       [
         'Pertanyaan Pemantik',
         modul.pertanyaanPemantik.length > 0
@@ -132,11 +132,11 @@ export function exportModulAjarPDF(
 
   autoTable(doc, {
     startY: ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? 40) + 5,
-    head: [[`C. KEGIATAN PEMBELAJARAN (${modul.modelPembelajaran.toUpperCase()})`]],
+    head: [[`C. KEGIATAN PEMBELAJARAN MENDALAM (${modul.modelPembelajaran.toUpperCase()})`]],
     body: [
-      [`1. PENDAHULUAN\n${modul.kegiatanPendahuluan}`],
-      [`2. KEGIATAN INTI (SINTAKS ${modul.modelPembelajaran.toUpperCase()})\n${modul.kegiatanInti}`],
-      [`3. PENUTUP\n${modul.kegiatanPenutup}`],
+      [`1. PENDAHULUAN (Berkesadaran · Bermakna · Menggembirakan)\n${modul.kegiatanPendahuluan}`],
+      [`2. KEGIATAN INTI (Memahami · Mengaplikasi · Merefleksi | Sintaks ${modul.modelPembelajaran.toUpperCase()})\n${modul.kegiatanInti}`],
+      [`3. PENUTUP (Refleksi Mendalam & Tindak Lanjut)\n${modul.kegiatanPenutup}`],
     ],
     margin: { left: marginX, right: marginX },
     theme: 'grid',
@@ -289,24 +289,24 @@ export function exportModulAjarWord(
     <tr><th>Mata Pelajaran</th><td>${escapeHtml(modul.subjectNama)}</td></tr>
     <tr><th>Topik / Materi Pokok</th><td>${escapeHtml(modul.topikMateri)}</td></tr>
     <tr><th>Alokasi Waktu</th><td>${escapeHtml(modul.alokasiJp)}</td></tr>
-    <tr><th>Model Pembelajaran</th><td>${escapeHtml(modul.modelPembelajaran)}</td></tr>
+    <tr><th>Model &amp; Pendekatan</th><td>${escapeHtml(modul.modelPembelajaran)} (Pembelajaran Mendalam)</td></tr>
     <tr><th>Kompetensi Awal</th><td>${nl2brHtml(modul.kompetensiAwal || '-')}</td></tr>
-    <tr><th>Profil Pelajar Pancasila</th><td>${modul.profilPelajarPancasila.map((p, i) => `${i + 1}. ${escapeHtml(p)}`).join('<br/>') || '-'}</td></tr>
-    <tr><th>Sarana &amp; Prasarana</th><td>${nl2brHtml(modul.saranaPrasarana || '-')}</td></tr>
-    <tr><th>Target Peserta Didik (Diferensiasi)</th><td>${nl2brHtml(modul.targetPesertaDidik || '-')}</td></tr>
+    <tr><th>Dimensi Profil Lulusan / Profil Pelajar Pancasila</th><td>${modul.profilPelajarPancasila.map((p, i) => `${i + 1}. ${escapeHtml(p)}`).join('<br/>') || '-'}</td></tr>
+    <tr><th>Sarana, Lingkungan Belajar &amp; Digital</th><td>${nl2brHtml(modul.saranaPrasarana || '-')}</td></tr>
+    <tr><th>Target Siswa, Diferensiasi &amp; Kemitraan</th><td>${nl2brHtml(modul.targetPesertaDidik || '-')}</td></tr>
   </table>
 
   <h3>B. KOMPONEN INTI</h3>
   <table>
     <tr><th>Tujuan Pembelajaran</th><td>${nl2brHtml(modul.tujuanPembelajaran)}</td></tr>
-    <tr><th>Pemahaman Bermakna</th><td>${nl2brHtml(modul.pemahamanBermakna || '-')}</td></tr>
+    <tr><th>Pemahaman Bermakna &amp; Prinsip Mendalam</th><td>${nl2brHtml(modul.pemahamanBermakna || '-')}</td></tr>
     <tr><th>Pertanyaan Pemantik</th><td>${modul.pertanyaanPemantik.map((q, i) => `${i + 1}. ${escapeHtml(q)}`).join('<br/>') || '-'}</td></tr>
   </table>
 
-  <h3>C. KEGIATAN PEMBELAJARAN (${escapeHtml(modul.modelPembelajaran)})</h3>
-  <div class="box"><strong>1. Pendahuluan</strong><br/>${nl2brHtml(modul.kegiatanPendahuluan)}</div>
-  <div class="box"><strong>2. Kegiatan Inti (Sintaks ${escapeHtml(modul.modelPembelajaran)})</strong><br/>${nl2brHtml(modul.kegiatanInti)}</div>
-  <div class="box"><strong>3. Penutup</strong><br/>${nl2brHtml(modul.kegiatanPenutup)}</div>
+  <h3>C. KEGIATAN PEMBELAJARAN MENDALAM (${escapeHtml(modul.modelPembelajaran)})</h3>
+  <div class="box"><strong>1. Pendahuluan (Berkesadaran · Bermakna · Menggembirakan)</strong><br/>${nl2brHtml(modul.kegiatanPendahuluan)}</div>
+  <div class="box"><strong>2. Kegiatan Inti (Memahami · Mengaplikasi · Merefleksi | Sintaks ${escapeHtml(modul.modelPembelajaran)})</strong><br/>${nl2brHtml(modul.kegiatanInti)}</div>
+  <div class="box"><strong>3. Penutup (Refleksi Mendalam &amp; Tindak Lanjut)</strong><br/>${nl2brHtml(modul.kegiatanPenutup)}</div>
 
   <h3>D. ASESMEN, RUBRIK PENILAIAN &amp; KKTP</h3>
   <table>
