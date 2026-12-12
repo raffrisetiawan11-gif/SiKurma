@@ -300,18 +300,6 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidSubjectCurriculum(data, subjectId) {
-      return data.keys().hasAll(['subjectId', 'cpFaseD', 'tps', 'updatedByNama', 'updatedAt']) &&
-        data.keys().hasOnly(['subjectId', 'cpFaseD', 'tps', 'updatedByNama', 'updatedAt']) &&
-        data.subjectId == subjectId &&
-        isValidId(data.subjectId) &&
-        data.cpFaseD is string && data.cpFaseD.size() <= 4000 &&
-        data.tps is list && data.tps.size() <= 150 &&
-        (data.tps.size() == 0 || data.tps[0] is map) &&
-        data.updatedByNama is string && data.updatedByNama.size() >= 1 && data.updatedByNama.size() <= 120 &&
-        data.updatedAt is timestamp;
-    }
-
     function isValidClassSubjectGrades(data, pairId) {
       return data.keys().hasAll(['classId', 'subjectId', 'records', 'katrolScores', 'updatedAt']) &&
         data.keys().hasOnly(['classId', 'subjectId', 'records', 'katrolScores', 'updatedAt']) &&
@@ -675,24 +663,6 @@ service cloud.firestore {
         ) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'assessments', 'submittedClassIds', 'weights', 'updatedAt'
-        ]);
-      allow delete: if isAdmin() && isValidId(subjectId);
-    }
-
-    match /subjectCurriculum/{subjectId} {
-      allow get: if isActiveStaff() && isValidId(subjectId);
-      allow list: if false;
-      allow create: if isValidId(subjectId) &&
-        isValidSubjectCurriculum(incoming(), subjectId) &&
-        incoming().updatedAt == request.time &&
-        (isAdmin() || isGuruOfSubject(subjectId));
-      allow update: if isValidId(subjectId) &&
-        isValidSubjectCurriculum(incoming(), subjectId) &&
-        incoming().subjectId == existing().subjectId &&
-        incoming().updatedAt == request.time &&
-        (isAdmin() || isGuruOfSubject(subjectId)) &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'cpFaseD', 'tps', 'updatedByNama', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(subjectId);
     }

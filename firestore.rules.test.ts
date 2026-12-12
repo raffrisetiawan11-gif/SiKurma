@@ -203,19 +203,4 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     },
     expectedOutcome: 'PERMISSION_DENIED',
   },
-  {
-    id: 16,
-    name: 'Guru Bahasa Indonesia edits Matematika Cloud CP/TP Master',
-    targetPath: 'subjectCurriculum/sub-mat',
-    operation: 'update',
-    actor: 'guru_bind_wali_7a',
-    payload: {
-      subjectId: 'sub-mat',
-      cpFaseD: 'Spoofed CP',
-      tps: [],
-      updatedByNama: 'Guru 1',
-      updatedAt: 'REQUEST_TIME',
-    },
-    expectedOutcome: 'PERMISSION_DENIED',
-  },
 ];

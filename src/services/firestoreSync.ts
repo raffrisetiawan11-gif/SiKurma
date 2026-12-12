@@ -26,7 +26,6 @@ import {
 import type {
   AssessmentColumn,
   Classroom,
-  CurriculumTpEntry,
   DailyAttendanceRecord,
   DailyAttendanceStatus,
   DatabaseState,
@@ -40,7 +39,6 @@ import type {
   SchoolConfig,
   Student,
   Subject,
-  SubjectCurriculum,
   TeacherJournalEntry,
   TeachingModule,
   UserAccount,
@@ -232,30 +230,6 @@ function sanitizePtsMeta(meta?: Partial<PtsStudentMeta>): PtsStudentMeta {
     izin: Math.max(0, Math.min(365, Math.round(Number(meta?.izin ?? 0)) || 0)),
     alpha: Math.max(0, Math.min(365, Math.round(Number(meta?.alpha ?? 0)) || 0)),
     catatanWali: String(meta?.catatanWali ?? '').trim().slice(0, 600),
-  };
-}
-
-function sanitizeCurriculumTpEntry(
-  raw: Partial<CurriculumTpEntry>,
-  idx: number,
-): CurriculumTpEntry {
-  const tRaw = String(raw.tingkat ?? '7').trim();
-  const tingkat: '7' | '8' | '9' = tRaw === '9' ? '9' : tRaw === '8' ? '8' : '7';
-  const semester: 'Ganjil' | 'Genap' = raw.semester === 'Genap' ? 'Genap' : 'Ganjil';
-  const source: 'ai' | 'manual' | 'modul_ajar' =
-    raw.source === 'manual' || raw.source === 'modul_ajar' ? raw.source : 'ai';
-  return {
-    id: sanitizeId(String(raw.id ?? `tp-${idx + 1}`), 'tp'),
-    tingkat,
-    semester,
-    kodeTp:
-      String(raw.kodeTp ?? `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`)
-        .trim()
-        .slice(0, 30) || `${tingkat}.${semester === 'Ganjil' ? 1 : 2}.${idx + 1}`,
-    materi: String(raw.materi ?? '').trim().slice(0, 220),
-    tp: String(raw.tp ?? '').trim().slice(0, 380),
-    alokasiJp: String(raw.alokasiJp ?? '4 JP').trim().slice(0, 40) || '4 JP',
-    source,
   };
 }
 
@@ -714,23 +688,6 @@ export async function seedFullDatabaseToFirestore(
         updatedAt: ts,
       },
     });
-    const sc = state.subjectCurriculums?.[subjectId];
-    if (sc) {
-      ops.push({
-        type: 'set',
-        ref: doc(db, 'subjectCurriculum', subjectId),
-        data: {
-          subjectId,
-          cpFaseD: String(sc.cpFaseD ?? '').trim().slice(0, 4000),
-          tps: (sc.tps ?? [])
-            .slice(0, 150)
-            .map((entry, idx) => sanitizeCurriculumTpEntry(entry, idx))
-            .filter((entry) => entry.materi && entry.tp),
-          updatedByNama: String(sc.updatedByNama ?? 'Urusan Kurikulum').trim().slice(0, 120) || 'Urusan Kurikulum',
-          updatedAt: ts,
-        },
-      });
-    }
   }
 
   // Partition grades per {classId}__{subjectId}
@@ -793,7 +750,6 @@ export async function seedFullDatabaseToFirestore(
     for (const oldSub of previousDb.subjects) {
       if (!subjectsMap[oldSub.id]) {
         ops.push({ type: 'delete', ref: doc(db, 'subjectData', oldSub.id) });
-        ops.push({ type: 'delete', ref: doc(db, 'subjectCurriculum', oldSub.id) });
       }
     }
     const existingPairs = new Set(
@@ -887,8 +843,6 @@ export function subscribeSchoolState(params: {
   const classSubs = new Map<string, Unsubscribe[]>();
   const dailyAttSubs = new Map<string, Unsubscribe>();
   const subjectSubs = new Map<string, Unsubscribe>();
-  const curriculumSubs = new Map<string, Unsubscribe>();
-  const curriculumBySubject: Record<string, SubjectCurriculum> = {};
   const gradeSubs = new Map<string, Unsubscribe>();
   const journalSubs = new Map<string, Unsubscribe>();
   const journalsByBucket = new Map<string, TeacherJournalEntry[]>();
@@ -1116,7 +1070,6 @@ export function subscribeSchoolState(params: {
       journals,
       dailyAttendance,
       teachingModules,
-      subjectCurriculums: { ...curriculumBySubject },
     });
   };
 
@@ -1264,49 +1217,6 @@ export function subscribeSchoolState(params: {
           (err) => forwardError(err, `subjectData/${sid}`),
         );
         subjectSubs.set(sid, unsub);
-      }
-    }
-
-    // Cleanup removed subject curriculum listeners
-    for (const [sid, unsub] of curriculumSubs.entries()) {
-      if (!subjectsMap[sid]) {
-        unsub();
-        curriculumSubs.delete(sid);
-        delete curriculumBySubject[sid];
-      }
-    }
-
-    // Add missing subject curriculum listeners
-    for (const sid of subjectIds) {
-      if (!curriculumSubs.has(sid)) {
-        const unsub = onSnapshot(
-          doc(db, 'subjectCurriculum', sid),
-          (snap) => {
-            if (snap.exists()) {
-              const d = snap.data() as Record<string, unknown>;
-              const rawTps = Array.isArray(d.tps) ? d.tps : [];
-              const tps = rawTps
-                .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
-                .slice(0, 150)
-                .map((item, idx) =>
-                  sanitizeCurriculumTpEntry(item as Partial<CurriculumTpEntry>, idx),
-                )
-                .filter((item) => item.materi && item.tp);
-              curriculumBySubject[sid] = {
-                subjectId: sid,
-                cpFaseD: String(d.cpFaseD ?? '').slice(0, 4000),
-                tps,
-                updatedByNama: String(d.updatedByNama ?? '').slice(0, 120),
-                updatedAt: toIsoString(d.updatedAt),
-              };
-            } else {
-              delete curriculumBySubject[sid];
-            }
-            emitState();
-          },
-          (err) => forwardError(err, `subjectCurriculum/${sid}`),
-        );
-        curriculumSubs.set(sid, unsub);
       }
     }
 
@@ -1597,7 +1507,6 @@ export function subscribeSchoolState(params: {
     classSubs.forEach((list) => list.forEach((u) => u()));
     dailyAttSubs.forEach((u) => u());
     subjectSubs.forEach((u) => u());
-    curriculumSubs.forEach((u) => u());
     gradeSubs.forEach((u) => u());
     journalSubs.forEach((u) => u());
     moduleSubs.forEach((u) => u());
@@ -2256,7 +2165,6 @@ export async function deleteSubjectDoc(
       },
     },
     { type: 'delete', ref: doc(db, 'subjectData', id) },
-    { type: 'delete', ref: doc(db, 'subjectCurriculum', id) },
   ];
   for (const cls of currentDb.classes) {
     if (currentDb.grades.some((g) => g.classId === cls.id && g.subjectId === id)) {
@@ -3674,59 +3582,6 @@ export async function deleteTeachingModuleDoc(moduleId: string): Promise<void> {
     await deleteDoc(doc(db, 'teachingModules', cleanId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
-  }
-}
-
-export async function saveSubjectCurriculumDoc(
-  payload: {
-    subjectId: string;
-    cpFaseD: string;
-    tps: CurriculumTpEntry[];
-  },
-  currentUser: UserAccount,
-  currentDb: DatabaseState,
-): Promise<void> {
-  const subjectId = sanitizeId(payload.subjectId, 'sub');
-  const subject = currentDb.subjects.find((s) => s.id === subjectId);
-  if (!subject) {
-    throw new Error('Mata pelajaran tidak ditemukan.');
-  }
-
-  const cpFaseD = String(payload.cpFaseD ?? '').trim().slice(0, 4000);
-  const tps = (payload.tps ?? [])
-    .slice(0, 150)
-    .map((entry, idx) => sanitizeCurriculumTpEntry(entry, idx))
-    .filter((entry) => entry.materi && entry.tp);
-
-  const updatedByNama =
-    (currentUser.nama || subject.guruPengampu || 'Guru Mapel')
-      .trim()
-      .slice(0, 120) || 'Guru Mapel';
-
-  const path = `subjectCurriculum/${subjectId}`;
-  const ref = doc(db, 'subjectCurriculum', subjectId);
-  const ts = serverTimestamp();
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        subjectId,
-        cpFaseD,
-        tps,
-        updatedByNama,
-        updatedAt: ts,
-      });
-    } else {
-      await updateDoc(ref, {
-        cpFaseD,
-        tps,
-        updatedByNama,
-        updatedAt: ts,
-      });
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 

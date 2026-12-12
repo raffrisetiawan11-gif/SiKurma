@@ -2262,7 +2262,6 @@ export function GradebookView({
             const quickTpList = getMergedTpBankOptions({
               localItems: loadBankTpFromStorage(),
               teachingModules: db.teachingModules ?? [],
-              subjectCurriculums: db.subjectCurriculums,
               subjectNameById: { [currentSubject.id]: currentSubject.nama },
               subjectId: currentSubject.id,
               tingkat: normalizeTingkatDigit(currentClass.tingkat),
@@ -2271,7 +2270,7 @@ export function GradebookView({
             return (
               <div className="bg-teal-50/70 border border-teal-200 rounded-lg p-2.5">
                 <label className="block text-[11px] font-semibold text-teal-900 mb-1">
-                  Ambil Cepat dari Bank TP Cloud ({quickTpList.length} TP tersedia)
+                  Ambil Cepat dari Bank TP ({quickTpList.length} TP tersedia)
                 </label>
                 <select
                   defaultValue=""

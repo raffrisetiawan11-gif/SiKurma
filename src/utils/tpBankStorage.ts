@@ -1,7 +1,6 @@
 import type {
   BankTpActivityVariation,
   BankTpItem,
-  SubjectCurriculum,
   TeachingModule,
 } from '../types/curriculum.ts';
 
@@ -168,7 +167,6 @@ export function removeBankTpItemFromStorage(id: string): BankTpItem[] {
 export function getMergedTpBankOptions(params: {
   localItems: BankTpItem[];
   teachingModules?: TeachingModule[];
-  subjectCurriculums?: Record<string, SubjectCurriculum>;
   subjectNameById?: Record<string, string>;
   subjectId?: string;
   tingkat?: '7' | '8' | '9';
@@ -177,7 +175,6 @@ export function getMergedTpBankOptions(params: {
   const {
     localItems,
     teachingModules = [],
-    subjectCurriculums = {},
     subjectNameById = {},
     subjectId,
     tingkat,
@@ -188,36 +185,7 @@ export function getMergedTpBankOptions(params: {
   const makeKey = (it: { tingkat: string; subjectId: string; tp: string }) =>
     `${it.tingkat}__${it.subjectId}__${it.tp.trim().toLowerCase()}`;
 
-  // 1. Seed from Cloud Master CP/TP database
-  for (const [sid, curriculum] of Object.entries(subjectCurriculums)) {
-    if (subjectId && sid !== subjectId) continue;
-    const subName = subjectNameById[sid] || sid;
-    for (const entry of curriculum.tps ?? []) {
-      if (tingkat && entry.tingkat !== tingkat) continue;
-      if (semester && entry.semester !== semester) continue;
-      const cleanTp = entry.tp.trim().slice(0, 380);
-      const cleanMateri = entry.materi.trim().slice(0, 220);
-      if (!cleanTp || !cleanMateri) continue;
-
-      const item: BankTpItem = {
-        id: `cloud-${sid}-${entry.id}`,
-        tingkat: entry.tingkat,
-        subjectId: sid,
-        subjectNama: subName,
-        semester: entry.semester,
-        kodeTp: entry.kodeTp,
-        tp: cleanTp,
-        materi: cleanMateri,
-        kegiatanVariasi: [],
-        source: entry.source,
-        fromCloud: true,
-        createdAt: curriculum.updatedAt || new Date().toISOString(),
-      };
-      map.set(makeKey(item), item);
-    }
-  }
-
-  // 2. Merge saved Teaching Modules (adds ready-to-use Pendahuluan/Inti/Penutup activity variations)
+  // 1. Merge saved Teaching Modules (adds ready-to-use Pendahuluan/Inti/Penutup activity variations)
   for (const mod of teachingModules) {
     if (subjectId && mod.subjectId !== subjectId) continue;
     if (tingkat && mod.tingkat !== tingkat) continue;

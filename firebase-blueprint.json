@@ -752,41 +752,6 @@
         "lkpdJudul", "lkpdPetunjuk", "lkpdTugas",
         "guruUid", "guruNama", "guruNip", "createdAt", "updatedAt"
       ]
-    },
-    "SubjectCurriculumDoc": {
-      "title": "SubjectCurriculumDoc",
-      "description": "Cloud master bank of Capaian Pembelajaran (CP Fase D) and Tujuan Pembelajaran (TP) per subject.",
-      "type": "object",
-      "properties": {
-        "subjectId": {
-          "type": "string",
-          "description": "Subject ID matching document ID.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "cpFaseD": {
-          "type": "string",
-          "description": "General Fase D Capaian Pembelajaran summary for this subject.",
-          "maxLength": 4000
-        },
-        "tps": {
-          "type": "array",
-          "description": "Structured Tujuan Pembelajaran items per tingkat and semester (max 150)."
-        },
-        "updatedByNama": {
-          "type": "string",
-          "description": "Display name of the staff updating this CP/TP master.",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server update timestamp."
-        }
-      },
-      "required": ["subjectId", "cpFaseD", "tps", "updatedByNama", "updatedAt"]
     }
   },
   "firestore": {
@@ -845,10 +810,6 @@
     "/teachingModules/{moduleId}": {
       "schema": { "$ref": "#/entities/TeachingModuleDoc" },
       "description": "Kurikulum Merdeka Fase D Modul Ajar archive partitioned per module."
-    },
-    "/subjectCurriculum/{subjectId}": {
-      "schema": { "$ref": "#/entities/SubjectCurriculumDoc" },
-      "description": "Master CP Fase D and structured TP bank partitioned by subjectId."
     }
   }
 }

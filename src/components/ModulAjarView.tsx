@@ -6,7 +6,6 @@ import {
   ClipboardCopy,
   FileDown,
   FileText,
-  Layers,
   Printer,
   Search,
   Sparkles,
@@ -43,10 +42,6 @@ import {
   loadBankTpFromStorage,
   removeBankTpItemFromStorage,
 } from '../utils/tpBankStorage.ts';
-import {
-  CpTpManagerPanel,
-  type SaveSubjectCurriculumPayload,
-} from './CpTpManagerPanel.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog } from './UiPrimitives.tsx';
 
@@ -62,10 +57,6 @@ interface ModulAjarViewProps {
     > & { id?: string },
   ) => Promise<string>;
   onDeleteModule: (moduleId: string) => Promise<void>;
-  onSaveSubjectCurriculum: (
-    payload: SaveSubjectCurriculumPayload,
-    options?: { silent?: boolean },
-  ) => Promise<void>;
   onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -119,13 +110,12 @@ export function ModulAjarView({
   db,
   currentUser,
   selectedSubjectId,
-  onChangeSubject,
+  onChangeSubject: _onChangeSubject,
   onSaveModule: _onSaveModule,
   onDeleteModule,
-  onSaveSubjectCurriculum,
   onNotify,
 }: ModulAjarViewProps) {
-  const [subTab, setSubTab] = useState<'generator' | 'archive' | 'cp_tp'>('generator');
+  const [subTab, setSubTab] = useState<'generator' | 'archive'>('generator');
 
   // === Fitur Simpan & Riwayat Biodata Otomatis (localStorage + datalist) ===
   const initialBiodata = useMemo(() => {
@@ -492,10 +482,9 @@ export function ModulAjarView({
       getMergedTpBankOptions({
         localItems: bankTpLocal,
         teachingModules: db.teachingModules ?? [],
-        subjectCurriculums: db.subjectCurriculums,
         subjectNameById: Object.fromEntries(db.subjects.map((s) => [s.id, s.nama])),
       }),
-    [bankTpLocal, db.teachingModules, db.subjectCurriculums, db.subjects],
+    [bankTpLocal, db.teachingModules, db.subjects],
   );
 
   const canModifyModule = (mod: TeachingModule) =>
@@ -555,18 +544,6 @@ export function ModulAjarView({
               >
                 <Archive className="w-3.5 h-3.5" />
                 <span>Arsip ({modulesList.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubTab('cp_tp')}
-                className={`min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                  subTab === 'cp_tp'
-                    ? 'bg-white text-teal-800 shadow-2xs'
-                    : 'text-white/90 hover:bg-white/10'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Bank CP &amp; TP Cloud</span>
               </button>
             </div>
           </div>
@@ -1216,7 +1193,7 @@ export function ModulAjarView({
               </div>
             </div>
           </div>
-        ) : subTab === 'archive' ? (
+        ) : (
           /* TAB ARSIP MODUL & BANK TP */
           <div className="space-y-6">
             <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between shadow-2xs">
@@ -1409,29 +1386,6 @@ export function ModulAjarView({
               )}
             </section>
           </div>
-        ) : (
-          <CpTpManagerPanel
-            db={db}
-            currentUser={currentUser}
-            selectedSubjectId={selectedSubjectId}
-            onChangeSubject={onChangeSubject}
-            onSaveSubjectCurriculum={onSaveSubjectCurriculum}
-            onUseTpInModule={(entry, subjectId) => {
-              const subjectNama =
-                db.subjects.find((s) => s.id === subjectId)?.nama ?? '';
-              const matched = matchMapelOptionFromSubjectName(subjectNama);
-              const semStr = `Fase D / Kelas ${entry.tingkat} / Semester ${entry.semester}`;
-              setMapel(matched);
-              setKelasSem(semStr);
-              setMateriSelect('CUSTOM');
-              setMateriCustom(entry.materi);
-              setAutoAiTp(false);
-              setTpText(`1. ${entry.tp}`);
-              setSubTab('generator');
-              onNotify('info', `TP "${entry.materi}" dimuat ke form Membuat Modul.`);
-            }}
-            onNotify={onNotify}
-          />
         )}
       </div>
 

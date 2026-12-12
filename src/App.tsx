@@ -34,7 +34,6 @@ import {
   saveDailyAttendanceDoc,
   saveGradesBatchDoc,
   savePtsMetaBatchDoc,
-  saveSubjectCurriculumDoc,
   saveTeacherJournalDoc,
   saveTeachingModuleDoc,
   seedFullDatabaseToFirestore,
@@ -598,14 +597,6 @@ export default function App() {
                   'Catatan jurnal mengajar dihapus.',
                 )
               }
-              onSaveSubjectCurriculum={(payload, options) =>
-                runMutation(
-                  () => saveSubjectCurriculumDoc(payload, currentUser, db),
-                  options?.silent
-                    ? undefined
-                    : 'Database CP & TP mata pelajaran berhasil disimpan ke cloud.',
-                )
-              }
               onNotify={pushToast}
             />
           )}
@@ -638,14 +629,6 @@ export default function App() {
                 runMutation(
                   () => deleteTeachingModuleDoc(moduleId),
                   'Arsip Modul Ajar dihapus dari cloud.',
-                )
-              }
-              onSaveSubjectCurriculum={(payload, options) =>
-                runMutation(
-                  () => saveSubjectCurriculumDoc(payload, currentUser, db),
-                  options?.silent
-                    ? undefined
-                    : 'Database CP & TP mata pelajaran berhasil disimpan ke cloud.',
                 )
               }
               onNotify={pushToast}
@@ -906,14 +889,6 @@ export default function App() {
                   throw err;
                 }
               }}
-              onSaveSubjectCurriculum={(payload, options) =>
-                runMutation(
-                  () => saveSubjectCurriculumDoc(payload, currentUser, db),
-                  options?.silent
-                    ? undefined
-                    : 'Database CP & TP mata pelajaran berhasil disimpan ke cloud.',
-                )
-              }
               onNotify={pushToast}
             />
           )}

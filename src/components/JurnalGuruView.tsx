@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import type {
   BankTpItem,
-  CurriculumTpEntry,
   DatabaseState,
   JournalAbsentStatus,
   JournalAbsentStudent,
@@ -59,7 +58,6 @@ import {
   saveBankTpToStorage,
   saveGeneratedTpItemsToBank,
 } from '../utils/tpBankStorage.ts';
-import type { SaveSubjectCurriculumPayload } from './CpTpManagerPanel.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
@@ -87,10 +85,6 @@ interface JurnalGuruViewProps {
   onChangeSubject: (subjectId: string) => void;
   onSaveJournal: (payload: JournalFormPayload) => Promise<void>;
   onDeleteJournal: (journalId: string) => Promise<void>;
-  onSaveSubjectCurriculum?: (
-    payload: SaveSubjectCurriculumPayload,
-    options?: { silent?: boolean },
-  ) => Promise<void>;
   onNotify?: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -197,7 +191,6 @@ export function JurnalGuruView({
   onChangeSubject,
   onSaveJournal,
   onDeleteJournal,
-  onSaveSubjectCurriculum,
   onNotify,
 }: JurnalGuruViewProps) {
   const isKurikulum = currentUser.role === 'kurikulum';
@@ -397,7 +390,6 @@ export function JurnalGuruView({
       getMergedTpBankOptions({
         localItems: bankTpLocal,
         teachingModules: db.teachingModules,
-        subjectCurriculums: db.subjectCurriculums,
         subjectNameById,
         subjectId: formSubjectId,
         tingkat: formTingkatDigit,
@@ -405,7 +397,6 @@ export function JurnalGuruView({
     [
       bankTpLocal,
       db.teachingModules,
-      db.subjectCurriculums,
       subjectNameById,
       formSubjectId,
       formTingkatDigit,
@@ -668,61 +659,9 @@ export function JurnalGuruView({
       });
       setBankTpLocal(updatedBank);
 
-      if (onSaveSubjectCurriculum) {
-        try {
-          const existingSc = db.subjectCurriculums?.[formSubjectId];
-          const existingTps = existingSc?.tps ?? [];
-          const seenKeys = new Set(
-            existingTps.map(
-              (t) =>
-                `${t.tingkat}__${t.semester}__${t.tp.trim().toLowerCase()}`,
-            ),
-          );
-          const semDigit = db.config.semester === 'Genap' ? 2 : 1;
-          let seq = existingTps.filter(
-            (t) =>
-              t.tingkat === formTingkatDigit &&
-              t.semester === db.config.semester,
-          ).length;
-
-          const appended: CurriculumTpEntry[] = [];
-          for (const g of generated) {
-            const cleanTp = g.tp.trim().slice(0, 380);
-            const cleanMat = g.materi.trim().slice(0, 220);
-            if (!cleanTp || !cleanMat) continue;
-            const k = `${formTingkatDigit}__${db.config.semester}__${cleanTp.toLowerCase()}`;
-            if (seenKeys.has(k)) continue;
-            seenKeys.add(k);
-            seq += 1;
-            appended.push({
-              id: `tp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-              tingkat: formTingkatDigit,
-              semester: db.config.semester,
-              kodeTp: `${formTingkatDigit}.${semDigit}.${seq}`,
-              materi: cleanMat,
-              tp: cleanTp,
-              alokasiJp: '4 JP',
-              source: 'ai',
-            });
-          }
-          if (appended.length > 0) {
-            await onSaveSubjectCurriculum(
-              {
-                subjectId: formSubjectId,
-                cpFaseD: existingSc?.cpFaseD ?? '',
-                tps: [...existingTps, ...appended].slice(0, 150),
-              },
-              { silent: true },
-            );
-          }
-        } catch {
-          // Local Bank TP is already updated even if cloud sync fails
-        }
-      }
-
       onNotify?.(
         'success',
-        `${generated.length} opsi TP & Materi Fase D (Kelas ${formTingkatDigit}) berhasil dimuat dan disimpan ke Bank TP & Cloud.`,
+        `${generated.length} opsi TP & Materi Fase D (Kelas ${formTingkatDigit}) berhasil dimuat dan disimpan ke Bank TP.`,
       );
     } catch (err) {
       setAiError(

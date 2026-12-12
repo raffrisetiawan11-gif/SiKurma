@@ -242,25 +242,6 @@ export interface TeachingModule {
   updatedAt: string;
 }
 
-export interface CurriculumTpEntry {
-  id: string;
-  tingkat: '7' | '8' | '9';
-  semester: 'Ganjil' | 'Genap';
-  kodeTp: string;
-  materi: string;
-  tp: string;
-  alokasiJp: string;
-  source: 'ai' | 'manual' | 'modul_ajar';
-}
-
-export interface SubjectCurriculum {
-  subjectId: string;
-  cpFaseD: string;
-  tps: CurriculumTpEntry[];
-  updatedByNama: string;
-  updatedAt: string;
-}
-
 export interface DatabaseState {
   config: SchoolConfig;
   classes: Classroom[];
@@ -274,5 +255,4 @@ export interface DatabaseState {
   journals?: TeacherJournalEntry[];
   dailyAttendance?: Record<string, DailyAttendanceRecord>;
   teachingModules?: TeachingModule[];
-  subjectCurriculums?: Record<string, SubjectCurriculum>;
 }

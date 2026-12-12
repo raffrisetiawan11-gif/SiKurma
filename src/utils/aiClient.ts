@@ -184,30 +184,6 @@ export async function generateModulAjarAi(params: {
   return data.modul;
 }
 
-export interface GeneratedCpTpMasterItem {
-  tingkat: '7' | '8' | '9';
-  semester: 'Ganjil' | 'Genap';
-  kodeTp: string;
-  materi: string;
-  tp: string;
-  alokasiJp: string;
-}
-
-export interface GeneratedCpTpMasterResponse {
-  cpFaseD: string;
-  tps: GeneratedCpTpMasterItem[];
-}
-
-export async function generateCpTpMasterAi(params: {
-  subjectName: string;
-  tingkatFilter?: 'ALL' | '7' | '8' | '9';
-  semesterFilter?: 'ALL' | 'Ganjil' | 'Genap';
-  tahunAjaran?: string;
-  preferFast?: boolean;
-}): Promise<GeneratedCpTpMasterResponse> {
-  return postAiJson<GeneratedCpTpMasterResponse>('/api/ai/generate-cp-tp-master', params);
-}
-
 export async function generateFullModulAjarAi(
   input: ModulGeneratorFormInput,
 ): Promise<GeneratedFullModulAjar> {
