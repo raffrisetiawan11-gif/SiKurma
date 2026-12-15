@@ -13,6 +13,7 @@ export type ActiveTab =
   | 'input_nilai'
   | 'jurnal_guru'
   | 'modul_ajar'
+  | 'bank_soal'
   | 'rekap_leger'
   | 'absensi_wali'
   | 'rapor_pts'

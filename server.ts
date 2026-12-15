@@ -1661,8 +1661,9 @@ async function generateGeminiJsonWithResilience<T>(params: {
   prompt: string;
   responseSchema: Record<string, unknown>;
   preferFast?: boolean;
+  hydrogenTimeoutMs?: number;
 }): Promise<T> {
-  const { ai, prompt, responseSchema, preferFast = false } = params;
+  const { ai, prompt, responseSchema, preferFast = false, hydrogenTimeoutMs = 60_000 } = params;
   const hydrogenRecentlyDegraded = Date.now() < hydrogenDegradedUntil;
   const modelPlan: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> =
     preferFast && !hydrogenRecentlyDegraded
@@ -1673,7 +1674,7 @@ async function generateGeminiJsonWithResilience<T>(params: {
 
   for (let i = 0; i < modelPlan.length; i += 1) {
     const model = modelPlan[i];
-    const timeoutMs = model === 'gemini-4-hydrogen' ? 48_000 : 30_000;
+    const timeoutMs = model === 'gemini-4-hydrogen' ? hydrogenTimeoutMs : 40_000;
 
     try {
       const config: {
@@ -2315,7 +2316,7 @@ Pastikan bahasa profesional, instruksional, aplikatif bagi guru di kelas, dan se
     const parsed = await generateGeminiJsonWithResilience<Record<string, unknown>>({
       ai,
       prompt,
-      preferFast: true,
+      preferFast: false,
       responseSchema: {
         type: Type.OBJECT,
         properties: {
@@ -2576,6 +2577,387 @@ Pastikan bahasa profesional, instruksional, aplikatif bagi guru di kelas, dan se
   } catch (err) {
     const mapped = mapGeminiError(err);
     console.error('Error /api/ai/generate-modul-ajar-lengkap:', mapped.httpStatus, mapped.message);
+    res.status(mapped.httpStatus).json({ error: mapped.message });
+  }
+});
+
+app.post('/api/ai/generate-soal', async (req, res) => {
+  try {
+    const fbUser = await verifyFirebaseBearerToken(req, res);
+    if (!fbUser) return;
+
+    const body = (req.body ?? {}) as {
+      sekolah?: string;
+      tglBuat?: string;
+      namaKepsek?: string;
+      nipKepsek?: string;
+      namaGuru?: string;
+      nipGuru?: string;
+      mapel?: string;
+      kelasSem?: string;
+      tahunAjaran?: string;
+      peruntukan?: string;
+      alokasiWaktu?: string;
+      materiList?: unknown;
+      autoAiTp?: boolean;
+      tpInput?: string;
+      jenisSoal?: string;
+      bentukSoal?: string;
+      komposisiBentuk?: string;
+      jumlahSoal?: number;
+      tingkatKesukaran?: string;
+      levelKognitif?: string;
+      sertakanStimulus?: boolean;
+      catatanKhusus?: string;
+    };
+
+    const sekolah = cleanPromptText(body.sekolah, 160) || '[Nama SMP]';
+    const tglBuat = cleanPromptText(body.tglBuat, 120) || '[Tempat, Tanggal Pengesahan]';
+    const namaKepsek = cleanPromptText(body.namaKepsek, 140) || '[Nama Kepala Sekolah]';
+    const nipKepsek = cleanPromptText(body.nipKepsek, 60) || '-';
+    const namaGuru = cleanPromptText(body.namaGuru, 140) || '[Nama Guru Mapel]';
+    const nipGuru = cleanPromptText(body.nipGuru, 60) || '-';
+    const mapel = cleanPromptText(body.mapel, 120);
+    const kelasSem = cleanPromptText(body.kelasSem, 100) || 'Fase D / Kelas 7 / Semester Ganjil';
+    const tahunAjaran = cleanPromptText(body.tahunAjaran, 40) || '2026/2027';
+    const peruntukanRaw = cleanPromptText(body.peruntukan, 40) || 'UH';
+    const peruntukan =
+      peruntukanRaw === 'ATS' ||
+      peruntukanRaw === 'ASAS' ||
+      peruntukanRaw === 'ASAJ' ||
+      peruntukanRaw === 'Latihan TKA'
+        ? peruntukanRaw
+        : 'UH';
+    const alokasiWaktu = cleanPromptText(body.alokasiWaktu, 60) || '60 menit';
+    const materiList = (Array.isArray(body.materiList) ? body.materiList : [])
+      .map((m) => cleanPromptText(m, 240))
+      .filter(Boolean)
+      .slice(0, 15);
+    const autoAiTp = Boolean(body.autoAiTp);
+    const tpInput = cleanPromptText(body.tpInput, 2600);
+    const jenisSoal =
+      cleanPromptText(body.jenisSoal, 180) ||
+      'Campuran (Konseptual, Kontekstual & Penalaran HOTS)';
+    const bentukSoal =
+      cleanPromptText(body.bentukSoal, 180) || 'Pilihan Ganda (4 Opsi A, B, C, D)';
+    const komposisiBentuk = cleanPromptText(body.komposisiBentuk, 220);
+    const jumlahSoal = Math.max(1, Math.min(40, Math.round(Number(body.jumlahSoal ?? 10) || 10)));
+    const tingkatKesukaran =
+      cleanPromptText(body.tingkatKesukaran, 180) ||
+      'Proporsional Standar (30% Mudah, 50% Sedang, 20% Sulit)';
+    const levelKognitif =
+      cleanPromptText(body.levelKognitif, 180) ||
+      'Merata C1-C6 sesuai tingkat kesukaran (30% C1-C2, 50% C3, 20% C4-C6)';
+    const sertakanStimulus = body.sertakanStimulus !== false;
+    const catatanKhusus = cleanPromptText(body.catatanKhusus, 500);
+
+    if (!mapel || materiList.length === 0) {
+      res.status(400).json({ error: 'Mata pelajaran dan minimal 1 Materi Pokok wajib diisi.' });
+      return;
+    }
+
+    const materiText = materiList.join('; ');
+    const tpSection =
+      autoAiTp || !tpInput
+        ? `* Tujuan Pembelajaran (TP): Rumuskan TP yang relevan & terukur untuk mapel ${mapel} (${kelasSem}) berdasarkan materi: ${materiText}.`
+        : `* Tujuan Pembelajaran (TP) Pilihan Guru (jadikan dasar indikator kisi-kisi & soal):\n${tpInput}`;
+
+    const prompt = `Bertindaklah sebagai ahli evaluasi pembelajaran dan penulis soal profesional Kurikulum Merdeka jenjang SMP/MTs.
+Susun paket asesmen lengkap dalam format JSON terstruktur untuk spesifikasi berikut:
+
+- Satuan Pendidikan: ${sekolah} (${tahunAjaran})
+- Mata Pelajaran: ${mapel}
+- Fase / Kelas / Semester: ${kelasSem}
+- Peruntukan Soal: ${peruntukan} (Waktu: ${alokasiWaktu})
+- Cakupan Materi: ${materiText}
+${tpSection}
+- Jenis / Karakteristik Soal: ${jenisSoal}
+- Bentuk Soal: ${bentukSoal}${komposisiBentuk ? ` (Komposisi: ${komposisiBentuk})` : ''}
+- Jumlah Total Soal: TEPAT ${jumlahSoal} butir soal (nomor 1 sampai ${jumlahSoal})
+- Tingkat Kesukaran Soal: ${tingkatKesukaran}
+- Distribusi Level Kognitif (Taksonomi Bloom): ${levelKognitif}
+- Stimulus Kontekstual: ${sertakanStimulus ? 'YA, sertakan stimulus (teks/data/kasus singkat) pada soal literasi/numerasi/HOTS' : 'Opsional jika diperlukan soal'}
+${catatanKhusus ? `- Catatan Khusus Guru: ${catatanKhusus}` : ''}
+
+ATURAN OUTPUT WAJIB:
+1. "judulUjian": Judul resmi naskah ujian (contoh: "ASESMEN TENGAH SEMESTER (ATS) - ${mapel.toUpperCase()}").
+2. "petunjukUmum": Array berisi 3–5 butir petunjuk pengerjaan untuk siswa.
+3. "kisiKisi": Array berisi TEPAT ${jumlahSoal} item (nomorSoal 1..${jumlahSoal}), masing-masing memuat materi, tp, indikatorSoal (gunakan kata kerja operasional terukur), bentukSoal, levelKognitif ("C1".."C6"), dan tingkatKesukaran ("Mudah" | "Sedang" | "Sulit").
+4. "daftarSoal": Array berisi TEPAT ${jumlahSoal} item soal (nomor 1..${jumlahSoal}) yang selaras 1-ke-1 dengan kisiKisi:
+   - Jika bentuk soal Pilihan Ganda, isi "pilihanGanda" dengan tepat 4 opsi berlabel ["A. ...", "B. ...", "C. ...", "D. ..."].
+   - Jika Pilihan Ganda Kompleks, isi "pilihanGanda" dengan opsi/pernyataan yang jelas.
+   - Jika Uraian / Isian Singkat / Menjodohkan, "pilihanGanda" boleh array kosong [] dan uraikan pasangan/pertanyaan di "pertanyaan".
+   - Isi "stimulus" bila soal memakai teks/tabel/kasus pengantar (atau string kosong "" jika tidak perlu).
+   - Isi "kunciJawaban" dengan jawaban benar yang tepat, dan "pembahasan" dengan penjelasan singkat padat (1–2 kalimat agar tidak melebihi batas token).
+   - Isi "skorMaksimal" (bilangan bulat) sedemikian rupa sehingga total seluruh skorMaksimal soal berjumlah 100 (atau kelipatan logis dengan rumusNilaiAkhir jelas).
+5. "rubrikPenilaian":
+   - "totalSkorMaksimal": Total penjumlahan skorMaksimal seluruh soal.
+   - "rumusNilaiAkhir": Rumus konversi skor ke nilai skala 0–100.
+   - "pedomanPerBentuk": Tabel rincian per bentuk soal (bentukSoal, jumlahButir, skorPerButir, totalSkor, keterangan).
+   - "rubrikUraian": Rubrik penskoran analitik (minimal 1–3 baris kriteria skorPenuh, skorSebagian, skorMinim, skorMaks; untuk soal objektif murni jelaskan kriteria skor benar/salah).
+   - "kriteriaKetuntasan": Panduan interpretasi KKTP & tindak lanjut remedial/pengayaan.
+
+Pastikan seluruh ${jumlahSoal} soal lengkap tanpa disingkat.`;
+
+    const ai = getGeminiClient();
+    const parsed = await generateGeminiJsonWithResilience<Record<string, unknown>>({
+      ai,
+      prompt,
+      preferFast: false,
+      hydrogenTimeoutMs: jumlahSoal >= 20 ? 90_000 : 65_000,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          judulUjian: { type: Type.STRING },
+          petunjukUmum: { type: Type.ARRAY, items: { type: Type.STRING } },
+          kisiKisi: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                nomorSoal: { type: Type.INTEGER },
+                materi: { type: Type.STRING },
+                tp: { type: Type.STRING },
+                indikatorSoal: { type: Type.STRING },
+                bentukSoal: { type: Type.STRING },
+                levelKognitif: { type: Type.STRING },
+                tingkatKesukaran: { type: Type.STRING },
+              },
+              required: [
+                'nomorSoal',
+                'materi',
+                'tp',
+                'indikatorSoal',
+                'bentukSoal',
+                'levelKognitif',
+                'tingkatKesukaran',
+              ],
+            },
+          },
+          daftarSoal: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                nomor: { type: Type.INTEGER },
+                bentuk: { type: Type.STRING },
+                levelKognitif: { type: Type.STRING },
+                tingkatKesukaran: { type: Type.STRING },
+                stimulus: { type: Type.STRING },
+                pertanyaan: { type: Type.STRING },
+                pilihanGanda: { type: Type.ARRAY, items: { type: Type.STRING } },
+                kunciJawaban: { type: Type.STRING },
+                pembahasan: { type: Type.STRING },
+                skorMaksimal: { type: Type.INTEGER },
+              },
+              required: [
+                'nomor',
+                'bentuk',
+                'levelKognitif',
+                'tingkatKesukaran',
+                'pertanyaan',
+                'kunciJawaban',
+                'pembahasan',
+                'skorMaksimal',
+              ],
+            },
+          },
+          rubrikPenilaian: {
+            type: Type.OBJECT,
+            properties: {
+              totalSkorMaksimal: { type: Type.INTEGER },
+              rumusNilaiAkhir: { type: Type.STRING },
+              pedomanPerBentuk: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    bentukSoal: { type: Type.STRING },
+                    jumlahButir: { type: Type.INTEGER },
+                    skorPerButir: { type: Type.STRING },
+                    totalSkor: { type: Type.INTEGER },
+                    keterangan: { type: Type.STRING },
+                  },
+                  required: [
+                    'bentukSoal',
+                    'jumlahButir',
+                    'skorPerButir',
+                    'totalSkor',
+                    'keterangan',
+                  ],
+                },
+              },
+              rubrikUraian: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    nomorAtauKriteria: { type: Type.STRING },
+                    skorPenuh: { type: Type.STRING },
+                    skorSebagian: { type: Type.STRING },
+                    skorMinim: { type: Type.STRING },
+                    skorMaks: { type: Type.INTEGER },
+                  },
+                  required: [
+                    'nomorAtauKriteria',
+                    'skorPenuh',
+                    'skorSebagian',
+                    'skorMinim',
+                    'skorMaks',
+                  ],
+                },
+              },
+              kriteriaKetuntasan: { type: Type.STRING },
+            },
+            required: [
+              'totalSkorMaksimal',
+              'rumusNilaiAkhir',
+              'pedomanPerBentuk',
+              'rubrikUraian',
+              'kriteriaKetuntasan',
+            ],
+          },
+        },
+        required: ['judulUjian', 'petunjukUmum', 'kisiKisi', 'daftarSoal', 'rubrikPenilaian'],
+      },
+    });
+
+    const petunjukUmum = (Array.isArray(parsed.petunjukUmum) ? parsed.petunjukUmum : [])
+      .map((v) => String(v ?? '').trim())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const kisiKisi = (Array.isArray(parsed.kisiKisi) ? parsed.kisiKisi : [])
+      .slice(0, 40)
+      .map((item, idx) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          nomorSoal: Number(obj.nomorSoal) || idx + 1,
+          materi: String(obj.materi ?? materiList[0] ?? '').trim(),
+          tp: String(obj.tp ?? '').trim(),
+          indikatorSoal: String(obj.indikatorSoal ?? '').trim(),
+          bentukSoal: String(obj.bentukSoal ?? bentukSoal).trim(),
+          levelKognitif: String(obj.levelKognitif ?? 'C3').trim(),
+          tingkatKesukaran: String(obj.tingkatKesukaran ?? 'Sedang').trim(),
+        };
+      })
+      .filter((k) => k.indikatorSoal || k.tp);
+
+    const daftarSoal = (Array.isArray(parsed.daftarSoal) ? parsed.daftarSoal : [])
+      .slice(0, 40)
+      .map((item, idx) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const pilihan = (Array.isArray(obj.pilihanGanda) ? obj.pilihanGanda : [])
+          .map((o) => String(o ?? '').trim())
+          .filter(Boolean)
+          .slice(0, 8);
+        return {
+          nomor: Number(obj.nomor) || idx + 1,
+          bentuk: String(obj.bentuk ?? bentukSoal).trim(),
+          levelKognitif: String(obj.levelKognitif ?? 'C3').trim(),
+          tingkatKesukaran: String(obj.tingkatKesukaran ?? 'Sedang').trim(),
+          stimulus: String(obj.stimulus ?? '').trim(),
+          pertanyaan: String(obj.pertanyaan ?? '').trim(),
+          pilihanGanda: pilihan,
+          kunciJawaban: String(obj.kunciJawaban ?? '').trim(),
+          pembahasan: String(obj.pembahasan ?? '').trim(),
+          skorMaksimal: Math.max(1, Math.round(Number(obj.skorMaksimal) || 1)),
+        };
+      })
+      .filter((q) => q.pertanyaan);
+
+    const rubRaw =
+      parsed.rubrikPenilaian && typeof parsed.rubrikPenilaian === 'object'
+        ? (parsed.rubrikPenilaian as Record<string, unknown>)
+        : {};
+
+    const pedomanPerBentuk = (
+      Array.isArray(rubRaw.pedomanPerBentuk) ? rubRaw.pedomanPerBentuk : []
+    )
+      .slice(0, 10)
+      .map((item) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          bentukSoal: String(obj.bentukSoal ?? '').trim(),
+          jumlahButir: Number(obj.jumlahButir) || 0,
+          skorPerButir: String(obj.skorPerButir ?? '').trim(),
+          totalSkor: Number(obj.totalSkor) || 0,
+          keterangan: String(obj.keterangan ?? '').trim(),
+        };
+      })
+      .filter((r) => r.bentukSoal);
+
+    const rubrikUraian = (Array.isArray(rubRaw.rubrikUraian) ? rubRaw.rubrikUraian : [])
+      .slice(0, 15)
+      .map((item) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          nomorAtauKriteria: String(obj.nomorAtauKriteria ?? '').trim(),
+          skorPenuh: String(obj.skorPenuh ?? '').trim(),
+          skorSebagian: String(obj.skorSebagian ?? '').trim(),
+          skorMinim: String(obj.skorMinim ?? '').trim(),
+          skorMaks: Number(obj.skorMaks) || 0,
+        };
+      })
+      .filter((r) => r.nomorAtauKriteria);
+
+    const sumSoalSkor = daftarSoal.reduce((acc, q) => acc + q.skorMaksimal, 0);
+
+    res.json({
+      examPackage: {
+        identitas: {
+          sekolah,
+          tglBuat,
+          namaKepsek,
+          nipKepsek,
+          namaGuru,
+          nipGuru,
+          mapel,
+          kelasSem,
+          tahunAjaran,
+          peruntukan,
+          alokasiWaktu,
+          materiList,
+          autoAiTp,
+          tpInput,
+          jenisSoal,
+          bentukSoal,
+          komposisiBentuk,
+          jumlahSoal,
+          tingkatKesukaran,
+          levelKognitif,
+          sertakanStimulus,
+          catatanKhusus,
+        },
+        judulUjian:
+          String(parsed.judulUjian ?? '').trim() ||
+          `${peruntukan} — ${mapel}`,
+        petunjukUmum:
+          petunjukUmum.length > 0
+            ? petunjukUmum
+            : [
+                'Berdoalah sebelum mengerjakan soal.',
+                'Tuliskan nama dan kelas pada lembar jawaban yang tersedia.',
+                'Bacalah setiap soal dan stimulus dengan teliti sebelum menjawab.',
+              ],
+        kisiKisi,
+        daftarSoal,
+        rubrikPenilaian: {
+          totalSkorMaksimal: Number(rubRaw.totalSkorMaksimal) || sumSoalSkor || 100,
+          rumusNilaiAkhir:
+            String(rubRaw.rumusNilaiAkhir ?? '').trim() ||
+            'Nilai Akhir = (Skor Perolehan / Total Skor Maksimal) × 100',
+          pedomanPerBentuk,
+          rubrikUraian,
+          kriteriaKetuntasan:
+            String(rubRaw.kriteriaKetuntasan ?? '').trim() ||
+            'Peserta didik dinyatakan tuntas apabila mencapai KKTP mata pelajaran. Siswa di bawah KKTP diberikan program remedial, sedangkan yang telah tuntas diberikan pengayaan.',
+        },
+      },
+    });
+  } catch (err) {
+    const mapped = mapGeminiError(err);
+    console.error('Error /api/ai/generate-soal:', mapped.httpStatus, mapped.message);
     res.status(mapped.httpStatus).json({ error: mapped.message });
   }
 });

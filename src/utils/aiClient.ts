@@ -4,6 +4,10 @@ import type {
   GeneratedFullModulAjar,
   ModulGeneratorFormInput,
 } from './modulCurriculumData.ts';
+import type {
+  GeneratedExamPackage,
+  SoalGeneratorFormInput,
+} from './soalCurriculumData.ts';
 
 async function postAiJson<T>(
   endpoint: string,
@@ -190,12 +194,27 @@ export async function generateFullModulAjarAi(
   const data = await postAiJson<{ modul?: GeneratedFullModulAjar }>(
     '/api/ai/generate-modul-ajar-lengkap',
     input as unknown as Record<string, unknown>,
-    90_000,
+    120_000,
   );
   if (!data?.modul || typeof data.modul !== 'object') {
     throw new Error('Data Modul Ajar lengkap dari server AI kosong. Silakan coba lagi.');
   }
   return data.modul;
 }
+
+export async function generateExamPackageAi(
+  input: SoalGeneratorFormInput,
+): Promise<GeneratedExamPackage> {
+  const data = await postAiJson<{ examPackage?: GeneratedExamPackage }>(
+    '/api/ai/generate-soal',
+    input as unknown as Record<string, unknown>,
+    130_000,
+  );
+  if (!data?.examPackage || typeof data.examPackage !== 'object') {
+    throw new Error('Paket soal dari server AI kosong. Silakan coba lagi.');
+  }
+  return data.examPackage;
+}
+
 
 

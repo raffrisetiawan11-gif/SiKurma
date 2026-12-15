@@ -4,21 +4,31 @@ import {
   BookMarked,
   CheckCircle2,
   ClipboardCopy,
+  ExternalLink,
   FileDown,
   FileText,
+  Loader2,
   Printer,
+  Save,
   Search,
   Sparkles,
   Trash2,
+  Wand2,
 } from 'lucide-react';
 import type {
   BankTpItem,
   DatabaseState,
+  LearningModelType,
   TeachingModule,
   UserAccount,
 } from '../types/curriculum.ts';
+import { generateFullModulAjarAi } from '../utils/aiClient.ts';
 import { formatNipLabel, formatPrintDateDMY } from '../utils/calculations.ts';
-import { exportPromptPdf } from '../utils/fullModulAjarExport.ts';
+import {
+  exportFullModulAjarDocx,
+  exportFullModulAjarPDF,
+  exportPromptPdf,
+} from '../utils/fullModulAjarExport.ts';
 import {
   BENTUK_SOAL_OPTIONS,
   DPL_OPTIONS,
@@ -33,10 +43,12 @@ import {
   getTpOptionsFor,
   matchMapelOptionFromSubjectName,
   parseKelasSemKey,
+  type GeneratedFullModulAjar,
   type ModulGeneratorFormInput,
 } from '../utils/modulCurriculumData.ts';
 import { exportModulAjarPDF, exportModulAjarWord } from '../utils/modulAjarExport.ts';
 import { inferUserNip } from '../utils/teacherDirectory.ts';
+import { getAllowedSubjectsForUser } from '../utils/teachingAssignments.ts';
 import {
   getMergedTpBankOptions,
   loadBankTpFromStorage,
@@ -111,7 +123,7 @@ export function ModulAjarView({
   currentUser,
   selectedSubjectId,
   onChangeSubject: _onChangeSubject,
-  onSaveModule: _onSaveModule,
+  onSaveModule,
   onDeleteModule,
   onNotify,
 }: ModulAjarViewProps) {
@@ -195,10 +207,16 @@ export function ModulAjarView({
   const [jmlSoal, setJmlSoal] = useState<number>(6);
   const [levelC, setLevelC] = useState<string>(LEVEL_C_OPTIONS[0].value);
 
-  // Output Prompt Box
+  // Output Prompt Box & Direct Gemini AI Output
   const [outputPrompt, setOutputPrompt] = useState<string>('');
+  const [generatingFullAi, setGeneratingFullAi] = useState(false);
+  const [aiFullError, setAiFullError] = useState<string | null>(null);
+  const [generatedModul, setGeneratedModul] = useState<GeneratedFullModulAjar | null>(null);
+  const [savingArchive, setSavingArchive] = useState(false);
+  const [savedArchiveId, setSavedArchiveId] = useState<string | null>(null);
   const outputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const outputCardRef = useRef<HTMLDivElement | null>(null);
+  const aiResultRef = useRef<HTMLDivElement | null>(null);
 
   // Archive & TP Bank state
   const [archiveSearch, setArchiveSearch] = useState('');
@@ -457,6 +475,187 @@ export function ModulAjarView({
     }
   };
 
+  const handleOpenGeminiLink = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    let textToCopy = outputPrompt.trim();
+    if (!textToCopy) {
+      if (materiSelect === 'CUSTOM' && !materiCustom.trim()) {
+        e.preventDefault();
+        onNotify('error', 'Ketik topik / sub-materi manual terlebih dahulu.');
+        materiCustomInputRef.current?.focus();
+        return;
+      }
+      commitBiodataHistory(biodata);
+      textToCopy = buildModulPromptFromHtmlSpec(currentFormInput);
+      setOutputPrompt(textToCopy);
+    }
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+      } else if (outputTextareaRef.current) {
+        outputTextareaRef.current.select();
+        outputTextareaRef.current.setSelectionRange(0, 99999);
+        document.execCommand('copy');
+      }
+      onNotify(
+        'success',
+        'Prompt sudah disalin otomatis! Tempel (Paste / Ctrl+V) di halaman Gemini AI yang terbuka.',
+      );
+    } catch {
+      onNotify(
+        'info',
+        'Halaman Gemini AI dibuka. Jika belum tersalin otomatis, klik Salin Prompt ke Clipboard terlebih dahulu.',
+      );
+    }
+  };
+
+  const handleProcessWithAppGeminiAi = async () => {
+    if (materiSelect === 'CUSTOM' && !materiCustom.trim()) {
+      onNotify('error', 'Ketik topik / sub-materi manual terlebih dahulu.');
+      materiCustomInputRef.current?.focus();
+      return;
+    }
+
+    commitBiodataHistory(biodata);
+    if (!outputPrompt.trim()) {
+      setOutputPrompt(buildModulPromptFromHtmlSpec(currentFormInput));
+    }
+
+    setAiFullError(null);
+    setGeneratingFullAi(true);
+    try {
+      const result = await generateFullModulAjarAi(currentFormInput);
+      setGeneratedModul(result);
+      setSavedArchiveId(null);
+      onNotify('success', 'Modul Ajar lengkap berhasil disusun oleh Gemini AI.');
+      setTimeout(() => {
+        aiResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal memproses Modul Ajar via Gemini AI.';
+      setAiFullError(msg);
+      onNotify('error', msg);
+    } finally {
+      setGeneratingFullAi(false);
+    }
+  };
+
+  const handleDownloadGeneratedWord = async () => {
+    if (!generatedModul) return;
+    try {
+      await exportFullModulAjarDocx(generatedModul);
+      onNotify('success', 'File Modul Ajar Word (.docx) berhasil diunduh.');
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal mengunduh file Word.');
+    }
+  };
+
+  const handleDownloadGeneratedPdf = () => {
+    if (!generatedModul) return;
+    try {
+      exportFullModulAjarPDF(generatedModul);
+      onNotify('success', 'File Modul Ajar PDF (.pdf) berhasil diunduh.');
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal mengunduh file PDF.');
+    }
+  };
+
+  const permittedSubjectForSave = useMemo(() => {
+    const allowed = getAllowedSubjectsForUser(currentUser, db.subjects);
+    const matched = allowed.find(
+      (s) => matchMapelOptionFromSubjectName(s.nama) === (generatedModul?.identitas.mapel ?? mapel),
+    );
+    return matched ?? allowed[0] ?? null;
+  }, [currentUser, db.subjects, generatedModul?.identitas.mapel, mapel]);
+
+  const handleSaveGeneratedToArchive = async () => {
+    if (!generatedModul) return;
+    if (!permittedSubjectForSave) {
+      onNotify('error', 'Akun ini belum memiliki mata pelajaran aktif untuk menyimpan ke arsip cloud.');
+      return;
+    }
+
+    const { identitas, informasiUmum, komponenInti, lampiran } = generatedModul;
+    const keyParts = parseKelasSemKey(identitas.kelasSem).split('_');
+    const tingkat: '7' | '8' | '9' =
+      keyParts[0] === '8' || keyParts[0] === '9' ? keyParts[0] : '7';
+    const semester: 'Ganjil' | 'Genap' = keyParts[1] === 'Genap' ? 'Genap' : 'Ganjil';
+
+    const mapModel = (raw: string): LearningModelType => {
+      if (raw.includes('Project') || raw.includes('PjBL')) return 'Project-Based Learning (PjBL)';
+      if (raw.includes('Discovery')) return 'Discovery Learning';
+      if (raw.includes('Inquiry')) return 'Inquiry Learning';
+      if (raw.includes('Cooperative')) return 'Cooperative Learning';
+      return 'Problem-Based Learning (PBL)';
+    };
+
+    const pendahuluan = komponenInti.pertemuan
+      .map((p) => `Pertemuan ${p.pertemuanKe} (${p.alokasiWaktu}):\n${p.pendahuluan}`)
+      .join('\n\n')
+      .slice(0, 3900);
+    const inti = komponenInti.pertemuan
+      .map((p) => `Pertemuan ${p.pertemuanKe} (${p.alokasiWaktu}):\n${p.kegiatanInti}`)
+      .join('\n\n')
+      .slice(0, 7900);
+    const penutup = komponenInti.pertemuan
+      .map((p) => `Pertemuan ${p.pertemuanKe} (${p.alokasiWaktu}):\n${p.penutup}`)
+      .join('\n\n')
+      .slice(0, 3900);
+
+    const lkpdTugas = lampiran.lampiran2Lkpd.daftarSoal
+      .map((s) => `${s.nomor}. ${s.pertanyaan} [${s.levelKognitif}]\nKunci: ${s.kunciJawaban}`)
+      .join('\n\n')
+      .slice(0, 7900);
+
+    const rubrikPenilaian = lampiran.lampiran3Asesmen.asesmenFormatifRubrik
+      .map(
+        (r) =>
+          `${r.aspekDpl} | 4: ${r.skor4SangatBaik} | 3: ${r.skor3Baik} | 2: ${r.skor2Cukup} | 1: ${r.skor1PerluBimbingan}`,
+      )
+      .join('\n')
+      .slice(0, 5900);
+
+    setSavingArchive(true);
+    try {
+      const savedId = await onSaveModule({
+        ...(savedArchiveId ? { id: savedArchiveId } : {}),
+        tingkat,
+        fase: 'Fase D',
+        subjectId: permittedSubjectForSave.id,
+        subjectNama: identitas.mapel,
+        semester,
+        tahunAjaran: db.config.tahunAjaran || '2026/2027',
+        alokasiJp: `${identitas.jmlPertemuan} Pertemuan (${identitas.jpPertemuan})`.slice(0, 78),
+        modelPembelajaran: mapModel(identitas.metode),
+        kompetensiAwal: informasiUmum.kompetensiAwal.slice(0, 1900),
+        profilPelajarPancasila: identitas.dplList.slice(0, 8),
+        saranaPrasarana: informasiUmum.saranaPrasarana.slice(0, 1900),
+        targetPesertaDidik: informasiUmum.targetPesertaDidik.slice(0, 1900),
+        topikMateri: identitas.materi.slice(0, 235),
+        tujuanPembelajaran: komponenInti.tujuanPembelajaran.join('\n').slice(0, 1180) || identitas.materi,
+        pemahamanBermakna: komponenInti.pemahamanBermakna.slice(0, 1900),
+        pertanyaanPemantik: komponenInti.pertanyaanPemantik.slice(0, 10),
+        kegiatanPendahuluan: pendahuluan || 'Pendahuluan pembelajaran.',
+        kegiatanInti: inti || 'Kegiatan inti pembelajaran.',
+        kegiatanPenutup: penutup || 'Penutup pembelajaran.',
+        asesmenDiagnostik: lampiran.lampiran3Asesmen.asesmenDiagnostik.slice(0, 2900),
+        asesmenFormatif: 'Rubrik observasi DPL skala 1-4.'.slice(0, 2900),
+        asesmenSumatif: lampiran.lampiran3Asesmen.asesmenSumatifPenskoran.slice(0, 2900),
+        rubrikPenilaian,
+        kktpDeskripsi: komponenInti.kktp.join('\n').slice(0, 2900),
+        lkpdJudul: lampiran.lampiran2Lkpd.judul.slice(0, 235),
+        lkpdPetunjuk: lampiran.lampiran2Lkpd.petunjuk.slice(0, 2900),
+        lkpdTugas,
+        guruNama: identitas.namaGuru || currentUser.nama,
+        guruNip: identitas.nipGuru || '',
+      });
+      setSavedArchiveId(savedId);
+    } finally {
+      setSavingArchive(false);
+    }
+  };
+
   // Archive & TP Bank lists
   const modulesList = useMemo(() => {
     const raw = db.teachingModules ?? [];
@@ -564,7 +763,8 @@ export function ModulAjarView({
         </div>
 
         {subTab === 'generator' ? (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* KOLOM KIRI: INPUT FORM LENGKAP */}
             <div className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
               {/* 1. Identitas Sekolah & Pengesahan */}
@@ -1191,7 +1391,535 @@ export function ModulAjarView({
                   <span>Download Prompt (PDF)</span>
                 </button>
               </div>
+
+              {/* Opsi Lanjutkan ke Gemini AI setelah generate prompt */}
+              <div
+                className={`mt-2 p-3.5 rounded-xl border transition-all space-y-2.5 ${
+                  outputPrompt.trim()
+                    ? 'bg-gradient-to-br from-sky-50 via-teal-50 to-indigo-50 border-sky-300 shadow-2xs'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Wand2 className="w-3.5 h-3.5 text-sky-700" />
+                      <span>Opsi Lanjutkan ke Gemini AI</span>
+                    </p>
+                    <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                      Buka situs <strong>Gemini AI</strong> dengan prompt tersalin otomatis, atau
+                      proses langsung di dalam aplikasi menjadi dokumen Word/PDF.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <a
+                    href="https://gemini.google.com/app"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleOpenGeminiLink}
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-2xs transition-colors text-center"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>Salin &amp; Buka Gemini AI</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleProcessWithAppGeminiAi()}
+                    disabled={generatingFullAi}
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-teal-900 bg-white border border-teal-300 hover:bg-teal-50 disabled:opacity-60 rounded-xl shadow-2xs transition-colors"
+                  >
+                    {generatingFullAi ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>Menyusun Modul...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 shrink-0 text-teal-700" />
+                        <span>Proses Langsung di Aplikasi</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {aiFullError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                    {aiFullError}
+                  </div>
+                )}
+              </div>
             </div>
+          </div>
+
+            {generatedModul && (
+              <section
+                ref={aiResultRef}
+                className="bg-white border border-teal-200 rounded-2xl shadow-sm overflow-hidden"
+              >
+                <div className="px-5 py-4 bg-gradient-to-r from-teal-700 via-cyan-700 to-sky-700 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-100 mb-0.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Hasil Modul Ajar Lengkap — Gemini AI</span>
+                    </div>
+                    <h2 className="font-display text-base sm:text-lg font-bold truncate">
+                      {generatedModul.identitas.mapel} · {generatedModul.identitas.materi}
+                    </h2>
+                    <p className="text-xs text-teal-50">
+                      {generatedModul.identitas.kelasSem} · {generatedModul.identitas.jmlPertemuan}{' '}
+                      Pertemuan ({generatedModul.identitas.jpPertemuan}) ·{' '}
+                      {generatedModul.identitas.metode}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadGeneratedWord()}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-900 bg-white hover:bg-sky-50 rounded-xl shadow-2xs transition-colors"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-sky-700" />
+                      <span>Download Word (.docx)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadGeneratedPdf}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-2xs transition-colors"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>Download PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveGeneratedToArchive()}
+                      disabled={savingArchive || !permittedSubjectForSave}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-xl shadow-2xs transition-colors"
+                      title={
+                        !permittedSubjectForSave
+                          ? 'Akun belum memiliki mata pelajaran aktif untuk arsip cloud'
+                          : 'Simpan Modul Ajar ini ke Arsip Cloud'
+                      }
+                    >
+                      {savingArchive ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {savingArchive
+                          ? 'Menyimpan...'
+                          : savedArchiveId
+                            ? 'Tersimpan di Arsip'
+                            : 'Simpan ke Arsip'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-5 sm:p-7 space-y-8 text-sm text-slate-800 leading-relaxed">
+                  {/* 1. INFORMASI UMUM */}
+                  <div className="space-y-4">
+                    <div className="px-3.5 py-2 rounded-lg bg-slate-900 text-white font-display text-xs sm:text-sm font-bold tracking-wide uppercase">
+                      1. Informasi Umum
+                    </div>
+
+                    <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                      <table className="w-full text-xs sm:text-sm border-collapse">
+                        <tbody className="divide-y divide-slate-200">
+                          {[
+                            ['Satuan Pendidikan', generatedModul.identitas.sekolah],
+                            ['Nama Penyusun', `${generatedModul.identitas.namaGuru} (NIP. ${generatedModul.identitas.nipGuru || '-'})`],
+                            ['Mata Pelajaran', generatedModul.identitas.mapel],
+                            ['Fase / Kelas / Semester', generatedModul.identitas.kelasSem],
+                            ['Materi Pokok / Topik', generatedModul.identitas.materi],
+                            [
+                              'Alokasi Waktu',
+                              `${generatedModul.identitas.jmlPertemuan} Pertemuan (${generatedModul.identitas.jpPertemuan} per pertemuan)`,
+                            ],
+                            ['Model Pembelajaran', generatedModul.identitas.metode],
+                            [
+                              'Pendekatan',
+                              'Pembelajaran Mendalam / Deep Learning (Mindful, Meaningful, Joyful)',
+                            ],
+                          ].map(([label, val]) => (
+                            <tr key={label}>
+                              <th className="w-48 sm:w-64 text-left px-3.5 py-2.5 bg-slate-50 font-semibold text-slate-700 align-top">
+                                {label}
+                              </th>
+                              <td className="px-3.5 py-2.5 text-slate-900">{val || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Kompetensi Awal
+                        </h3>
+                        <p className="text-xs sm:text-sm whitespace-pre-line">
+                          {generatedModul.informasiUmum.kompetensiAwal}
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Sarana dan Prasarana
+                        </h3>
+                        <p className="text-xs sm:text-sm whitespace-pre-line">
+                          {generatedModul.informasiUmum.saranaPrasarana}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Target Peserta Didik &amp; Strategi Diferensiasi
+                      </h3>
+                      <p className="text-xs sm:text-sm whitespace-pre-line">
+                        {generatedModul.informasiUmum.targetPesertaDidik}
+                      </p>
+                    </div>
+
+                    {generatedModul.informasiUmum.dimensiProfilLulusan.length > 0 && (
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Dimensi Profil Lulusan (DPL)
+                        </h3>
+                        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                          <table className="w-full text-xs sm:text-sm border-collapse">
+                            <thead className="bg-sky-50 text-slate-800">
+                              <tr>
+                                <th className="text-left px-3.5 py-2 border-b border-slate-200 w-56">
+                                  Dimensi
+                                </th>
+                                <th className="text-left px-3.5 py-2 border-b border-slate-200">
+                                  Indikator Perilaku yang Diamati
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {generatedModul.informasiUmum.dimensiProfilLulusan.map((d, i) => (
+                                <tr key={`${d.dimensi}-${i}`}>
+                                  <td className="px-3.5 py-2 font-semibold text-slate-800 align-top">
+                                    {d.dimensi}
+                                  </td>
+                                  <td className="px-3.5 py-2 text-slate-700 whitespace-pre-line">
+                                    {d.indikator}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. KOMPONEN INTI */}
+                  <div className="space-y-4">
+                    <div className="px-3.5 py-2 rounded-lg bg-slate-900 text-white font-display text-xs sm:text-sm font-bold tracking-wide uppercase">
+                      2. Komponen Inti
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-4 rounded-xl bg-teal-50/50 border border-teal-200 space-y-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-900">
+                          Tujuan Pembelajaran (TP)
+                        </h3>
+                        <ol className="list-decimal pl-4 space-y-1 text-xs sm:text-sm">
+                          {generatedModul.komponenInti.tujuanPembelajaran.map((tp, i) => (
+                            <li key={i}>{tp}</li>
+                          ))}
+                        </ol>
+                      </div>
+                      <div className="p-4 rounded-xl bg-cyan-50/50 border border-cyan-200 space-y-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-cyan-900">
+                          Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)
+                        </h3>
+                        <ol className="list-decimal pl-4 space-y-1 text-xs sm:text-sm">
+                          {generatedModul.komponenInti.kktp.map((k, i) => (
+                            <li key={i}>{k}</li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Pemahaman Bermakna
+                      </h3>
+                      <p className="text-xs sm:text-sm whitespace-pre-line">
+                        {generatedModul.komponenInti.pemahamanBermakna}
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Pertanyaan Pemantik
+                      </h3>
+                      <ol className="list-decimal pl-4 space-y-1 text-xs sm:text-sm">
+                        {generatedModul.komponenInti.pertanyaanPemantik.map((q, i) => (
+                          <li key={i}>{q}</li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Kegiatan Pembelajaran ({generatedModul.komponenInti.pertemuan.length}{' '}
+                        Pertemuan)
+                      </h3>
+                      {generatedModul.komponenInti.pertemuan.map((p) => (
+                        <div
+                          key={p.pertemuanKe}
+                          className="border border-slate-200 rounded-xl overflow-hidden"
+                        >
+                          <div className="px-4 py-2.5 bg-teal-50 border-b border-teal-100 flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-xs sm:text-sm text-teal-900">
+                              Pertemuan ke-{p.pertemuanKe}
+                            </span>
+                            <span className="text-xs font-semibold text-teal-700">
+                              Alokasi: {p.alokasiWaktu}
+                            </span>
+                          </div>
+                          <div className="p-4 space-y-3 text-xs sm:text-sm">
+                            <div>
+                              <p className="font-bold text-slate-800 mb-1">A. Pendahuluan</p>
+                              <p className="whitespace-pre-line text-slate-700">{p.pendahuluan}</p>
+                            </div>
+                            <div className="pt-2 border-t border-slate-100">
+                              <p className="font-bold text-slate-800 mb-1">
+                                B. Kegiatan Inti ({generatedModul.identitas.metode})
+                              </p>
+                              <p className="whitespace-pre-line text-slate-700">{p.kegiatanInti}</p>
+                            </div>
+                            <div className="pt-2 border-t border-slate-100">
+                              <p className="font-bold text-slate-800 mb-1">C. Penutup</p>
+                              <p className="whitespace-pre-line text-slate-700">{p.penutup}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Refleksi Peserta Didik
+                        </h3>
+                        <p className="text-xs sm:text-sm whitespace-pre-line">
+                          {generatedModul.komponenInti.refleksiPesertaDidik}
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Refleksi Pendidik
+                        </h3>
+                        <p className="text-xs sm:text-sm whitespace-pre-line">
+                          {generatedModul.komponenInti.refleksiPendidik}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 3. LAMPIRAN LENGKAP */}
+                  <div className="space-y-4">
+                    <div className="px-3.5 py-2 rounded-lg bg-slate-900 text-white font-display text-xs sm:text-sm font-bold tracking-wide uppercase">
+                      3. Lampiran Lengkap (1–5)
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Lampiran 1: Bahan Bacaan Guru dan Peserta Didik
+                      </h3>
+                      <p className="text-xs sm:text-sm whitespace-pre-line">
+                        {generatedModul.lampiran.lampiran1BahanBacaan}
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-xl border border-slate-200 space-y-3">
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Lampiran 2: Lembar Kerja Peserta Didik (LKPD)
+                        </h3>
+                        <p className="font-bold text-sm sm:text-base text-slate-900 mt-1">
+                          {generatedModul.lampiran.lampiran2Lkpd.judul}
+                        </p>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          <strong>Tujuan:</strong> {generatedModul.lampiran.lampiran2Lkpd.tujuan}
+                        </p>
+                        <p className="text-xs text-slate-600 mt-0.5 whitespace-pre-line">
+                          <strong>Petunjuk Kerja:</strong>{' '}
+                          {generatedModul.lampiran.lampiran2Lkpd.petunjuk}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2.5 pt-2 border-t border-slate-200">
+                        {generatedModul.lampiran.lampiran2Lkpd.daftarSoal.map((s) => (
+                          <div
+                            key={s.nomor}
+                            className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5 text-xs sm:text-sm"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-semibold text-slate-900 whitespace-pre-line">
+                                {s.nomor}. {s.pertanyaan}
+                              </p>
+                              <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[11px] shrink-0">
+                                {s.levelKognitif}
+                              </span>
+                            </div>
+                            <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5 whitespace-pre-line">
+                              <strong>Kunci / Pembahasan:</strong> {s.kunciJawaban}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl border border-slate-200 space-y-3">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Lampiran 3: Instrumen Asesmen &amp; Rubrik Penilaian
+                      </h3>
+                      <div className="text-xs sm:text-sm space-y-1">
+                        <p className="font-bold text-slate-800">Asesmen Diagnostik (Awal)</p>
+                        <p className="whitespace-pre-line text-slate-700">
+                          {generatedModul.lampiran.lampiran3Asesmen.asesmenDiagnostik}
+                        </p>
+                      </div>
+                      {generatedModul.lampiran.lampiran3Asesmen.asesmenFormatifRubrik.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-xs sm:text-sm font-bold text-slate-800">
+                            Rubrik Asesmen Formatif (Skala 1–4)
+                          </p>
+                          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                            <table className="w-full text-xs border-collapse">
+                              <thead className="bg-slate-100 text-slate-800">
+                                <tr>
+                                  <th className="text-left p-2.5 border-b border-slate-200">
+                                    Aspek DPL
+                                  </th>
+                                  <th className="text-left p-2.5 border-b border-slate-200">
+                                    4 (Sangat Baik)
+                                  </th>
+                                  <th className="text-left p-2.5 border-b border-slate-200">
+                                    3 (Baik)
+                                  </th>
+                                  <th className="text-left p-2.5 border-b border-slate-200">
+                                    2 (Cukup)
+                                  </th>
+                                  <th className="text-left p-2.5 border-b border-slate-200">
+                                    1 (Perlu Bimbingan)
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                {generatedModul.lampiran.lampiran3Asesmen.asesmenFormatifRubrik.map(
+                                  (r, idx) => (
+                                    <tr key={idx}>
+                                      <td className="p-2.5 font-semibold align-top">
+                                        {r.aspekDpl}
+                                      </td>
+                                      <td className="p-2.5 align-top">{r.skor4SangatBaik}</td>
+                                      <td className="p-2.5 align-top">{r.skor3Baik}</td>
+                                      <td className="p-2.5 align-top">{r.skor2Cukup}</td>
+                                      <td className="p-2.5 align-top">{r.skor1PerluBimbingan}</td>
+                                    </tr>
+                                  ),
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                      <div className="text-xs sm:text-sm space-y-1">
+                        <p className="font-bold text-slate-800">
+                          Asesmen Sumatif &amp; Pedoman Penskoran
+                        </p>
+                        <p className="whitespace-pre-line text-slate-700">
+                          {generatedModul.lampiran.lampiran3Asesmen.asesmenSumatifPenskoran}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Lampiran 4: Pengayaan
+                        </h3>
+                        <p className="text-xs sm:text-sm whitespace-pre-line">
+                          {generatedModul.lampiran.lampiran4PengayaanRemedial.pengayaan}
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                          Lampiran 4: Remedial
+                        </h3>
+                        <p className="text-xs sm:text-sm whitespace-pre-line">
+                          {generatedModul.lampiran.lampiran4PengayaanRemedial.remedial}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                        Lampiran 5: Glosarium &amp; Daftar Pustaka
+                      </h3>
+                      {generatedModul.lampiran.lampiran5GlosariumDaftarPustaka.glosarium.length >
+                        0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-bold text-slate-800">Glosarium</p>
+                          <ul className="space-y-1 text-xs sm:text-sm">
+                            {generatedModul.lampiran.lampiran5GlosariumDaftarPustaka.glosarium.map(
+                              (g, idx) => (
+                                <li key={idx}>
+                                  <strong>{g.istilah}:</strong> {g.definisi}
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        </div>
+                      )}
+                      {generatedModul.lampiran.lampiran5GlosariumDaftarPustaka.daftarPustaka
+                        .length > 0 && (
+                        <div className="space-y-1 pt-2 border-t border-slate-200">
+                          <p className="text-xs font-bold text-slate-800">Daftar Pustaka</p>
+                          <ol className="list-decimal pl-4 space-y-1 text-xs sm:text-sm">
+                            {generatedModul.lampiran.lampiran5GlosariumDaftarPustaka.daftarPustaka.map(
+                              (d, idx) => (
+                                <li key={idx}>{d}</li>
+                              ),
+                            )}
+                          </ol>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4. BLOK PENGESAHAN / TANDA TANGAN */}
+                  <div className="pt-4 border-t border-slate-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 px-2 sm:px-6 text-xs sm:text-sm text-slate-900">
+                      <div>
+                        <p>Mengetahui,</p>
+                        <p>Kepala {generatedModul.identitas.sekolah}</p>
+                        <div className="h-16" />
+                        <p className="font-bold underline">{generatedModul.identitas.namaKepsek}</p>
+                        <p>NIP. {generatedModul.identitas.nipKepsek || '-'}</p>
+                      </div>
+                      <div>
+                        <p>{generatedModul.identitas.tglBuat}</p>
+                        <p>Guru Mata Pelajaran</p>
+                        <div className="h-16" />
+                        <p className="font-bold underline">{generatedModul.identitas.namaGuru}</p>
+                        <p>NIP. {generatedModul.identitas.nipGuru || '-'}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
         ) : (
           /* TAB ARSIP MODUL & BANK TP */

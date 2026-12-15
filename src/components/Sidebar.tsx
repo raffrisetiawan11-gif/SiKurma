@@ -4,6 +4,7 @@ import {
   BookMarked,
   BookOpenCheck,
   CalendarCheck2,
+  ClipboardList,
   Database,
   FileSpreadsheet,
   FileText,
@@ -77,6 +78,15 @@ const NAV_ITEMS: Array<{
     activeText: 'text-indigo-900',
     iconBg: 'bg-indigo-50 text-indigo-600',
     iconActiveBg: 'bg-indigo-600 text-white',
+  },
+  {
+    id: 'bank_soal',
+    label: 'Pembuatan Soal (AI)',
+    icon: ClipboardList,
+    activeBg: 'bg-teal-50 border-teal-200',
+    activeText: 'text-teal-900',
+    iconBg: 'bg-teal-50 text-teal-600',
+    iconActiveBg: 'bg-teal-600 text-white',
   },
   {
     id: 'rekap_leger',

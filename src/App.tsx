@@ -62,6 +62,7 @@ import type {
   UserAccount,
 } from './types/curriculum.ts';
 import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
+import { BankSoalView } from './components/BankSoalView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
 import { JurnalGuruView } from './components/JurnalGuruView.tsx';
@@ -441,6 +442,7 @@ export default function App() {
     input_nilai: 'Input Nilai Guru Mapel',
     jurnal_guru: 'Jurnal Harian Mengajar',
     modul_ajar: 'Generator Modul Ajar SMP (Fase D)',
+    bank_soal: 'Pembuatan Soal, Kisi-Kisi & Rubrik (AI)',
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
@@ -631,6 +633,15 @@ export default function App() {
                   'Arsip Modul Ajar dihapus dari cloud.',
                 )
               }
+              onNotify={pushToast}
+            />
+          )}
+
+          {activeTab === 'bank_soal' && (
+            <BankSoalView
+              db={db}
+              currentUser={currentUser}
+              selectedSubjectId={selectedSubjectId}
               onNotify={pushToast}
             />
           )}
@@ -970,6 +981,7 @@ export default function App() {
             onClick={() => setMobileMenuOpen(true)}
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
               activeTab === 'modul_ajar' ||
+              activeTab === 'bank_soal' ||
               activeTab === 'rekap_leger' ||
               activeTab === 'rapor_pts' ||
               activeTab === 'katrol_nilai' ||
@@ -981,6 +993,7 @@ export default function App() {
             <span
               className={`px-2.5 py-0.5 rounded-lg transition-colors ${
                 activeTab === 'modul_ajar' ||
+                activeTab === 'bank_soal' ||
                 activeTab === 'rekap_leger' ||
                 activeTab === 'rapor_pts' ||
                 activeTab === 'katrol_nilai' ||
