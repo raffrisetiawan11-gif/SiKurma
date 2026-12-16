@@ -1415,7 +1415,7 @@ export function BankSoalView({
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => void exportExamPackageDocx(generatedExam)}
+                      onClick={() => void exportExamPackageDocx(generatedExam, { config: db.config })}
                       className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-900 bg-white hover:bg-sky-50 rounded-xl shadow-2xs transition-colors"
                     >
                       <FileText className="w-3.5 h-3.5 text-sky-700" />
@@ -1423,7 +1423,7 @@ export function BankSoalView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void exportExamPackageDocx(generatedExam, { studentOnly: true })}
+                      onClick={() => void exportExamPackageDocx(generatedExam, { studentOnly: true, config: db.config })}
                       className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-teal-900 bg-cyan-50 hover:bg-cyan-100 rounded-xl shadow-2xs transition-colors"
                       title="Hanya Naskah Soal untuk dibagikan kepada siswa (tanpa kunci/rubrik)"
                     >
@@ -1432,7 +1432,7 @@ export function BankSoalView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => exportExamPackagePdf(generatedExam)}
+                      onClick={() => exportExamPackagePdf(generatedExam, { config: db.config })}
                       className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-2xs transition-colors"
                     >
                       <FileDown className="w-3.5 h-3.5" />
@@ -1440,7 +1440,7 @@ export function BankSoalView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => exportExamPackagePdf(generatedExam, { studentOnly: true })}
+                      onClick={() => exportExamPackagePdf(generatedExam, { studentOnly: true, config: db.config })}
                       className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-2xs transition-colors"
                     >
                       <FileDown className="w-3.5 h-3.5" />
@@ -1829,14 +1829,14 @@ export function BankSoalView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void exportExamPackageDocx(pkg)}
+                          onClick={() => void exportExamPackageDocx(pkg, { config: db.config })}
                           className="px-2.5 py-1.5 text-xs font-medium text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
                         >
                           Word
                         </button>
                         <button
                           type="button"
-                          onClick={() => exportExamPackagePdf(pkg)}
+                          onClick={() => exportExamPackagePdf(pkg, { config: db.config })}
                           className="px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
                         >
                           PDF

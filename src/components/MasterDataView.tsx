@@ -10,6 +10,7 @@ import {
   FileJson,
   FileSpreadsheet,
   GripVertical,
+  ImagePlus,
   Pencil,
   Plus,
   Search,
@@ -43,6 +44,11 @@ import {
   normalizeNipValue,
   normalizeTeacherName,
 } from '../utils/teacherDirectory.ts';
+import {
+  compressLogoImageFile,
+  isValidLogoDataUrl,
+} from '../utils/kopSuratHelper.ts';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { StudentImportModal } from './StudentImportModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 import { UserManagementTab } from './UserManagementTab.tsx';
@@ -215,6 +221,9 @@ export function MasterDataView({
   const cfgDebounceTimerRef = useRef<number | null>(null);
   const onUpdateConfigRef = useRef(onUpdateConfig);
   onUpdateConfigRef.current = onUpdateConfig;
+  const logoDinasInputRef = useRef<HTMLInputElement | null>(null);
+  const logoSekolahInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingLogoSlot, setUploadingLogoSlot] = useState<'dinas' | 'sekolah' | null>(null);
 
   // Backup & Restore State
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -304,6 +313,36 @@ export function MasterDataView({
       cfgDebounceTimerRef.current = null;
       void performSaveConfig(true);
     }, 1200);
+  };
+
+  const handleLogoFileChange = async (
+    slot: 'dinas' | 'sekolah',
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = '';
+    if (!file) return;
+    setUploadingLogoSlot(slot);
+    try {
+      const dataUrl = await compressLogoImageFile(file);
+      updateCfgField(
+        slot === 'dinas' ? 'logoDinasDataUrl' : 'logoSekolahDataUrl',
+        dataUrl,
+      );
+      onNotify?.(
+        'success',
+        slot === 'dinas'
+          ? 'Logo Dinas berhasil diunggah dan dikompresi.'
+          : 'Logo Sekolah berhasil diunggah dan dikompresi.',
+      );
+    } catch (err) {
+      onNotify?.(
+        'error',
+        err instanceof Error ? err.message : 'Gagal memproses gambar logo.',
+      );
+    } finally {
+      setUploadingLogoSlot(null);
+    }
   };
 
   useEffect(() => {
@@ -1498,150 +1537,380 @@ export function MasterDataView({
         </div>
       )}
 
-      {/* TAB 4: PROFIL SEKOLAH */}
+      {/* TAB 4: PROFIL SEKOLAH & KOP SURAT */}
       {subTab === 'sekolah' && (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
             await performSaveConfig(false);
           }}
-          className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-4"
+          className="bg-white border border-slate-200 rounded-xl p-6 max-w-4xl space-y-6"
         >
-          <h2 className="font-display text-base font-semibold text-slate-900">
-            Identitas Sekolah & Periode Kurikulum
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nama Satuan Pendidikan
-              </label>
-              <input
-                type="text"
-                required
-                value={cfgForm.namaSekolah}
-                onChange={(e) => updateCfgField('namaSekolah', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+          <div className="space-y-4">
+            <h2 className="font-display text-base font-semibold text-slate-900">
+              Identitas Sekolah & Periode Kurikulum
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nama Satuan Pendidikan
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cfgForm.namaSekolah}
+                  onChange={(e) => updateCfgField('namaSekolah', e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                NPSN
-              </label>
-              <input
-                type="text"
-                value={cfgForm.npsn}
-                onChange={(e) => updateCfgField('npsn', e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  NPSN
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.npsn}
+                  onChange={(e) => updateCfgField('npsn', e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Tahun Ajaran
-              </label>
-              <input
-                type="text"
-                required
-                value={cfgForm.tahunAjaran}
-                onChange={(e) => updateCfgField('tahunAjaran', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Kota / Kabupaten (Titimangsa Cetak)
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.kota ?? ''}
+                  onChange={(e) => updateCfgField('kota', e.target.value)}
+                  placeholder="Contoh: Sidoarjo"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Semester Aktif
-              </label>
-              <select
-                value={cfgForm.semester}
-                onChange={(e) =>
-                  updateCfgField(
-                    'semester',
-                    e.target.value as 'Ganjil' | 'Genap',
-                  )
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              >
-                <option value="Ganjil">Ganjil</option>
-                <option value="Genap">Genap</option>
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Tahun Ajaran
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cfgForm.tahunAjaran}
+                  onChange={(e) => updateCfgField('tahunAjaran', e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Fase Default
-              </label>
-              <input
-                type="text"
-                value={cfgForm.faseDefault}
-                onChange={(e) => updateCfgField('faseDefault', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Semester Aktif
+                </label>
+                <select
+                  value={cfgForm.semester}
+                  onChange={(e) =>
+                    updateCfgField(
+                      'semester',
+                      e.target.value as 'Ganjil' | 'Genap',
+                    )
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="Ganjil">Ganjil</option>
+                  <option value="Genap">Genap</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nama Kepala Sekolah
-              </label>
-              <input
-                type="text"
-                value={cfgForm.kepalaSekolah}
-                onChange={(e) => updateCfgField('kepalaSekolah', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Fase Default
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.faseDefault}
+                  onChange={(e) => updateCfgField('faseDefault', e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                NIP Kepala Sekolah
-              </label>
-              <input
-                type="text"
-                value={cfgForm.nipKepalaSekolah ?? ''}
-                onChange={(e) =>
-                  updateCfgField('nipKepalaSekolah', e.target.value)
-                }
-                placeholder="196905141994121002"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+              <div className="hidden sm:block" />
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Waka Urusan Kurikulum
-              </label>
-              <input
-                type="text"
-                value={cfgForm.wakaKurikulum}
-                onChange={(e) => updateCfgField('wakaKurikulum', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nama Kepala Sekolah
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.kepalaSekolah}
+                  onChange={(e) => updateCfgField('kepalaSekolah', e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                NIP Waka Kurikulum
-              </label>
-              <input
-                type="text"
-                value={cfgForm.nipWakaKurikulum ?? ''}
-                onChange={(e) =>
-                  updateCfgField('nipWakaKurikulum', e.target.value)
-                }
-                placeholder="198904122019031004"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
-              />
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  NIP Kepala Sekolah
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.nipKepalaSekolah ?? ''}
+                  onChange={(e) =>
+                    updateCfgField('nipKepalaSekolah', e.target.value)
+                  }
+                  placeholder="196905141994121002"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Waka Urusan Kurikulum
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.wakaKurikulum}
+                  onChange={(e) => updateCfgField('wakaKurikulum', e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  NIP Waka Kurikulum
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.nipWakaKurikulum ?? ''}
+                  onChange={(e) =>
+                    updateCfgField('nipWakaKurikulum', e.target.value)
+                  }
+                  placeholder="198904122019031004"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+          <hr className="border-slate-200" />
+
+          {/* Bagian Kop Surat Resmi & Logo Instansi */}
+          <div className="space-y-4">
+            <div>
+              <h3 className="font-display text-base font-semibold text-slate-900">
+                Kop Surat Resmi & Logo Instansi
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Digunakan otomatis pada cetak Rapor PTS, Daftar Nilai, Leger, Jurnal Mengajar, Modul Ajar, dan Paket Soal (Word & PDF).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Baris Instansi 1 (Pemerintah Daerah / Yayasan)
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={cfgForm.kopInstansi1 ?? ''}
+                  onChange={(e) => updateCfgField('kopInstansi1', e.target.value)}
+                  placeholder="Contoh: PEMERINTAH KABUPATEN SIDOARJO"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Baris Instansi 2 (Dinas / Kementerian)
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={cfgForm.kopInstansi2 ?? ''}
+                  onChange={(e) => updateCfgField('kopInstansi2', e.target.value)}
+                  placeholder="Contoh: DINAS PENDIDIKAN DAN KEBUDAYAAN"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Alamat Lengkap Sekolah (untuk Kop Surat)
+                </label>
+                <input
+                  type="text"
+                  maxLength={220}
+                  value={cfgForm.kopAlamat ?? ''}
+                  onChange={(e) => updateCfgField('kopAlamat', e.target.value)}
+                  placeholder="Contoh: Jl. Pendidikan No. 10, Kec. Taman, Kab. Sidoarjo 61257"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Kontak Kop Surat (Telepon, Email, Laman / Kode Pos)
+                </label>
+                <input
+                  type="text"
+                  maxLength={180}
+                  value={cfgForm.kopKontak ?? ''}
+                  onChange={(e) => updateCfgField('kopKontak', e.target.value)}
+                  placeholder="Contoh: Telp. (031) 8921234 · Email: info@smpn1.sch.id · Laman: smpn1.sch.id"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+            </div>
+
+            {/* Unggah Logo Dinas & Logo Sekolah */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Logo Dinas (Kiri) */}
+              <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">
+                      Logo Dinas / Kabupaten (Kiri)
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      PNG transparan, JPG, WebP, atau SVG (otomatis dikompresi).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3.5">
+                  <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    {isValidLogoDataUrl(cfgForm.logoDinasDataUrl) ? (
+                      <img
+                        src={cfgForm.logoDinasDataUrl}
+                        alt="Logo Dinas"
+                        className="max-w-full max-h-full object-contain p-1"
+                      />
+                    ) : (
+                      <ImagePlus className="w-6 h-6 text-slate-300" />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={logoDinasInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={(e) => void handleLogoFileChange('dinas', e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingLogoSlot === 'dinas'}
+                      onClick={() => logoDinasInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-white border border-teal-300 rounded-lg hover:bg-teal-50 disabled:opacity-60"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingLogoSlot === 'dinas'
+                          ? 'Memproses...'
+                          : isValidLogoDataUrl(cfgForm.logoDinasDataUrl)
+                            ? 'Ganti Logo'
+                            : 'Unggah Logo'}
+                      </span>
+                    </button>
+
+                    {isValidLogoDataUrl(cfgForm.logoDinasDataUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => updateCfgField('logoDinasDataUrl', '')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Logo Sekolah (Kanan) */}
+              <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">
+                      Logo Sekolah (Kanan)
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      PNG transparan, JPG, WebP, atau SVG (otomatis dikompresi).
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3.5">
+                  <div className="w-16 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    {isValidLogoDataUrl(cfgForm.logoSekolahDataUrl) ? (
+                      <img
+                        src={cfgForm.logoSekolahDataUrl}
+                        alt="Logo Sekolah"
+                        className="max-w-full max-h-full object-contain p-1"
+                      />
+                    ) : (
+                      <ImagePlus className="w-6 h-6 text-slate-300" />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={logoSekolahInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={(e) => void handleLogoFileChange('sekolah', e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingLogoSlot === 'sekolah'}
+                      onClick={() => logoSekolahInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-white border border-teal-300 rounded-lg hover:bg-teal-50 disabled:opacity-60"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingLogoSlot === 'sekolah'
+                          ? 'Memproses...'
+                          : isValidLogoDataUrl(cfgForm.logoSekolahDataUrl)
+                            ? 'Ganti Logo'
+                            : 'Unggah Logo'}
+                      </span>
+                    </button>
+
+                    {isValidLogoDataUrl(cfgForm.logoSekolahDataUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => updateCfgField('logoSekolahDataUrl', '')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pratinjau Langsung Kop Surat Resmi */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-slate-700">
+                Pratinjau Kop Surat Resmi
+              </p>
+              <div className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 shadow-2xs">
+                <KopSuratHeader config={cfgForm} className="!mb-0" />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
             <span className="text-xs text-slate-500">
               {savingCfg
-                ? 'Menyimpan perubahan profil sekolah...'
+                ? 'Menyimpan perubahan profil & kop surat sekolah...'
                 : cfgDirty
                   ? 'Perubahan belum tersimpan (otomatis menyimpan...)'
-                  : 'Semua perubahan profil sekolah tersimpan otomatis'}
+                  : 'Semua perubahan profil & kop surat tersimpan otomatis'}
             </span>
             <button
               type="submit"

@@ -63,6 +63,7 @@ import {
   saveBankTpToStorage,
   saveGeneratedTpItemsToBank,
 } from '../utils/tpBankStorage.ts';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
@@ -1039,18 +1040,11 @@ export function JurnalGuruView({
   const journalPrintContent = (
     <div className="bg-white text-black">
       {/* Kop Surat Sekolah */}
-      <div className="border-b-4 border-double border-black pb-2 mb-3 text-center">
-        <p className="text-[11px] font-bold uppercase tracking-wider">
-          Pemerintah Kabupaten · Dinas Pendidikan
-        </p>
-        <h1 className="text-base font-bold uppercase tracking-wide">
-          {db.config.namaSekolah}
-        </h1>
-        <p className="text-[11px]">
-          {db.config.npsn ? `NPSN: ${db.config.npsn} · ` : ''}
-          {db.config.kota || 'Indonesia'} · Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester}
-        </p>
-      </div>
+      <KopSuratHeader
+        config={db.config}
+        compact
+        extraLine={`Tahun Ajaran ${db.config.tahunAjaran} · Semester ${db.config.semester}`}
+      />
 
       <div className="text-center mb-3">
         <h2 className="text-sm font-bold uppercase underline">

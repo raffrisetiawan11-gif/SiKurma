@@ -7,6 +7,7 @@ import type {
   TeacherJournalEntry,
 } from '../types/curriculum.ts';
 import { formatNipLabel, formatPrintDateDMY } from './calculations.ts';
+import { drawKopSuratPdf } from './kopSuratHelper.ts';
 
 interface ExportJournalPdfParams {
   config: SchoolConfig;
@@ -74,31 +75,12 @@ export function exportJournalPDF({
   const monthLabel = filterMonth ? ` · Periode: ${formatMonthIndo(filterMonth)}` : '';
 
   // Kop Surat Sekolah
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
-  doc.text('PEMERINTAH KABUPATEN / DINAS PENDIDIKAN', pageWidth / 2, 11, {
-    align: 'center',
+  let y = drawKopSuratPdf(doc, config, {
+    marginX,
+    topY: 7,
+    compact: true,
+    extraLine: `Tahun Ajaran ${config.tahunAjaran} · Semester ${config.semester}`,
   });
-  doc.setFontSize(13);
-  doc.text(config.namaSekolah.toUpperCase(), pageWidth / 2, 16.5, {
-    align: 'center',
-  });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(51, 65, 85);
-  doc.text(
-    `${config.npsn ? `NPSN: ${config.npsn} · ` : ''}${config.kota || 'Indonesia'} · Tahun Ajaran ${config.tahunAjaran} · Semester ${config.semester}`,
-    pageWidth / 2,
-    21,
-    { align: 'center' },
-  );
-
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.7);
-  doc.line(marginX, 23.2, pageWidth - marginX, 23.2);
-  doc.setLineWidth(0.25);
-  doc.line(marginX, 24.2, pageWidth - marginX, 24.2);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
@@ -108,18 +90,20 @@ export function exportJournalPDF({
       ? `LAPORAN JURNAL HARIAN MENGAJAR BULANAN (${formatMonthIndo(filterMonth).toUpperCase()})`
       : 'LAPORAN JURNAL HARIAN MENGAJAR GURU',
     pageWidth / 2,
-    29.5,
+    y,
     { align: 'center' },
   );
+  y += 4.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.3);
   doc.setTextColor(51, 65, 85);
   doc.text(
     `Kelas: ${classLabel} · Mata Pelajaran: ${subjectLabel}${monthLabel} · Guru: ${signerName}${signerNip ? ` (${formatNipLabel(signerNip)})` : ''}`,
     marginX,
-    34.5,
+    y,
   );
+  y += 3;
 
   const headRow = [
     'No',
@@ -166,7 +150,7 @@ export function exportJournalPDF({
   });
 
   autoTable(doc, {
-    startY: 37,
+    startY: y,
     head: [headRow],
     body: bodyRows,
     margin: { left: marginX, right: marginX, bottom: 14 },

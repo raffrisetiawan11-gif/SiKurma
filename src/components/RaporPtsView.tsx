@@ -23,6 +23,7 @@ import {
   type StudentSubjectSummary,
 } from '../utils/calculations.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
 
 interface RaporPtsViewProps {
   db: DatabaseState;
@@ -926,19 +927,16 @@ function RaporPtsSheet({
   return (
     <article className="rapor-page-break bg-white border border-slate-200 rounded-xl p-4 sm:p-10 max-w-4xl mx-auto shadow-xs print:shadow-none print:border-none print:rounded-none print:p-0 print:max-w-none text-slate-900">
       {/* Official Header */}
-      <header className="text-center border-b-2 border-slate-900 pb-3.5 mb-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-600 print:text-slate-800">
-          {config.namaSekolah}
-          {config.npsn ? ` · NPSN ${config.npsn}` : ''}
-        </p>
-        <h2 className="font-display text-base sm:text-xl font-bold tracking-tight text-slate-900 mt-1">
+      <KopSuratHeader config={config} />
+      <div className="text-center mb-4">
+        <h2 className="font-display text-base sm:text-xl font-bold tracking-tight text-slate-900">
           LAPORAN HASIL BELAJAR TENGAH SEMESTER (PTS / STS)
         </h2>
         <p className="text-xs text-slate-600 mt-0.5">
           Kurikulum Merdeka · Tahun Ajaran {config.tahunAjaran} · Semester{' '}
           {config.semester}
         </p>
-      </header>
+      </div>
 
       {/* Student Identity Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 text-xs sm:text-sm mb-5">

@@ -14,6 +14,8 @@ import {
 } from 'docx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import type { SchoolConfig } from '../types/curriculum.ts';
+import { buildDocxKopSuratBlocks, drawKopSuratPdf } from './kopSuratHelper.ts';
 import type { GeneratedFullModulAjar } from './modulCurriculumData.ts';
 
 function sanitizeFileSlug(text: string): string {
@@ -130,8 +132,29 @@ function makeKeyValueTable(rows: Array<[string, string]>): Table {
   });
 }
 
-export async function exportFullModulAjarDocx(modul: GeneratedFullModulAjar): Promise<void> {
+function buildFallbackSchoolConfig(namaSekolah: string): SchoolConfig {
+  return {
+    namaSekolah: namaSekolah || 'Satuan Pendidikan',
+    npsn: '',
+    tahunAjaran: '',
+    semester: 'Ganjil',
+    faseDefault: 'Fase D',
+    kepalaSekolah: '',
+    wakaKurikulum: '',
+  };
+}
+
+export async function exportFullModulAjarDocx(
+  modul: GeneratedFullModulAjar,
+  config?: SchoolConfig,
+): Promise<void> {
   const { identitas, informasiUmum, komponenInti, lampiran } = modul;
+  const effectiveConfig: SchoolConfig = {
+    ...buildFallbackSchoolConfig(identitas.sekolah),
+    ...config,
+    namaSekolah: config?.namaSekolah || identitas.sekolah,
+  };
+  const kopBlocks = await buildDocxKopSuratBlocks(effectiveConfig);
 
   const dplRows: TableRow[] = [
     new TableRow({
@@ -253,6 +276,7 @@ export async function exportFullModulAjarDocx(modul: GeneratedFullModulAjar): Pr
   ];
 
   const children: Array<Paragraph | Table> = [
+    ...kopBlocks,
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 60 },
@@ -260,7 +284,7 @@ export async function exportFullModulAjarDocx(modul: GeneratedFullModulAjar): Pr
         new TextRun({
           text: 'MODUL AJAR KURIKULUM MERDEKA',
           bold: true,
-          size: 28,
+          size: 26,
           font: 'Calibri',
           color: '0F172A',
         }),
@@ -268,20 +292,7 @@ export async function exportFullModulAjarDocx(modul: GeneratedFullModulAjar): Pr
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 60 },
-      children: [
-        new TextRun({
-          text: identitas.sekolah.toUpperCase(),
-          bold: true,
-          size: 24,
-          font: 'Calibri',
-          color: '1E3A8A',
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 200 },
+      spacing: { after: 180 },
       children: [
         new TextRun({
           text: `${identitas.mapel} · ${identitas.kelasSem} · ${identitas.materi}`,
@@ -571,8 +582,16 @@ export async function exportFullModulAjarDocx(modul: GeneratedFullModulAjar): Pr
   URL.revokeObjectURL(url);
 }
 
-export function exportFullModulAjarPDF(modul: GeneratedFullModulAjar): void {
+export function exportFullModulAjarPDF(
+  modul: GeneratedFullModulAjar,
+  config?: SchoolConfig,
+): void {
   const { identitas, informasiUmum, komponenInti, lampiran } = modul;
+  const effectiveConfig: SchoolConfig = {
+    ...buildFallbackSchoolConfig(identitas.sekolah),
+    ...config,
+    namaSekolah: config?.namaSekolah || identitas.sekolah,
+  };
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -587,24 +606,26 @@ export function exportFullModulAjarPDF(modul: GeneratedFullModulAjar): void {
   const getLastY = (): number =>
     (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? 30;
 
-  // Kop / Header
+  // Kop / Header Resmi
+  let headerY = drawKopSuratPdf(doc, effectiveConfig, {
+    marginX,
+    topY: 8,
+  });
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
+  doc.setFontSize(11.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('MODUL AJAR KURIKULUM MERDEKA (FASE D)', pageWidth / 2, 14, { align: 'center' });
-  doc.setFontSize(11);
-  doc.text(identitas.sekolah.toUpperCase(), pageWidth / 2, 19.5, { align: 'center' });
+  doc.text('MODUL AJAR KURIKULUM MERDEKA (FASE D)', pageWidth / 2, headerY, { align: 'center' });
+  headerY += 4.5;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(51, 65, 85);
-  doc.text(`${identitas.mapel} · ${identitas.kelasSem}`, pageWidth / 2, 24.5, { align: 'center' });
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.6);
-  doc.line(marginX, 27, pageWidth - marginX, 27);
+  doc.text(`${identitas.mapel} · ${identitas.kelasSem}`, pageWidth / 2, headerY, { align: 'center' });
+  headerY += 4;
 
   // 1. INFORMASI UMUM
   autoTable(doc, {
-    startY: 30,
+    startY: headerY,
     head: [['1. INFORMASI UMUM', 'KETERANGAN']],
     body: [
       ['Satuan Pendidikan', identitas.sekolah],

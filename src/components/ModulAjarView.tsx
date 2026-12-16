@@ -54,6 +54,7 @@ import {
   loadBankTpFromStorage,
   removeBankTpItemFromStorage,
 } from '../utils/tpBankStorage.ts';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog } from './UiPrimitives.tsx';
 
@@ -544,7 +545,7 @@ export function ModulAjarView({
   const handleDownloadGeneratedWord = async () => {
     if (!generatedModul) return;
     try {
-      await exportFullModulAjarDocx(generatedModul);
+      await exportFullModulAjarDocx(generatedModul, db.config);
       onNotify('success', 'File Modul Ajar Word (.docx) berhasil diunduh.');
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Gagal mengunduh file Word.');
@@ -554,7 +555,7 @@ export function ModulAjarView({
   const handleDownloadGeneratedPdf = () => {
     if (!generatedModul) return;
     try {
-      exportFullModulAjarPDF(generatedModul);
+      exportFullModulAjarPDF(generatedModul, db.config);
       onNotify('success', 'File Modul Ajar PDF (.pdf) berhasil diunduh.');
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Gagal mengunduh file PDF.');
@@ -2132,14 +2133,17 @@ export function ModulAjarView({
       >
         {printPreviewModule && (
           <div className="space-y-4 text-slate-900 text-xs leading-relaxed">
-            <div className="text-center border-b-2 border-black pb-3">
+            <KopSuratHeader
+              config={db.config}
+              compact
+              extraLine={`Kelas ${printPreviewModule.tingkat} · Semester ${printPreviewModule.semester} · TA ${printPreviewModule.tahunAjaran}`}
+            />
+            <div className="text-center pb-2">
               <h1 className="text-base font-bold uppercase tracking-wide">
                 MODUL AJAR KURIKULUM MERDEKA ({printPreviewModule.fase.toUpperCase()})
               </h1>
-              <h2 className="text-sm font-bold uppercase mt-0.5">{db.config.namaSekolah}</h2>
-              <p className="text-[11px] text-slate-600">
-                Kelas {printPreviewModule.tingkat} · Semester {printPreviewModule.semester} · TA{' '}
-                {printPreviewModule.tahunAjaran}
+              <p className="text-xs font-semibold text-slate-700 mt-0.5">
+                {printPreviewModule.subjectNama} · {printPreviewModule.topikMateri}
               </p>
             </div>
             <p className="whitespace-pre-line">

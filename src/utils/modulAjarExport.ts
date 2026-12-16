@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { SchoolConfig, TeachingModule } from '../types/curriculum.ts';
 import { formatNipLabel, formatPrintDateDMY } from './calculations.ts';
+import { buildWordHtmlKopSurat, drawKopSuratPdf } from './kopSuratHelper.ts';
 
 function escapeHtml(text: string): string {
   return String(text ?? '')
@@ -30,32 +31,23 @@ export function exportModulAjarPDF(
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 14;
 
-  // Kop Sekolah
+  // Kop Sekolah Resmi
+  let y = drawKopSuratPdf(doc, config, {
+    marginX,
+    topY: 8,
+    extraLine: `Kelas ${modul.tingkat} · Semester ${modul.semester} · Tahun Ajaran ${modul.tahunAjaran}`,
+  });
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`MODUL AJAR KURIKULUM MERDEKA (FASE D)`, pageWidth / 2, 14, {
-    align: 'center',
-  });
   doc.setFontSize(11);
-  doc.text(config.namaSekolah.toUpperCase(), pageWidth / 2, 19.5, {
+  doc.setTextColor(15, 23, 42);
+  doc.text(`MODUL AJAR KURIKULUM MERDEKA (${modul.fase.toUpperCase()})`, pageWidth / 2, y, {
     align: 'center',
   });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(51, 65, 85);
-  doc.text(
-    `${config.npsn ? `NPSN ${config.npsn} · ` : ''}Kelas ${modul.tingkat} · Semester ${modul.semester} · Tahun Ajaran ${modul.tahunAjaran}`,
-    pageWidth / 2,
-    24.5,
-    { align: 'center' },
-  );
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.6);
-  doc.line(marginX, 27, pageWidth - marginX, 27);
+  y += 4;
 
   autoTable(doc, {
-    startY: 30,
+    startY: y,
     head: [['A. INFORMASI UMUM MODUL AJAR', 'KETERANGAN']],
     body: [
       ['Penyusun / Guru Mapel', `${modul.guruNama}${modul.guruNip ? ` (${formatNipLabel(modul.guruNip)})` : ''}`],
@@ -274,12 +266,11 @@ export function exportModulAjarWord(
 </style>
 </head>
 <body>
+  ${buildWordHtmlKopSurat(config, {
+    extraLine: `Kelas ${modul.tingkat} · Semester ${modul.semester} · Tahun Ajaran ${modul.tahunAjaran}`,
+  })}
   <h1>MODUL AJAR KURIKULUM MERDEKA (${escapeHtml(modul.fase.toUpperCase())})</h1>
-  <h2>${escapeHtml(config.namaSekolah)}</h2>
-  <div class="subhead">
-    ${config.npsn ? `NPSN: ${escapeHtml(config.npsn)} &middot; ` : ''}Kelas ${escapeHtml(modul.tingkat)} &middot; Semester ${escapeHtml(modul.semester)} &middot; Tahun Ajaran ${escapeHtml(modul.tahunAjaran)}
-  </div>
-  <hr class="kop" />
+  <div class="subhead">${escapeHtml(modul.subjectNama)} &middot; ${escapeHtml(modul.topikMateri)}</div>
 
   <h3>A. INFORMASI UMUM</h3>
   <table>

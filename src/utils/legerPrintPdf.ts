@@ -7,6 +7,7 @@ import type {
   Subject,
 } from '../types/curriculum.ts';
 import { formatNipLabel, formatPrintDateDMY } from './calculations.ts';
+import { drawKopSuratPdf } from './kopSuratHelper.ts';
 
 interface LegerPdfRow {
   student: Student;
@@ -53,34 +54,35 @@ export function exportLegerPDF({
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 10;
 
+  let y = drawKopSuratPdf(doc, config, {
+    marginX,
+    topY: 7,
+    compact: true,
+    extraLine: `Tahun Ajaran ${config.tahunAjaran} · Semester ${config.semester}`,
+  });
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
+  doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
   doc.text(
     scoreMode === 'pts'
       ? 'LEGER REKAPITULASI NILAI TENGAH SEMESTER (PTS / STS)'
       : 'LEGER REKAPITULASI NILAI KURIKULUM MERDEKA',
-    marginX,
-    13,
+    pageWidth / 2,
+    y,
+    { align: 'center' },
   );
+  y += 4.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(51, 65, 85);
-  doc.text(
-    `${config.namaSekolah}${config.npsn ? ` (NPSN ${config.npsn})` : ''} · Tahun Ajaran ${config.tahunAjaran} · Semester ${config.semester}`,
-    marginX,
-    18.5,
-  );
   doc.text(
     `Kelas: ${classroom.nama} (${classroom.fase}) · Wali Kelas: ${classroom.waliKelas}${classroom.nipWaliKelas ? ` (${formatNipLabel(classroom.nipWaliKelas)})` : ''}`,
     marginX,
-    23,
+    y,
   );
-
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.5);
-  doc.line(marginX, 25.5, pageWidth - marginX, 25.5);
+  y += 3;
 
   const headRow = [
     'No',
@@ -110,7 +112,7 @@ export function exportLegerPDF({
   ]);
 
   autoTable(doc, {
-    startY: 28,
+    startY: y,
     head: [headRow],
     body: bodyRows,
     margin: { left: marginX, right: marginX, bottom: 14 },

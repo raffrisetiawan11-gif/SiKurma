@@ -242,6 +242,36 @@
           "description": "PTS report issue date (YYYY-MM-DD).",
           "maxLength": 40
         },
+        "kopInstansi1": {
+          "type": "string",
+          "description": "Official letterhead top institution line (e.g. PEMERINTAH KABUPATEN/KOTA).",
+          "maxLength": 140
+        },
+        "kopInstansi2": {
+          "type": "string",
+          "description": "Official letterhead second institution line (e.g. DINAS PENDIDIKAN).",
+          "maxLength": 140
+        },
+        "kopAlamat": {
+          "type": "string",
+          "description": "Official letterhead school street address.",
+          "maxLength": 220
+        },
+        "kopKontak": {
+          "type": "string",
+          "description": "Official letterhead phone, email, and website line.",
+          "maxLength": 180
+        },
+        "logoDinasDataUrl": {
+          "type": "string",
+          "description": "Compressed Data URL for left agency logo (Logo Dinas).",
+          "maxLength": 180000
+        },
+        "logoSekolahDataUrl": {
+          "type": "string",
+          "description": "Compressed Data URL for right school logo (Logo Sekolah).",
+          "maxLength": 180000
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

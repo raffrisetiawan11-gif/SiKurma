@@ -89,6 +89,13 @@ function sanitizeId(raw: string, fallbackPrefix = 'id'): string {
   return cleaned.length > 0 ? cleaned : makeId(fallbackPrefix);
 }
 
+function sanitizeLogoDataUrl(raw: unknown): string {
+  const val = String(raw ?? '').trim();
+  if (!val) return '';
+  if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(val)) return '';
+  return val.length <= 180000 ? val : '';
+}
+
 function sanitizeConfig(cfg: SchoolConfig): Omit<SchoolConfig, never> {
   return {
     namaSekolah: (String(cfg.namaSekolah ?? 'Sekolah').trim().slice(0, 120) || 'Sekolah'),
@@ -102,6 +109,12 @@ function sanitizeConfig(cfg: SchoolConfig): Omit<SchoolConfig, never> {
     nipWakaKurikulum: String(cfg.nipWakaKurikulum ?? '').trim().slice(0, 40),
     kota: String(cfg.kota ?? '').trim().slice(0, 80),
     tanggalRaporPts: String(cfg.tanggalRaporPts ?? '').trim().slice(0, 40),
+    kopInstansi1: String(cfg.kopInstansi1 ?? '').trim().slice(0, 140),
+    kopInstansi2: String(cfg.kopInstansi2 ?? '').trim().slice(0, 140),
+    kopAlamat: String(cfg.kopAlamat ?? '').trim().slice(0, 220),
+    kopKontak: String(cfg.kopKontak ?? '').trim().slice(0, 180),
+    logoDinasDataUrl: sanitizeLogoDataUrl(cfg.logoDinasDataUrl),
+    logoSekolahDataUrl: sanitizeLogoDataUrl(cfg.logoSekolahDataUrl),
   };
 }
 
@@ -1280,6 +1293,12 @@ export function subscribeSchoolState(params: {
             nipWakaKurikulum: String(d.nipWakaKurikulum ?? ''),
             kota: String(d.kota ?? ''),
             tanggalRaporPts: String(d.tanggalRaporPts ?? ''),
+            kopInstansi1: String(d.kopInstansi1 ?? ''),
+            kopInstansi2: String(d.kopInstansi2 ?? ''),
+            kopAlamat: String(d.kopAlamat ?? ''),
+            kopKontak: String(d.kopKontak ?? ''),
+            logoDinasDataUrl: sanitizeLogoDataUrl(d.logoDinasDataUrl),
+            logoSekolahDataUrl: sanitizeLogoDataUrl(d.logoSekolahDataUrl),
           };
           emitState();
         }

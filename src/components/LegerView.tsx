@@ -10,6 +10,7 @@ import {
 import { exportLegerXLSX } from '../utils/gradeExcel.ts';
 import { exportLegerPDF } from '../utils/legerPrintPdf.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 
 interface LegerViewProps {
@@ -743,16 +744,16 @@ export function LegerView({
         onDownloadPdf={handleExportLegerPDF}
       >
         <div className="bg-white text-black">
-          <div className="border-b-2 border-black pb-2 mb-3">
-            <h2 className="text-base font-bold uppercase">
+          <KopSuratHeader config={db.config} compact />
+          <div className="pb-2 mb-3 text-center">
+            <h2 className="text-sm sm:text-base font-bold uppercase">
               {scoreMode === 'pts'
                 ? 'LEGER REKAPITULASI NILAI TENGAH SEMESTER (PTS / STS)'
                 : 'LEGER REKAPITULASI NILAI KURIKULUM MERDEKA'}
             </h2>
-            <p className="text-xs mt-1">
-              {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester{' '}
-              {db.config.semester} · Kelas {currentClass.nama} · Wali Kelas:{' '}
-              {currentClass.waliKelas}
+            <p className="text-xs mt-1 text-slate-700">
+              Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester} · Kelas{' '}
+              {currentClass.nama} · Wali Kelas: {currentClass.waliKelas}
               {currentClass.nipWaliKelas
                 ? ` (${formatNipLabel(currentClass.nipWaliKelas)})`
                 : ''}

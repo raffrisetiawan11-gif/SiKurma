@@ -15,6 +15,8 @@ import {
 } from 'docx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import type { SchoolConfig } from '../types/curriculum.ts';
+import { buildDocxKopSuratBlocks, drawKopSuratPdf } from './kopSuratHelper.ts';
 import type { GeneratedExamPackage } from './soalCurriculumData.ts';
 
 function sanitizeFileSlug(text: string): string {
@@ -115,27 +117,33 @@ function makeTextCell(text: string, widthPercent: number, bold = false): TableCe
   });
 }
 
+function buildFallbackSchoolConfig(namaSekolah: string): SchoolConfig {
+  return {
+    namaSekolah: namaSekolah || 'Satuan Pendidikan',
+    npsn: '',
+    tahunAjaran: '',
+    semester: 'Ganjil',
+    faseDefault: 'Fase D',
+    kepalaSekolah: '',
+    wakaKurikulum: '',
+  };
+}
+
 export async function exportExamPackageDocx(
   pkg: GeneratedExamPackage,
-  options?: { studentOnly?: boolean },
+  options?: { studentOnly?: boolean; config?: SchoolConfig },
 ): Promise<void> {
   const studentOnly = Boolean(options?.studentOnly);
   const { identitas, judulUjian, petunjukUmum, kisiKisi, daftarSoal, rubrikPenilaian } = pkg;
+  const effectiveConfig: SchoolConfig = {
+    ...buildFallbackSchoolConfig(identitas.sekolah),
+    ...options?.config,
+    namaSekolah: options?.config?.namaSekolah || identitas.sekolah,
+  };
+  const kopBlocks = await buildDocxKopSuratBlocks(effectiveConfig);
 
   const docChildren: Array<Paragraph | Table> = [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 40 },
-      children: [
-        new TextRun({
-          text: (identitas.sekolah || 'SMP NEGERI').toUpperCase(),
-          bold: true,
-          size: 26,
-          font: 'Calibri',
-          color: '0F172A',
-        }),
-      ],
-    }),
+    ...kopBlocks,
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 60 },
@@ -151,7 +159,7 @@ export async function exportExamPackageDocx(
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 180 },
+      spacing: { after: 160 },
       children: [
         new TextRun({
           text: `Tahun Ajaran ${identitas.tahunAjaran}  ·  ${identitas.kelasSem}  ·  Alokasi Waktu: ${identitas.alokasiWaktu}`,
@@ -526,17 +534,22 @@ export async function exportExamPackageDocx(
 
 export function exportExamPackagePdf(
   pkg: GeneratedExamPackage,
-  options?: { studentOnly?: boolean },
+  options?: { studentOnly?: boolean; config?: SchoolConfig },
 ): void {
   const studentOnly = Boolean(options?.studentOnly);
   const { identitas, judulUjian, petunjukUmum, kisiKisi, daftarSoal, rubrikPenilaian } = pkg;
+  const effectiveConfig: SchoolConfig = {
+    ...buildFallbackSchoolConfig(identitas.sekolah),
+    ...options?.config,
+    namaSekolah: options?.config?.namaSekolah || identitas.sekolah,
+  };
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 14;
   const contentWidth = pageWidth - marginX * 2;
-  let y = 16;
+  let y = drawKopSuratPdf(doc, effectiveConfig, { marginX, topY: 8 });
 
   const ensureSpace = (needed: number) => {
     if (y + needed > pageHeight - 16) {
@@ -560,11 +573,6 @@ export function exportExamPackagePdf(
   };
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(15, 23, 42);
-  doc.text((identitas.sekolah || 'SMP NEGERI').toUpperCase(), pageWidth / 2, y, { align: 'center' });
-  y += 5.5;
-
   doc.setFontSize(11);
   doc.setTextColor(15, 118, 110);
   const titleLines = doc.splitTextToSize(

@@ -210,7 +210,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'namaSekolah', 'npsn', 'tahunAjaran', 'semester', 'faseDefault',
           'kepalaSekolah', 'nipKepalaSekolah', 'wakaKurikulum', 'nipWakaKurikulum',
-          'kota', 'tanggalRaporPts', 'updatedAt'
+          'kota', 'tanggalRaporPts', 'kopInstansi1', 'kopInstansi2', 'kopAlamat',
+          'kopKontak', 'logoDinasDataUrl', 'logoSekolahDataUrl', 'updatedAt'
         ]) &&
         data.namaSekolah is string && data.namaSekolah.size() >= 1 && data.namaSekolah.size() <= 120 &&
         data.npsn is string && data.npsn.size() <= 30 &&
@@ -223,6 +224,12 @@ service cloud.firestore {
         data.nipWakaKurikulum is string && data.nipWakaKurikulum.size() <= 40 &&
         data.kota is string && data.kota.size() <= 80 &&
         data.tanggalRaporPts is string && data.tanggalRaporPts.size() <= 40 &&
+        (!('kopInstansi1' in data) || (data.kopInstansi1 is string && data.kopInstansi1.size() <= 140)) &&
+        (!('kopInstansi2' in data) || (data.kopInstansi2 is string && data.kopInstansi2.size() <= 140)) &&
+        (!('kopAlamat' in data) || (data.kopAlamat is string && data.kopAlamat.size() <= 220)) &&
+        (!('kopKontak' in data) || (data.kopKontak is string && data.kopKontak.size() <= 180)) &&
+        (!('logoDinasDataUrl' in data) || (data.logoDinasDataUrl is string && data.logoDinasDataUrl.size() <= 180000)) &&
+        (!('logoSekolahDataUrl' in data) || (data.logoSekolahDataUrl is string && data.logoSekolahDataUrl.size() <= 180000)) &&
         data.updatedAt is timestamp;
     }
 
@@ -553,7 +560,8 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'namaSekolah', 'npsn', 'tahunAjaran', 'semester', 'faseDefault',
           'kepalaSekolah', 'nipKepalaSekolah', 'wakaKurikulum', 'nipWakaKurikulum',
-          'kota', 'tanggalRaporPts', 'updatedAt'
+          'kota', 'tanggalRaporPts', 'kopInstansi1', 'kopInstansi2', 'kopAlamat',
+          'kopKontak', 'logoDinasDataUrl', 'logoSekolahDataUrl', 'updatedAt'
         ]);
       allow delete: if false;
     }

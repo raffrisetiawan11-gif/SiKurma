@@ -32,6 +32,12 @@ export interface SchoolConfig {
   nipWakaKurikulum?: string;
   kota?: string;
   tanggalRaporPts?: string;
+  kopInstansi1?: string;
+  kopInstansi2?: string;
+  kopAlamat?: string;
+  kopKontak?: string;
+  logoDinasDataUrl?: string;
+  logoSekolahDataUrl?: string;
 }
 
 export interface Classroom {

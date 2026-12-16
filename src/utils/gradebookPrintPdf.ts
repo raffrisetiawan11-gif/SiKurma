@@ -12,6 +12,7 @@ import {
   formatPrintDateDMY,
   type StudentSubjectSummary,
 } from './calculations.ts';
+import { drawKopSuratPdf } from './kopSuratHelper.ts';
 
 interface ExportGradebookPdfParams {
   config: SchoolConfig;
@@ -46,33 +47,34 @@ export function exportGradebookPDF({
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 12;
 
-  // Header
+  // Header & Kop Surat
+  let y = drawKopSuratPdf(doc, config, {
+    marginX,
+    topY: 7,
+    compact: true,
+    extraLine: `Tahun Ajaran ${config.tahunAjaran} · Semester ${config.semester}`,
+  });
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
+  doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
   doc.text(
     'DAFTAR NILAI FORMATIF & SUMATIF KURIKULUM MERDEKA',
-    marginX,
-    14,
+    pageWidth / 2,
+    y,
+    { align: 'center' },
   );
+  y += 4.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(51, 65, 85);
-  doc.text(
-    `${config.namaSekolah}${config.npsn ? ` (NPSN ${config.npsn})` : ''} · Tahun Ajaran ${config.tahunAjaran} · Semester ${config.semester}`,
-    marginX,
-    19.5,
-  );
   doc.text(
     `Kelas: ${classroom.nama} (${classroom.fase}) · Mapel: ${subject.nama} · Guru: ${subject.guruPengampu} (${formatNipLabel(subject.nipGuru)}) · KKTP: ${subject.kktp} · Bobot: F ${subject.bobotFormatif}% / LM ${subject.bobotSumatifLM}% / PTS ${subject.bobotSumatifTengah ?? 0}% / SAS ${subject.bobotSumatifAkhir}%`,
     marginX,
-    24,
+    y,
   );
-
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.5);
-  doc.line(marginX, 26.5, pageWidth - marginX, 26.5);
+  y += 3;
 
   // Table Headers
   const headRow = [
@@ -150,7 +152,7 @@ export function exportGradebookPDF({
   }
 
   autoTable(doc, {
-    startY: 29,
+    startY: y,
     head: [headRow],
     body: bodyRows,
     margin: { left: marginX, right: marginX, bottom: 14 },

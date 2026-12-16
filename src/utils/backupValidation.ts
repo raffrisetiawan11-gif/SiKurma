@@ -58,6 +58,22 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
     tanggalRaporPts: rawCfg.tanggalRaporPts
       ? String(rawCfg.tanggalRaporPts).trim().slice(0, 40)
       : undefined,
+    kopInstansi1: rawCfg.kopInstansi1 ? String(rawCfg.kopInstansi1).trim().slice(0, 140) : '',
+    kopInstansi2: rawCfg.kopInstansi2 ? String(rawCfg.kopInstansi2).trim().slice(0, 140) : '',
+    kopAlamat: rawCfg.kopAlamat ? String(rawCfg.kopAlamat).trim().slice(0, 220) : '',
+    kopKontak: rawCfg.kopKontak ? String(rawCfg.kopKontak).trim().slice(0, 180) : '',
+    logoDinasDataUrl:
+      typeof rawCfg.logoDinasDataUrl === 'string' &&
+      /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawCfg.logoDinasDataUrl.trim()) &&
+      rawCfg.logoDinasDataUrl.trim().length <= 180000
+        ? rawCfg.logoDinasDataUrl.trim()
+        : '',
+    logoSekolahDataUrl:
+      typeof rawCfg.logoSekolahDataUrl === 'string' &&
+      /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawCfg.logoSekolahDataUrl.trim()) &&
+      rawCfg.logoSekolahDataUrl.trim().length <= 180000
+        ? rawCfg.logoSekolahDataUrl.trim()
+        : '',
   };
 
   const classes: Classroom[] = raw.classes.map((item, idx) => {

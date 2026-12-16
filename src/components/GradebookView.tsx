@@ -46,6 +46,7 @@ import {
   normalizeTingkatDigit,
 } from '../utils/tpBankStorage.ts';
 import { GradeImportModal } from './GradeImportModal.tsx';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
 
@@ -959,14 +960,15 @@ export function GradebookView({
 
   const gradebookPrintContent = (
     <div className="bg-white text-black">
-      <div className="border-b-2 border-slate-900 pb-3 mb-4">
-        <h2 className="text-base font-bold text-slate-900">
+      <KopSuratHeader config={db.config} compact />
+      <div className="pb-2.5 mb-3 text-center">
+        <h2 className="text-sm sm:text-base font-bold text-slate-900">
           DAFTAR NILAI FORMATIF &amp; SUMATIF KURIKULUM MERDEKA
         </h2>
         <p className="text-xs text-slate-700 mt-1">
-          {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester{' '}
-          {db.config.semester} · Kelas {currentClass.nama} · Mata Pelajaran:{' '}
-          {currentSubject.nama} · Guru Pengampu: {effectiveTeacherName}
+          Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester} · Kelas{' '}
+          {currentClass.nama} · Mata Pelajaran: {currentSubject.nama} · Guru Pengampu:{' '}
+          {effectiveTeacherName}
           {effectiveTeacherNip ? ` (${formatNipLabel(effectiveTeacherNip)})` : ''}
         </p>
       </div>

@@ -635,6 +635,36 @@ app.put('/api/config', requireAuth, requireKurikulum, (req, res) => {
       payload.tanggalRaporPts !== undefined
         ? String(payload.tanggalRaporPts).trim().slice(0, 40)
         : db.config.tanggalRaporPts,
+    kopInstansi1:
+      payload.kopInstansi1 !== undefined
+        ? String(payload.kopInstansi1).trim().slice(0, 140)
+        : db.config.kopInstansi1 ?? '',
+    kopInstansi2:
+      payload.kopInstansi2 !== undefined
+        ? String(payload.kopInstansi2).trim().slice(0, 140)
+        : db.config.kopInstansi2 ?? '',
+    kopAlamat:
+      payload.kopAlamat !== undefined
+        ? String(payload.kopAlamat).trim().slice(0, 220)
+        : db.config.kopAlamat ?? '',
+    kopKontak:
+      payload.kopKontak !== undefined
+        ? String(payload.kopKontak).trim().slice(0, 180)
+        : db.config.kopKontak ?? '',
+    logoDinasDataUrl:
+      payload.logoDinasDataUrl !== undefined
+        ? (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(String(payload.logoDinasDataUrl).trim()) &&
+          String(payload.logoDinasDataUrl).trim().length <= 180000
+            ? String(payload.logoDinasDataUrl).trim()
+            : '')
+        : db.config.logoDinasDataUrl ?? '',
+    logoSekolahDataUrl:
+      payload.logoSekolahDataUrl !== undefined
+        ? (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(String(payload.logoSekolahDataUrl).trim()) &&
+          String(payload.logoSekolahDataUrl).trim().length <= 180000
+            ? String(payload.logoSekolahDataUrl).trim()
+            : '')
+        : db.config.logoSekolahDataUrl ?? '',
   };
   saveDatabase(db);
   res.json(db.config);
