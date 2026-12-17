@@ -85,18 +85,23 @@ export function ProtaPromesView({
   onDeletePlan,
   onNotify,
 }: ProtaPromesViewProps) {
-  const allowedSubjects = useMemo(
+  const assignedSubjects = useMemo(
     () => getAllowedSubjectsForUser(currentUser, db.subjects),
     [currentUser, db.subjects],
   );
 
+  const selectableSubjects = db.subjects;
+
+  const otherSchoolSubjects = useMemo(() => {
+    const assignedSet = new Set(assignedSubjects.map((s) => s.id));
+    return selectableSubjects.filter((s) => !assignedSet.has(s.id));
+  }, [assignedSubjects, selectableSubjects]);
+
   const activeSubject = useMemo(() => {
-    const matched =
-      allowedSubjects.find((s) => s.id === selectedSubjectId) ??
-      allowedSubjects[0];
-    if (matched) return matched;
-    return currentUser.role === 'kurikulum' ? db.subjects[0] : undefined;
-  }, [allowedSubjects, selectedSubjectId, currentUser.role, db.subjects]);
+    const fromAll = selectableSubjects.find((s) => s.id === selectedSubjectId);
+    if (fromAll) return fromAll;
+    return assignedSubjects[0] ?? selectableSubjects[0];
+  }, [selectableSubjects, assignedSubjects, selectedSubjectId]);
 
   const [tingkat, setTingkat] = useState<'7' | '8' | '9'>('7');
   const [subTab, setSubTab] = useState<SubTab>('pekan_efektif');
@@ -109,9 +114,9 @@ export function ProtaPromesView({
   const savedPlans = useMemo(() => {
     const all = db.protaPromesPlans ?? [];
     if (roleMode === 'kurikulum' && currentUser.role === 'kurikulum') return all;
-    const allowedIds = new Set(allowedSubjects.map((s) => s.id));
-    return all.filter((p) => allowedIds.has(p.subjectId) || p.guruUid === currentUser.id);
-  }, [db.protaPromesPlans, roleMode, currentUser.role, currentUser.id, allowedSubjects]);
+    const assignedIds = new Set(assignedSubjects.map((s) => s.id));
+    return all.filter((p) => assignedIds.has(p.subjectId) || p.guruUid === currentUser.id);
+  }, [db.protaPromesPlans, roleMode, currentUser.role, currentUser.id, assignedSubjects]);
 
   const masterTeachers = useMemo(() => buildMasterTeacherOptions(db), [db]);
 
@@ -180,10 +185,7 @@ export function ProtaPromesView({
 
   const makeInitialDraft = (subjectId: string, grade: '7' | '8' | '9') => {
     const sub =
-      allowedSubjects.find((s) => s.id === subjectId) ??
-      (currentUser.role === 'kurikulum'
-        ? db.subjects.find((s) => s.id === subjectId)
-        : undefined) ??
+      selectableSubjects.find((s) => s.id === subjectId) ??
       activeSubject;
     if (!sub) return null;
 
@@ -278,7 +280,7 @@ export function ProtaPromesView({
     }
   };
 
-  // Sync initial draft when subjects become ready or allowedSubjects changes
+  // Sync initial draft when subjects become ready or catalog changes
   useEffect(() => {
     if (!activeSubject) {
       if (draft !== null) {
@@ -288,11 +290,9 @@ export function ProtaPromesView({
       }
       return;
     }
-    const isDraftSubjectAllowed =
-      draft &&
-      (currentUser.role === 'kurikulum' ||
-        allowedSubjects.some((s) => s.id === draft.subjectId));
-    if (!draft || !isDraftSubjectAllowed) {
+    const isDraftSubjectValid =
+      draft && selectableSubjects.some((s) => s.id === draft.subjectId);
+    if (!draft || !isDraftSubjectValid) {
       const built = makeInitialDraft(activeSubject.id, tingkat);
       if (built) {
         setEditingPlanId(built.editingId);
@@ -301,7 +301,7 @@ export function ProtaPromesView({
         setDirty(false);
       }
     }
-  }, [activeSubject, allowedSubjects, currentUser.role, draft, tingkat]);
+  }, [activeSubject, selectableSubjects, draft, tingkat]);
 
   const cpSpec = useMemo(
     () => getSubjectCpSpec(draft?.subjectNama || activeSubject?.nama || ''),
@@ -908,11 +908,32 @@ export function ProtaPromesView({
               onChange={(e) => handleSelectSubjectOrGrade(e.target.value, tingkat)}
               className="w-full px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-500"
             >
-              {allowedSubjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nama} ({s.kode})
-                </option>
-              ))}
+              {currentUser.role === 'guru' &&
+              assignedSubjects.length > 0 &&
+              otherSchoolSubjects.length > 0 ? (
+                <>
+                  <optgroup label={`Mapel Tugas Anda (${assignedSubjects.length})`}>
+                    {assignedSubjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nama} ({s.kode})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`Semua Mapel Sekolah (${otherSchoolSubjects.length})`}>
+                    {otherSchoolSubjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nama} ({s.kode})
+                      </option>
+                    ))}
+                  </optgroup>
+                </>
+              ) : (
+                selectableSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nama} ({s.kode})
+                  </option>
+                ))
+              )}
             </select>
           </label>
 

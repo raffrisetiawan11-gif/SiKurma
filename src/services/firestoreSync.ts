@@ -1549,6 +1549,7 @@ export function subscribeSchoolState(params: {
     if (role === 'kurikulum') {
       desiredKeys.add('ALL');
     } else {
+      desiredKeys.add('MINE');
       for (const sid of assignedSubjectIds.slice(0, 50)) {
         if (sid) desiredKeys.add(`SUB:${sid}`);
       }
@@ -1567,11 +1568,17 @@ export function subscribeSchoolState(params: {
       const q =
         key === 'ALL'
           ? query(collection(db, 'protaPromesPlans'), limit(150))
-          : query(
-              collection(db, 'protaPromesPlans'),
-              where('subjectId', '==', key.slice(4)),
-              limit(60),
-            );
+          : key === 'MINE'
+            ? query(
+                collection(db, 'protaPromesPlans'),
+                where('guruUid', '==', currentUser.id),
+                limit(80),
+              )
+            : query(
+                collection(db, 'protaPromesPlans'),
+                where('subjectId', '==', key.slice(4)),
+                limit(60),
+              );
       const unsub = onSnapshot(
         q,
         (snap) => {

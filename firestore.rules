@@ -941,14 +941,13 @@ service cloud.firestore {
         resource.data.guruUid == request.auth.uid ||
         resource.data.subjectId in myInviteData().subjectIds
       );
-      allow create: if isVerifiedUser() &&
+      allow create: if isActiveStaff() &&
         isValidId(planId) &&
         isValidProtaPromesPlan(incoming(), planId) &&
         incoming().guruUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        isGuruOfSubject(incoming().subjectId);
-      allow update: if isVerifiedUser() &&
+        incoming().updatedAt == request.time;
+      allow update: if isActiveStaff() &&
         isValidId(planId) &&
         isValidProtaPromesPlan(incoming(), planId) &&
         incoming().id == existing().id &&
@@ -962,20 +961,15 @@ service cloud.firestore {
         ]) &&
         (
           isAdmin() ||
-          (isActiveStaff() && myInviteData().role == 'kurikulum') ||
-          (
-            existing().guruUid == request.auth.uid &&
-            isGuruOfSubject(existing().subjectId) &&
-            isGuruOfSubject(incoming().subjectId)
-          )
+          myInviteData().role == 'kurikulum' ||
+          existing().guruUid == request.auth.uid
         );
       allow delete: if isValidId(planId) && (
         isAdmin() ||
         (isActiveStaff() && myInviteData().role == 'kurikulum') ||
         (
           isActiveStaff() &&
-          existing().guruUid == request.auth.uid &&
-          isGuruOfSubject(existing().subjectId)
+          existing().guruUid == request.auth.uid
         )
       );
     }
