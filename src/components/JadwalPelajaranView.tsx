@@ -134,10 +134,16 @@ export function JadwalPelajaranView({
   }, [orderedClasses, loadsClassId, activeClassId]);
 
   useEffect(() => {
-    if (!canEdit && (innerTab === 'time_settings' || innerTab === 'loads_teachers')) {
-      setInnerTab('schedule_grid');
+    if (!canEdit) {
+      if (innerTab === 'time_settings' || innerTab === 'loads_teachers') {
+        setInnerTab('schedule_grid');
+      }
+      setCellModal(null);
+      setClearConfirmOpen(false);
     }
   }, [canEdit, innerTab]);
+
+  const hasPublishedSchedule = Boolean(db.timetable && draft.slots.length > 0);
 
   useEffect(() => {
     if (!draft.days.includes(matrixDay) && draft.days.length > 0) {
@@ -150,14 +156,22 @@ export function JadwalPelajaranView({
 
   const analysis = useMemo(() => analyzeTimetable(draft, db), [draft, db]);
 
+  const visibleTeachers = useMemo(
+    () =>
+      canEdit
+        ? analysis.teacherWorkloads
+        : analysis.teacherWorkloads.filter((t) => t.scheduledJp > 0),
+    [canEdit, analysis.teacherWorkloads],
+  );
+
   useEffect(() => {
-    if (analysis.teacherWorkloads.length === 0) return;
-    if (!analysis.teacherWorkloads.some((t) => t.teacherKey === selectedTeacherKey)) {
+    if (visibleTeachers.length === 0) return;
+    if (!visibleTeachers.some((t) => t.teacherKey === selectedTeacherKey)) {
       const ownKey = normalizeTeacherName(currentUser.nama);
-      const matchOwn = analysis.teacherWorkloads.find((t) => t.teacherKey === ownKey);
-      setSelectedTeacherKey(matchOwn?.teacherKey ?? analysis.teacherWorkloads[0].teacherKey);
+      const matchOwn = visibleTeachers.find((t) => t.teacherKey === ownKey);
+      setSelectedTeacherKey(matchOwn?.teacherKey ?? visibleTeachers[0].teacherKey);
     }
-  }, [analysis.teacherWorkloads, selectedTeacherKey, currentUser.nama]);
+  }, [visibleTeachers, selectedTeacherKey, currentUser.nama]);
 
   const subjectPaletteMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -311,11 +325,13 @@ export function JadwalPelajaranView({
   const [printPreviewMode, setPrintPreviewMode] = useState<'class' | 'teacher' | null>(null);
 
   const updateDraft = (updater: (prev: SchoolTimetable) => SchoolTimetable) => {
+    if (!canEdit) return;
     setDraft((prev) => updater(prev));
     setIsDirty(true);
   };
 
   const handleGenerateSchedule = (preserveLocked: boolean) => {
+    if (!canEdit) return;
     if (orderedClasses.length === 0 || db.subjects.length === 0) {
       onNotify('error', 'Pastikan data kelas dan mata pelajaran sudah terisi di Master Data.');
       return;
@@ -360,6 +376,7 @@ export function JadwalPelajaranView({
   };
 
   const handleSaveToCloud = async () => {
+    if (!canEdit) return;
     setSaving(true);
     try {
       await onSaveTimetable(draft);
@@ -691,8 +708,8 @@ export function JadwalPelajaranView({
 
   const selectedClass = orderedClasses.find((c) => c.id === activeClassId);
   const selectedTeacher =
-    analysis.teacherWorkloads.find((t) => t.teacherKey === selectedTeacherKey) ??
-    analysis.teacherWorkloads[0];
+    visibleTeachers.find((t) => t.teacherKey === selectedTeacherKey) ??
+    visibleTeachers[0];
   const loadsClass = orderedClasses.find((c) => c.id === loadsClassId);
 
   const loadsForActiveClass = useMemo(() => {
@@ -905,13 +922,15 @@ export function JadwalPelajaranView({
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="space-y-1 min-w-0">
               <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Jadwal Pelajaran Anti-Bentrok
+                {canEdit ? 'Jadwal Pelajaran Anti-Bentrok' : 'Jadwal Pelajaran Resmi'}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500">
                 {db.config.namaSekolah} · Semester {db.config.semester} {db.config.tahunAjaran}
                 {draft.updatedAt
                   ? ` · Tersimpan di Cloud (${new Date(draft.updatedAt).toLocaleDateString('id-ID')})`
-                  : ' · Belum disimpan ke Cloud'}
+                  : canEdit
+                    ? ' · Belum disimpan ke Cloud'
+                    : ' · Menunggu publikasi dari Urusan Kurikulum'}
               </p>
             </div>
 
@@ -944,51 +963,55 @@ export function JadwalPelajaranView({
                 </>
               )}
 
-              <button
-                type="button"
-                onClick={() =>
-                  setPrintPreviewMode(innerTab === 'teacher_view' ? 'teacher' : 'class')
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 whitespace-nowrap shrink-0"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span>Pratinjau & Cetak</span>
-              </button>
+              {(canEdit || hasPublishedSchedule) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPrintPreviewMode(innerTab === 'teacher_view' ? 'teacher' : 'class')
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Printer className="w-4 h-4 shrink-0" />
+                    <span>Pratinjau & Cetak</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  exportTimetablePdf(
-                    draft,
-                    db,
-                    innerTab === 'teacher_view'
-                      ? { mode: 'teacher', teacherKey: selectedTeacherKey }
-                      : { mode: 'all_classes' },
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 whitespace-nowrap shrink-0"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>{innerTab === 'teacher_view' ? 'PDF Guru' : 'PDF Semua Kelas'}</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportTimetablePdf(
+                        draft,
+                        db,
+                        innerTab === 'teacher_view'
+                          ? { mode: 'teacher', teacherKey: selectedTeacherKey }
+                          : { mode: 'all_classes' },
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{innerTab === 'teacher_view' ? 'PDF Guru' : 'PDF Semua Kelas'}</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => exportTimetableDocx(draft, db, { mode: 'all_classes' })}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 whitespace-nowrap shrink-0"
-              >
-                <FileText className="w-4 h-4 shrink-0" />
-                <span>Word (.docx)</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => exportTimetableDocx(draft, db, { mode: 'all_classes' })}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 whitespace-nowrap shrink-0"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Word (.docx)</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => exportTimetableExcel(draft, db)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 whitespace-nowrap shrink-0"
-              >
-                <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                <span>Excel</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => exportTimetableExcel(draft, db)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                    <span>Excel</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -996,117 +1019,134 @@ export function JadwalPelajaranView({
             <div className="rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2.5 text-xs text-sky-900 flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-sky-700 shrink-0" />
               <span>
-                Mode Lihat Guru: Jadwal dikelola oleh Urusan Kurikulum. Anda dapat memantau jadwal kelas, melihat jadwal mengajar pribadi, serta mencetak atau mengunduh PDF/Word/Excel.
+                Jadwal pelajaran disusun dan dikelola oleh Admin / Urusan Kurikulum. Halaman ini hanya menampilkan jadwal yang sudah jadi untuk dipantau, dicetak, atau diunduh.
               </span>
             </div>
           )}
 
-          {/* 4-column Summary Metrics Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-              <p className="text-xs text-slate-500">Slot Terjadwal</p>
-              <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-                {analysis.totalScheduledJp} / {analysis.totalTargetJp} JP
-              </p>
-            </div>
+          {/* 4-column Summary Metrics Strip (Kurikulum Editor Only) */}
+          {canEdit && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                <p className="text-xs text-slate-500">Slot Terjadwal</p>
+                <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {analysis.totalScheduledJp} / {analysis.totalTargetJp} JP
+                </p>
+              </div>
 
-            <div
-              className={`rounded-xl border px-3.5 py-3 ${
-                analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0
-                  ? 'border-emerald-200 bg-emerald-50/60'
-                  : 'border-rose-200 bg-rose-50/70'
-              }`}
-            >
-              <p className="text-xs text-slate-600">Validasi Anti-Bentrok</p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                {analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0 ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span className="text-lg font-bold text-emerald-800 tabular-nums">
-                      0 Bentrok
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span className="text-lg font-bold text-rose-800 tabular-nums">
-                      {analysis.teacherClashesCount + analysis.classClashesCount} Bentrok
-                    </span>
-                  </>
-                )}
+              <div
+                className={`rounded-xl border px-3.5 py-3 ${
+                  analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0
+                    ? 'border-emerald-200 bg-emerald-50/60'
+                    : 'border-rose-200 bg-rose-50/70'
+                }`}
+              >
+                <p className="text-xs text-slate-600">Validasi Anti-Bentrok</p>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  {analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0 ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="text-lg font-bold text-emerald-800 tabular-nums">
+                        0 Bentrok
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span className="text-lg font-bold text-rose-800 tabular-nums">
+                        {analysis.teacherClashesCount + analysis.classClashesCount} Bentrok
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                <p className="text-xs text-slate-500">Kapasitas Minggu</p>
+                <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {weeklyCapacity} JP · {draft.days.length} Hari
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                <p className="text-xs text-slate-500">Guru & Kelas</p>
+                <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                  {analysis.teacherWorkloads.length} Guru · {orderedClasses.length} Kelas
+                </p>
               </div>
             </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-              <p className="text-xs text-slate-500">Kapasitas Minggu</p>
-              <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-                {weeklyCapacity} JP · {draft.days.length} Hari
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-              <p className="text-xs text-slate-500">Guru & Kelas</p>
-              <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-                {analysis.teacherWorkloads.length} Guru · {orderedClasses.length} Kelas
-              </p>
-            </div>
-          </div>
+          )}
 
           {/* Segmented Inner Tabs */}
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl w-fit">
-            <button
-              type="button"
-              onClick={() => setInnerTab('schedule_grid')}
-              className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                innerTab === 'schedule_grid'
-                  ? 'bg-white text-teal-800 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Jadwal Kelas & Matriks
-            </button>
-            <button
-              type="button"
-              onClick={() => setInnerTab('teacher_view')}
-              className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                innerTab === 'teacher_view'
-                  ? 'bg-white text-teal-800 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Jadwal Per Guru
-            </button>
-            {canEdit && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setInnerTab('time_settings')}
-                  className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    innerTab === 'time_settings'
-                      ? 'bg-white text-teal-800 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Jam, Hari & Istirahat
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInnerTab('loads_teachers')}
-                  className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    innerTab === 'loads_teachers'
-                      ? 'bg-white text-teal-800 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Mapel, JP & Guru Pengampu
-                </button>
-              </>
-            )}
-          </div>
+          {(canEdit || hasPublishedSchedule) && (
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-xl w-fit">
+              <button
+                type="button"
+                onClick={() => setInnerTab('schedule_grid')}
+                className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  innerTab === 'schedule_grid'
+                    ? 'bg-white text-teal-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Jadwal Kelas & Matriks
+              </button>
+              <button
+                type="button"
+                onClick={() => setInnerTab('teacher_view')}
+                className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  innerTab === 'teacher_view'
+                    ? 'bg-white text-teal-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Jadwal Per Guru
+              </button>
+              {canEdit && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setInnerTab('time_settings')}
+                    className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      innerTab === 'time_settings'
+                        ? 'bg-white text-teal-800 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Jam, Hari & Istirahat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInnerTab('loads_teachers')}
+                    className={`px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      innerTab === 'loads_teachers'
+                        ? 'bg-white text-teal-800 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Mapel, JP & Guru Pengampu
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </section>
 
-        {/* Conflict & Unplaced Alerts */}
-        {(analysis.conflicts.length > 0 || unplacedReport.length > 0) && (
+        {!canEdit && !hasPublishedSchedule && (
+          <section className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2.5 shadow-2xs">
+            <CalendarClock className="w-10 h-10 text-slate-400 mx-auto" />
+            <h2 className="font-display text-base font-bold text-slate-900">
+              Jadwal Pelajaran Belum Dipublikasikan
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto leading-relaxed">
+              Admin / Urusan Kurikulum belum menyimpan jadwal pelajaran resmi untuk semester ini.
+              Setelah jadwal selesai disusun dan disimpan ke cloud, jadwal kelas serta jadwal mengajar Anda akan tampil otomatis di sini.
+            </p>
+          </section>
+        )}
+
+        {/* Conflict & Unplaced Alerts (Kurikulum Editor Only) */}
+        {canEdit && (analysis.conflicts.length > 0 || unplacedReport.length > 0) && (
           <section className="bg-white border border-rose-200 rounded-2xl p-4 sm:p-5 space-y-3">
             {analysis.conflicts.length > 0 && (
               <div className="space-y-2">
@@ -1142,7 +1182,7 @@ export function JadwalPelajaranView({
         )}
 
         {/* TAB 1: SCHEDULE GRID (PER CLASS & MATRIX ALL CLASSES) */}
-        {innerTab === 'schedule_grid' && (
+        {innerTab === 'schedule_grid' && (canEdit || hasPublishedSchedule) && (
           <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -1372,10 +1412,12 @@ export function JadwalPelajaranView({
                                     canEdit ? 'cursor-pointer hover:shadow-xs' : ''
                                   } ${
                                     slot
-                                      ? hasConflict
+                                      ? canEdit && hasConflict
                                         ? 'bg-rose-50 border-rose-400 text-rose-900'
                                         : palette
-                                      : 'bg-white border-dashed border-slate-200 text-slate-400 hover:border-teal-300'
+                                      : `bg-white border-dashed border-slate-200 text-slate-400 ${
+                                          canEdit ? 'hover:border-teal-300' : ''
+                                        }`
                                   }`}
                                 >
                                   {slot ? (
@@ -1506,51 +1548,75 @@ export function JadwalPelajaranView({
                             const palette = slot
                               ? subjectPaletteMap.get(slot.subjectId) || SUBJECT_COLOR_PALETTES[0]
                               : '';
-                            return (
-                              <td
-                                key={cls.id}
-                                className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
-                              >
-                                <button
-                                  type="button"
-                                  disabled={!canEdit}
-                                  onClick={() => canEdit && openCellEditor(cls.id, matrixDay, pNum)}
-                                  className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border transition-colors ${
-                                    slot
-                                      ? hasConflict
-                                        ? 'bg-rose-50 border-rose-400 text-rose-900'
-                                        : palette
-                                      : 'bg-white border-dashed border-slate-200 text-slate-400 hover:border-teal-300'
-                                  }`}
+                              return (
+                                <td
+                                  key={cls.id}
+                                  className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
                                 >
-                                  {slot ? (
-                                    <>
-                                      <div className="font-bold text-[11px] truncate">
-                                        {slot.subjectKode} · {slot.subjectNama}
-                                      </div>
-                                      <div className="text-[10px] truncate mt-0.5 opacity-90">
-                                        {slot.teacherName}
-                                      </div>
-                                    </>
+                                  {canEdit ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openCellEditor(cls.id, matrixDay, pNum)}
+                                      className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border transition-colors ${
+                                        slot
+                                          ? hasConflict
+                                            ? 'bg-rose-50 border-rose-400 text-rose-900'
+                                            : palette
+                                          : 'bg-white border-dashed border-slate-200 text-slate-400 hover:border-teal-300'
+                                      }`}
+                                    >
+                                      {slot ? (
+                                        <>
+                                          <div className="font-bold text-[11px] truncate">
+                                            {slot.subjectKode} · {slot.subjectNama}
+                                          </div>
+                                          <div className="text-[10px] truncate mt-0.5 opacity-90">
+                                            {slot.teacherName}
+                                          </div>
+                                        </>
+                                      ) : (
+                                        <span className="text-[10px] block text-center py-2">
+                                          + Isi
+                                        </span>
+                                      )}
+                                    </button>
                                   ) : (
-                                    <span className="text-[10px] block text-center py-2">
-                                      {canEdit ? '+ Isi' : '—'}
-                                    </span>
+                                    <div
+                                      className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border ${
+                                        slot
+                                          ? palette
+                                          : 'bg-white border-dashed border-slate-200 text-slate-400'
+                                      }`}
+                                    >
+                                      {slot ? (
+                                        <>
+                                          <div className="font-bold text-[11px] truncate">
+                                            {slot.subjectKode} · {slot.subjectNama}
+                                          </div>
+                                          <div className="text-[10px] truncate mt-0.5 opacity-90">
+                                            {slot.teacherName}
+                                          </div>
+                                        </>
+                                      ) : (
+                                        <span className="text-[10px] block text-center py-2">
+                                          —
+                                        </span>
+                                      )}
+                                    </div>
                                   )}
-                                </button>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
-            {/* Class load progress summary below grid */}
-            {selectedClass && gridViewMode === 'per_class' && (
+            {/* Class load progress summary below grid (Kurikulum Editor Only) */}
+            {canEdit && selectedClass && gridViewMode === 'per_class' && (
               <div className="pt-2 border-t border-slate-100">
                 <p className="text-xs font-semibold text-slate-700 mb-2">
                   Ringkasan Pemenuhan JP Kelas {selectedClass.nama}
@@ -1582,7 +1648,7 @@ export function JadwalPelajaranView({
         )}
 
         {/* TAB 2: TEACHER SCHEDULE & WORKLOAD RECAP */}
-        {innerTab === 'teacher_view' && (
+        {innerTab === 'teacher_view' && (canEdit || hasPublishedSchedule) && (
           <div className="space-y-5">
             <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -1596,7 +1662,7 @@ export function JadwalPelajaranView({
                     onChange={(e) => setSelectedTeacherKey(e.target.value)}
                     className="px-3 py-1.5 text-sm font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
                   >
-                    {analysis.teacherWorkloads.map((t) => (
+                    {visibleTeachers.map((t) => (
                       <option key={t.teacherKey} value={t.teacherKey}>
                         {t.teacherName} ({t.scheduledJp} JP)
                       </option>
@@ -1764,8 +1830,9 @@ export function JadwalPelajaranView({
               )}
             </section>
 
-            {/* Rekap Beban Mengajar Semua Guru */}
-            <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-3">
+            {/* Rekap Beban Mengajar Semua Guru (Kurikulum Editor Only) */}
+            {canEdit && (
+              <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-3">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-teal-700" />
                 <h2 className="font-display text-base font-bold text-slate-900">
@@ -1823,7 +1890,8 @@ export function JadwalPelajaranView({
                   </tbody>
                 </table>
               </div>
-            </section>
+              </section>
+            )}
           </div>
         )}
 
@@ -2503,152 +2571,156 @@ export function JadwalPelajaranView({
         {printPreviewMode && renderPrintableSchedule(printPreviewMode)}
       </PrintPreviewModal>
 
-      {/* Manual Cell Editor Modal */}
-      <Modal
-        open={cellModal !== null}
-        onClose={() => setCellModal(null)}
-        title={
-          cellModal
-            ? `Atur Slot Kelas ${orderedClasses.find((c) => c.id === cellModal.classId)?.nama ?? ''} · ${cellModal.day} Jam ke-${cellModal.period}`
-            : 'Atur Slot'
-        }
-      >
-        {cellModal && (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Mata Pelajaran
-              </label>
-              <select
-                value={cellSubjectId}
-                onChange={(e) => handleChangeModalSubject(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-              >
-                {db.subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.kode} — {s.nama}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* Manual Cell Editor Modal (Kurikulum Editor Only) */}
+      {canEdit && (
+        <>
+          <Modal
+            open={cellModal !== null}
+            onClose={() => setCellModal(null)}
+            title={
+              cellModal
+                ? `Atur Slot Kelas ${orderedClasses.find((c) => c.id === cellModal.classId)?.nama ?? ''} · ${cellModal.day} Jam ke-${cellModal.period}`
+                : 'Atur Slot'
+            }
+          >
+            {cellModal && (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Mata Pelajaran
+                  </label>
+                  <select
+                    value={cellSubjectId}
+                    onChange={(e) => handleChangeModalSubject(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  >
+                    {db.subjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.kode} — {s.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Guru Pengampu (Pengecekan Bentrok Otomatis)
-              </label>
-              <select
-                value={
-                  masterTeachers.some((t) => t.nama === cellTeacherName)
-                    ? cellTeacherName
-                    : '__custom__'
-                }
-                onChange={(e) => {
-                  if (e.target.value === '__custom__') return;
-                  const opt = masterTeachers.find((t) => t.nama === e.target.value);
-                  setCellTeacherName(opt?.nama ?? e.target.value);
-                  setCellTeacherNip(opt?.nip ?? '');
-                }}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white mb-2"
-              >
-                <option value="__custom__">-- Pilih dari Daftar Guru --</option>
-                {masterTeachers.map((t) => {
-                  const busy = busyTeachersAtModalSlot.get(t.key);
-                  return (
-                    <option key={t.key} value={t.nama}>
-                      {t.nama} {busy ? `(Bentrok: di Kelas ${busy.className})` : '(Tersedia)'}
-                    </option>
-                  );
-                })}
-              </select>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Guru Pengampu (Pengecekan Bentrok Otomatis)
+                  </label>
+                  <select
+                    value={
+                      masterTeachers.some((t) => t.nama === cellTeacherName)
+                        ? cellTeacherName
+                        : '__custom__'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') return;
+                      const opt = masterTeachers.find((t) => t.nama === e.target.value);
+                      setCellTeacherName(opt?.nama ?? e.target.value);
+                      setCellTeacherNip(opt?.nip ?? '');
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white mb-2"
+                  >
+                    <option value="__custom__">-- Pilih dari Daftar Guru --</option>
+                    {masterTeachers.map((t) => {
+                      const busy = busyTeachersAtModalSlot.get(t.key);
+                      return (
+                        <option key={t.key} value={t.nama}>
+                          {t.nama} {busy ? `(Bentrok: di Kelas ${busy.className})` : '(Tersedia)'}
+                        </option>
+                      );
+                    })}
+                  </select>
 
-              <input
-                type="text"
-                value={cellTeacherName}
-                onChange={(e) => setCellTeacherName(e.target.value)}
-                placeholder="Nama guru pengampu"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-              />
+                  <input
+                    type="text"
+                    value={cellTeacherName}
+                    onChange={(e) => setCellTeacherName(e.target.value)}
+                    placeholder="Nama guru pengampu"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  />
 
-              {(() => {
-                const clash = busyTeachersAtModalSlot.get(normalizeTeacherName(cellTeacherName));
-                const unav = isTeacherUnavailableAt(
-                  draft.unavailable,
-                  cellTeacherName,
-                  cellModal.day,
-                  cellModal.period,
-                );
-                if (clash) {
-                  return (
-                    <p className="text-xs text-rose-700 mt-1.5 font-medium">
-                      Peringatan Bentrok: {cellTeacherName} sedang mengajar {clash.subjectKode} di Kelas{' '}
-                      {clash.className} pada {cellModal.day} Jam ke-{cellModal.period}.
-                    </p>
-                  );
-                }
-                if (unav) {
-                  return (
-                    <p className="text-xs text-amber-700 mt-1.5 font-medium">
-                      Catatan: {cellTeacherName} tercatat berhalangan pada waktu ini.
-                    </p>
-                  );
-                }
-                return null;
-              })()}
-            </div>
+                  {(() => {
+                    const clash = busyTeachersAtModalSlot.get(normalizeTeacherName(cellTeacherName));
+                    const unav = isTeacherUnavailableAt(
+                      draft.unavailable,
+                      cellTeacherName,
+                      cellModal.day,
+                      cellModal.period,
+                    );
+                    if (clash) {
+                      return (
+                        <p className="text-xs text-rose-700 mt-1.5 font-medium">
+                          Peringatan Bentrok: {cellTeacherName} sedang mengajar {clash.subjectKode} di Kelas{' '}
+                          {clash.className} pada {cellModal.day} Jam ke-{cellModal.period}.
+                        </p>
+                      );
+                    }
+                    if (unav) {
+                      return (
+                        <p className="text-xs text-amber-700 mt-1.5 font-medium">
+                          Catatan: {cellTeacherName} tercatat berhalangan pada waktu ini.
+                        </p>
+                      );
+                    }
+                    return null;
+                  })()}
+                </div>
 
-            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cellLocked}
-                onChange={(e) => setCellLocked(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-teal-600"
-              />
-              <span>Kunci slot ini (tidak diubah saat Susun Otomatis ulang)</span>
-            </label>
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cellLocked}
+                    onChange={(e) => setCellLocked(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-teal-600"
+                  />
+                  <span>Kunci slot ini (tidak diubah saat Susun Otomatis ulang)</span>
+                </label>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={handleClearCellModal}
-                className="px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100"
-              >
-                Kosongkan Slot
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCellModal(null)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveCellModal}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl"
-                >
-                  Terapkan ke Slot
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={handleClearCellModal}
+                    className="px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100"
+                  >
+                    Kosongkan Slot
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCellModal(null)}
+                      className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveCellModal}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl"
+                    >
+                      Terapkan ke Slot
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
-      </Modal>
+            )}
+          </Modal>
 
-      {/* Clear Schedule Confirm Dialog */}
-      <ConfirmDialog
-        open={clearConfirmOpen}
-        title="Kosongkan Semua Slot Jadwal?"
-        message="Seluruh susunan slot jadwal pelajaran di draf saat ini akan dikosongkan. Pengaturan jam istirahat dan beban JP tetap tersimpan."
-        confirmLabel="Ya, Kosongkan"
-        danger
-        onCancel={() => setClearConfirmOpen(false)}
-        onConfirm={() => {
-          updateDraft((prev) => ({ ...prev, slots: [] }));
-          setUnplacedReport([]);
-          setClearConfirmOpen(false);
-        }}
-      />
+          {/* Clear Schedule Confirm Dialog */}
+          <ConfirmDialog
+            open={clearConfirmOpen}
+            title="Kosongkan Semua Slot Jadwal?"
+            message="Seluruh susunan slot jadwal pelajaran di draf saat ini akan dikosongkan. Pengaturan jam istirahat dan beban JP tetap tersimpan."
+            confirmLabel="Ya, Kosongkan"
+            danger
+            onCancel={() => setClearConfirmOpen(false)}
+            onConfirm={() => {
+              updateDraft((prev) => ({ ...prev, slots: [] }));
+              setUnplacedReport([]);
+              setClearConfirmOpen(false);
+            }}
+          />
+        </>
+      )}
     </>
   );
 }
