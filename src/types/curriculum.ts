@@ -14,6 +14,8 @@ export type ActiveTab =
   | 'jurnal_guru'
   | 'modul_ajar'
   | 'bank_soal'
+  | 'jadwal_pelajaran'
+  | 'prota_promes'
   | 'rekap_leger'
   | 'absensi_wali'
   | 'rapor_pts'
@@ -249,6 +251,115 @@ export interface TeachingModule {
   updatedAt: string;
 }
 
+export type WeekdayName =
+  | 'Senin'
+  | 'Selasa'
+  | 'Rabu'
+  | 'Kamis'
+  | 'Jumat'
+  | 'Sabtu';
+
+export type TimetableBreakPlacement = 'before_period' | 'after_period';
+
+export interface TimetableBreakRule {
+  id: string;
+  label: string;
+  days: WeekdayName[];
+  placement: TimetableBreakPlacement;
+  periodNumber: number;
+  durationMinutes: number;
+  replacesTeachingPeriod?: boolean;
+}
+
+export interface TimetableSubjectLoad {
+  id: string;
+  classId: string;
+  subjectId: string;
+  jpPerMinggu: number;
+  teacherName: string;
+  teacherNip: string;
+  maxConsecutiveJp: number;
+}
+
+export interface TimetableTeacherUnavailable {
+  id: string;
+  teacherKey: string;
+  teacherName: string;
+  day: WeekdayName;
+  period: number; // 0 = entire day unavailable, 1..N = specific period unavailable
+}
+
+export interface TimetableSlotEntry {
+  id: string;
+  classId: string;
+  day: WeekdayName;
+  period: number;
+  subjectId: string;
+  subjectKode: string;
+  subjectNama: string;
+  teacherName: string;
+  teacherNip: string;
+  locked?: boolean;
+}
+
+export interface SchoolTimetable {
+  days: WeekdayName[];
+  dayPeriodCounts: Record<string, number>;
+  startTime: string;
+  periodDurationMinutes: number;
+  breaks: TimetableBreakRule[];
+  loads: TimetableSubjectLoad[];
+  unavailable: TimetableTeacherUnavailable[];
+  slots: TimetableSlotEntry[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface EffectiveWeekMonth {
+  monthIndex: number;
+  monthName: string;
+  totalWeeks: number;
+  nonEffectiveWeeks: number[];
+  nonEffectiveReasons: Record<string, string>;
+}
+
+export interface SemesterWeekConfig {
+  semester: 'Ganjil' | 'Genap';
+  jpPerMinggu: number;
+  cadanganJp: number;
+  months: EffectiveWeekMonth[];
+}
+
+export interface ProtaAtpItem {
+  id: string;
+  semester: 'Ganjil' | 'Genap';
+  kodeTp: string;
+  elemenCp: string;
+  tujuanPembelajaran: string;
+  materiPokok: string;
+  alokasiJp: number;
+  profilLulusan: string;
+  weekAllocations: Record<string, number>;
+}
+
+export interface ProtaPromesPlan {
+  id: string;
+  subjectId: string;
+  subjectNama: string;
+  tingkat: '7' | '8' | '9';
+  fase: string;
+  tahunAjaran: string;
+  cpSummary: string;
+  ganjilConfig: SemesterWeekConfig;
+  genapConfig: SemesterWeekConfig;
+  items: ProtaAtpItem[];
+  guruUid: string;
+  guruNama: string;
+  guruNip: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DatabaseState {
   config: SchoolConfig;
   classes: Classroom[];
@@ -262,4 +373,6 @@ export interface DatabaseState {
   journals?: TeacherJournalEntry[];
   dailyAttendance?: Record<string, DailyAttendanceRecord>;
   teachingModules?: TeachingModule[];
+  timetable?: SchoolTimetable;
+  protaPromesPlans?: ProtaPromesPlan[];
 }

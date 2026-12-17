@@ -34,16 +34,28 @@ import type {
   KatrolMethod,
   KatrolParams,
   LearningModelType,
+  ProtaPromesPlan,
   PtsStudentMeta,
   RoleMode,
   SchoolConfig,
+  SchoolTimetable,
   Student,
   Subject,
   TeacherJournalEntry,
   TeachingModule,
+  TimetableBreakRule,
+  TimetableSlotEntry,
+  TimetableSubjectLoad,
+  TimetableTeacherUnavailable,
   UserAccount,
+  WeekdayName,
 } from '../types/curriculum.ts';
 import { validateAndNormalizeDatabase } from '../utils/backupValidation.ts';
+import {
+  sanitizeProtaAtpItems,
+  sanitizeSemesterWeekConfig,
+} from '../utils/protaPromesData.ts';
+import { normalizeTimetableForDb } from '../utils/timetableScheduler.ts';
 import {
   backfillEmptySubjectsAndClasses,
   fillMissingAssessmentsForPairs,
@@ -837,6 +849,7 @@ export function subscribeSchoolState(params: {
   let subjectOrder: string[] = [];
   let katrolLogs: KatrolLog[] = [];
   let staffList: UserAccount[] = [];
+  let timetableData: SchoolTimetable | undefined = undefined;
 
   const studentsByClass: Record<string, Record<string, Student>> = {};
   const ptsByClass: Record<string, Record<string, PtsStudentMeta>> = {};
@@ -861,6 +874,8 @@ export function subscribeSchoolState(params: {
   const journalsByBucket = new Map<string, TeacherJournalEntry[]>();
   const moduleSubs = new Map<string, Unsubscribe>();
   const modulesByBucket = new Map<string, TeachingModule[]>();
+  const protaPromesSubs = new Map<string, Unsubscribe>();
+  const protaPromesByBucket = new Map<string, ProtaPromesPlan[]>();
   const dailyAttendanceByClass = new Map<string, Record<string, DailyAttendanceRecord>>();
   const rootSubs: Unsubscribe[] = [];
 
@@ -970,6 +985,29 @@ export function subscribeSchoolState(params: {
     };
   };
 
+  const parseProtaPromesPlanDoc = (id: string, d: Record<string, unknown>): ProtaPromesPlan => {
+    const tingkatRaw = String(d.tingkat ?? '7');
+    const tingkat: '7' | '8' | '9' =
+      tingkatRaw === '8' || tingkatRaw === '9' ? tingkatRaw : '7';
+    return {
+      id: String(d.id ?? id),
+      subjectId: String(d.subjectId ?? ''),
+      subjectNama: String(d.subjectNama ?? '').slice(0, 120),
+      tingkat,
+      fase: String(d.fase ?? 'Fase D').slice(0, 30),
+      tahunAjaran: String(d.tahunAjaran ?? '').slice(0, 30),
+      cpSummary: String(d.cpSummary ?? '').slice(0, 6000),
+      ganjilConfig: sanitizeSemesterWeekConfig(d.ganjilConfig, 'Ganjil'),
+      genapConfig: sanitizeSemesterWeekConfig(d.genapConfig, 'Genap'),
+      items: sanitizeProtaAtpItems(d.items),
+      guruUid: String(d.guruUid ?? ''),
+      guruNama: String(d.guruNama ?? '').slice(0, 120),
+      guruNip: sanitizeNip(d.guruNip),
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
+
   const forwardError = (err: unknown, path: string) => {
     if (disposed) return;
     try {
@@ -1070,6 +1108,16 @@ export function subscribeSchoolState(params: {
       b.updatedAt.localeCompare(a.updatedAt),
     );
 
+    const protaPromesMap = new Map<string, ProtaPromesPlan>();
+    for (const list of protaPromesByBucket.values()) {
+      for (const plan of list) {
+        protaPromesMap.set(plan.id, plan);
+      }
+    }
+    const protaPromesPlans = Array.from(protaPromesMap.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+
     onStateChange({
       config: configData,
       classes,
@@ -1083,6 +1131,8 @@ export function subscribeSchoolState(params: {
       journals,
       dailyAttendance,
       teachingModules,
+      ...(timetableData ? { timetable: timetableData } : {}),
+      protaPromesPlans,
     });
   };
 
@@ -1339,6 +1389,35 @@ export function subscribeSchoolState(params: {
     ),
   );
 
+  rootSubs.push(
+    onSnapshot(
+      doc(db, 'school', 'timetable'),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data() as Record<string, unknown>;
+          timetableData = {
+            days: Array.isArray(d.days) ? (d.days as WeekdayName[]) : [],
+            dayPeriodCounts: (d.dayPeriodCounts ?? {}) as Record<string, number>,
+            startTime: String(d.startTime ?? '07:00').slice(0, 10),
+            periodDurationMinutes: Number(d.periodDurationMinutes ?? 40),
+            breaks: Array.isArray(d.breaks) ? (d.breaks as TimetableBreakRule[]) : [],
+            loads: Array.isArray(d.loads) ? (d.loads as TimetableSubjectLoad[]) : [],
+            unavailable: Array.isArray(d.unavailable)
+              ? (d.unavailable as TimetableTeacherUnavailable[])
+              : [],
+            slots: Array.isArray(d.slots) ? (d.slots as TimetableSlotEntry[]) : [],
+            updatedBy: String(d.updatedBy ?? '').slice(0, 120),
+            updatedAt: toIsoString(d.updatedAt),
+          };
+        } else {
+          timetableData = undefined;
+        }
+        emitState();
+      },
+      (err) => forwardError(err, 'school/timetable'),
+    ),
+  );
+
   if (currentUser.role === 'kurikulum') {
     rootSubs.push(
       onSnapshot(
@@ -1465,8 +1544,52 @@ export function subscribeSchoolState(params: {
     }
   };
 
+  const syncProtaPromesListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
+    const desiredKeys = new Set<string>();
+    if (role === 'kurikulum') {
+      desiredKeys.add('ALL');
+    } else {
+      for (const sid of assignedSubjectIds.slice(0, 50)) {
+        if (sid) desiredKeys.add(`SUB:${sid}`);
+      }
+    }
+
+    for (const [key, unsub] of protaPromesSubs.entries()) {
+      if (!desiredKeys.has(key)) {
+        unsub();
+        protaPromesSubs.delete(key);
+        protaPromesByBucket.delete(key);
+      }
+    }
+
+    for (const key of desiredKeys) {
+      if (protaPromesSubs.has(key)) continue;
+      const q =
+        key === 'ALL'
+          ? query(collection(db, 'protaPromesPlans'), limit(150))
+          : query(
+              collection(db, 'protaPromesPlans'),
+              where('subjectId', '==', key.slice(4)),
+              limit(60),
+            );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) =>
+            parseProtaPromesPlanDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          protaPromesByBucket.set(key, items);
+          emitState();
+        },
+        (err) => forwardError(err, 'protaPromesPlans'),
+      );
+      protaPromesSubs.set(key, unsub);
+    }
+  };
+
   syncJournalListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncModuleListeners(currentUser.role, currentUser.subjectIds ?? []);
+  syncProtaPromesListeners(currentUser.role, currentUser.subjectIds ?? []);
 
   // Real-time permission revocation/update listener for invited staff
   if (inviteId) {
@@ -1496,6 +1619,7 @@ export function subscribeSchoolState(params: {
           }
           syncJournalListeners(nextRole, nextSubjects);
           syncModuleListeners(nextRole, nextSubjects);
+          syncProtaPromesListeners(nextRole, nextSubjects);
           onUserChange({
             ...currentUser,
             nama: inv.nama,
@@ -1529,6 +1653,7 @@ export function subscribeSchoolState(params: {
     gradeSubs.forEach((u) => u());
     journalSubs.forEach((u) => u());
     moduleSubs.forEach((u) => u());
+    protaPromesSubs.forEach((u) => u());
   };
 }
 
@@ -3599,6 +3724,131 @@ export async function deleteTeachingModuleDoc(moduleId: string): Promise<void> {
   const path = `teachingModules/${cleanId}`;
   try {
     await deleteDoc(doc(db, 'teachingModules', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveTimetableDoc(
+  rawTimetable: SchoolTimetable,
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<void> {
+  const normalized = normalizeTimetableForDb(rawTimetable, currentDb);
+  const cleanDays = normalized.days.slice(0, 7);
+  const cleanCounts: Record<string, number> = {};
+  for (const [d, val] of Object.entries(normalized.dayPeriodCounts).slice(0, 7)) {
+    cleanCounts[d] = Math.max(0, Math.min(14, Math.round(Number(val) || 0)));
+  }
+
+  const payload = {
+    days: cleanDays,
+    dayPeriodCounts: cleanCounts,
+    startTime: /^[0-2]\d:[0-5]\d$/.test(normalized.startTime) ? normalized.startTime : '07:00',
+    periodDurationMinutes: Math.max(
+      15,
+      Math.min(120, Math.round(normalized.periodDurationMinutes) || 40),
+    ),
+    breaks: normalized.breaks.slice(0, 30),
+    loads: normalized.loads.slice(0, 1200),
+    unavailable: normalized.unavailable.slice(0, 600),
+    slots: normalized.slots.slice(0, 3000),
+    updatedBy:
+      (currentUser.nama || currentDb.config.wakaKurikulum || 'Kurikulum')
+        .trim()
+        .slice(0, 120) || 'Kurikulum',
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'school', 'timetable'), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'school/timetable');
+  }
+}
+
+export async function saveProtaPromesPlanDoc(
+  payload: Omit<ProtaPromesPlan, 'id' | 'guruUid' | 'createdAt' | 'updatedAt'> & { id?: string },
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+
+  const subjectId = sanitizeId(payload.subjectId, 'sub');
+  const subject = currentDb.subjects.find((s) => s.id === subjectId);
+  if (!subject) throw new Error('Mata pelajaran tidak ditemukan.');
+
+  const isEditing = Boolean(payload.id);
+  const planId = payload.id ? sanitizeId(payload.id, 'prota') : makeId('prota');
+  const path = `protaPromesPlans/${planId}`;
+  const ref = doc(db, 'protaPromesPlans', planId);
+  const ts = serverTimestamp();
+
+  const customGuruNama = String(payload.guruNama ?? '').trim();
+  const resolvedGuruNama =
+    (customGuruNama || currentUser.nama || subject.guruPengampu || 'Guru Mapel')
+      .trim()
+      .slice(0, 120) || 'Guru Mapel';
+  const resolvedGuruNip = customGuruNama
+    ? sanitizeNip(payload.guruNip)
+    : sanitizeNip(currentUser.nip || subject.nipGuru);
+
+  const tingkat: '7' | '8' | '9' =
+    payload.tingkat === '8' || payload.tingkat === '9' ? payload.tingkat : '7';
+
+  const cleanGanjil = sanitizeSemesterWeekConfig(payload.ganjilConfig, 'Ganjil');
+  const cleanGenap = sanitizeSemesterWeekConfig(payload.genapConfig, 'Genap');
+  const cleanItems = sanitizeProtaAtpItems(payload.items);
+
+  if (cleanItems.length === 0) {
+    throw new Error('Minimal harus ada 1 butir Tujuan Pembelajaran (TP) pada Prota/Promes.');
+  }
+
+  const cleanDoc = {
+    subjectId,
+    subjectNama: String(payload.subjectNama || subject.nama).trim().slice(0, 120) || subject.nama,
+    tingkat,
+    fase: String(payload.fase || 'Fase D').trim().slice(0, 30) || 'Fase D',
+    tahunAjaran:
+      String(payload.tahunAjaran || currentDb.config.tahunAjaran || '2026/2027')
+        .trim()
+        .slice(0, 30) || '2026/2027',
+    cpSummary: String(payload.cpSummary ?? '').trim().slice(0, 6000),
+    ganjilConfig: cleanGanjil,
+    genapConfig: cleanGenap,
+    items: cleanItems,
+    guruNama: resolvedGuruNama,
+    guruNip: resolvedGuruNip,
+    updatedAt: ts,
+  };
+
+  if (!isEditing) {
+    try {
+      await setDoc(ref, {
+        id: planId,
+        ...cleanDoc,
+        guruUid: uid,
+        createdAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, cleanDoc);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return planId;
+}
+
+export async function deleteProtaPromesPlanDoc(planId: string): Promise<void> {
+  const cleanId = sanitizeId(planId, 'prota');
+  const path = `protaPromesPlans/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'protaPromesPlans', cleanId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

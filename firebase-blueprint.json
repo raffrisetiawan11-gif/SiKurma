@@ -782,6 +782,164 @@
         "lkpdJudul", "lkpdPetunjuk", "lkpdTugas",
         "guruUid", "guruNama", "guruNip", "createdAt", "updatedAt"
       ]
+    },
+    "SchoolTimetableDoc": {
+      "title": "SchoolTimetableDoc",
+      "description": "Conflict-free school lesson schedule configuration, break rules, subject-teacher JP loads, teacher availability, and scheduled period slots.",
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "array",
+          "description": "Active school weekdays (max 7)."
+        },
+        "dayPeriodCounts": {
+          "type": "object",
+          "description": "Map of weekday name to max number of JP periods per day (max 7 entries)."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Daily bell start time in HH:MM 24h format.",
+          "minLength": 4,
+          "maxLength": 10,
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "periodDurationMinutes": {
+          "type": "integer",
+          "description": "Duration of 1 JP in minutes (15-120)."
+        },
+        "breaks": {
+          "type": "array",
+          "description": "Break, ceremony, or non-teaching schedule blocks (max 30)."
+        },
+        "loads": {
+          "type": "array",
+          "description": "Configured class-subject weekly JP loads and assigned teachers (max 1200)."
+        },
+        "unavailable": {
+          "type": "array",
+          "description": "Teacher unavailable day/period constraints (max 600)."
+        },
+        "slots": {
+          "type": "array",
+          "description": "Scheduled class-day-period entries (max 3000)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Display name of Kurikulum staff who saved the timetable.",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "days",
+        "dayPeriodCounts",
+        "startTime",
+        "periodDurationMinutes",
+        "breaks",
+        "loads",
+        "unavailable",
+        "slots",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "ProtaPromesPlanDoc": {
+      "title": "ProtaPromesPlanDoc",
+      "description": "Connected Pekan Efektif, Prota (Program Tahunan), Promes (Program Semester), and Kurikulum Merdeka CP/ATP plan per subject and grade.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectNama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "tingkat": {
+          "type": "string",
+          "enum": ["7", "8", "9"]
+        },
+        "fase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "tahunAjaran": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "cpSummary": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "ganjilConfig": {
+          "type": "object",
+          "description": "Semester Ganjil effective week breakdown and JP/week configuration."
+        },
+        "genapConfig": {
+          "type": "object",
+          "description": "Semester Genap effective week breakdown and JP/week configuration."
+        },
+        "items": {
+          "type": "array",
+          "description": "Ordered Prota/Promes ATP items across Ganjil & Genap (max 80)."
+        },
+        "guruUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guruNama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "guruNip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "subjectId",
+        "subjectNama",
+        "tingkat",
+        "fase",
+        "tahunAjaran",
+        "cpSummary",
+        "ganjilConfig",
+        "genapConfig",
+        "items",
+        "guruUid",
+        "guruNama",
+        "guruNip",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -813,6 +971,10 @@
       "schema": { "$ref": "#/entities/KatrolLogsDoc" },
       "description": "Audit history of katrol grade adjustments."
     },
+    "/school/timetable": {
+      "schema": { "$ref": "#/entities/SchoolTimetableDoc" },
+      "description": "Conflict-free school lesson schedule document."
+    },
     "/classStudents/{classId}": {
       "schema": { "$ref": "#/entities/ClassStudentsDoc" },
       "description": "Student roster partitioned by classId."
@@ -840,6 +1002,10 @@
     "/teachingModules/{moduleId}": {
       "schema": { "$ref": "#/entities/TeachingModuleDoc" },
       "description": "Kurikulum Merdeka Fase D Modul Ajar archive partitioned per module."
+    },
+    "/protaPromesPlans/{planId}": {
+      "schema": { "$ref": "#/entities/ProtaPromesPlanDoc" },
+      "description": "Pekan Efektif, Prota, Promes, and CP/ATP plans partitioned per plan."
     }
   }
 }

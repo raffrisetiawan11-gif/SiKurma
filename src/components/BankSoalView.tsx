@@ -8,6 +8,7 @@ import {
   FileDown,
   FileText,
   Loader2,
+  Printer,
   Save,
   Sparkles,
   Trash2,
@@ -36,11 +37,14 @@ import {
   type SoalGeneratorFormInput,
 } from '../utils/soalCurriculumData.ts';
 import {
+  buildKartuSoalList,
   exportExamPackageDocx,
   exportExamPackagePdf,
   exportSoalPromptPdf,
 } from '../utils/soalExport.ts';
 import { inferUserNip } from '../utils/teacherDirectory.ts';
+import { KopSuratHeader } from './KopSuratHeader.tsx';
+import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog } from './UiPrimitives.tsx';
 
 interface BankSoalViewProps {
@@ -123,7 +127,9 @@ export function BankSoalView({
   onNotify,
 }: BankSoalViewProps) {
   const [subTab, setSubTab] = useState<'generator' | 'history'>('generator');
-  const [resultTab, setResultTab] = useState<'kisi' | 'soal' | 'kunci' | 'rubrik'>('kisi');
+  const [resultTab, setResultTab] = useState<'soal' | 'kisi' | 'kartu' | 'kunci' | 'rubrik'>('soal');
+  const [printPreviewMode, setPrintPreviewMode] = useState<'student' | 'teacher' | null>(null);
+  const [showQuestionBadgesOnScreen, setShowQuestionBadgesOnScreen] = useState<boolean>(false);
 
   // === Biodata Auto-Save & History ===
   const initialBiodata = useMemo(() => {
@@ -566,10 +572,10 @@ export function BankSoalView({
       };
       setGeneratedExam(stamped);
       setSavedCurrentId(null);
-      setResultTab('kisi');
+      setResultTab('soal');
       onNotify(
         'success',
-        `Paket soal ${stamped.identitas.peruntukan} (${stamped.daftarSoal.length} soal) + Kisi-kisi, Kunci & Rubrik berhasil dibuat!`,
+        `Lembar Soal Siswa (${stamped.daftarSoal.length} soal) & Perangkat Guru (Kisi-kisi, Kartu Soal, Kunci & Rubrik) siap dicetak!`,
       );
       setTimeout(() => {
         aiResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -608,6 +614,375 @@ export function BankSoalView({
   };
 
   const currentKeyParts = parseKelasSemKey(kelasSem).split('_');
+
+  const kartuSoalList = useMemo(
+    () => (generatedExam ? buildKartuSoalList(generatedExam) : []),
+    [generatedExam],
+  );
+
+  const handlePrintExamSheet = (mode: 'student' | 'teacher') => {
+    if (!generatedExam) return;
+    let didPrint = false;
+    const onBeforePrint = () => {
+      didPrint = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+    window.print();
+    window.setTimeout(() => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      if (!didPrint) {
+        exportExamPackagePdf(generatedExam, { exportMode: mode, config: db.config });
+        onNotify(
+          'info',
+          `Dialog cetak browser tidak tersedia di mode ini. ${
+            mode === 'student' ? 'Lembar Soal Siswa' : 'Perangkat Guru'
+          } otomatis diunduh sebagai PDF.`,
+        );
+      }
+    }, 350);
+  };
+
+  const renderStudentSheetContent = (pkg: GeneratedExamPackage) => (
+    <div className="bg-white text-slate-900 space-y-4">
+      <KopSuratHeader config={db.config} />
+
+      <div className="text-center space-y-0.5">
+        <h2 className="text-base sm:text-lg font-bold uppercase tracking-tight text-slate-950">
+          {pkg.judulUjian || `${pkg.identitas.peruntukan} — ${pkg.identitas.mapel}`}
+        </h2>
+        <p className="text-xs text-slate-600">
+          Tahun Ajaran {pkg.identitas.tahunAjaran} · {pkg.identitas.kelasSem} · Alokasi Waktu:{' '}
+          {pkg.identitas.alokasiWaktu}
+        </p>
+      </div>
+
+      {/* Kotak Identitas Siswa & Ujian */}
+      <table className="w-full border-collapse border border-slate-400 text-xs">
+        <tbody>
+          <tr>
+            <td className="border border-slate-400 px-3 py-1.5 w-1/2">
+              <span className="font-semibold">Mata Pelajaran:</span> {pkg.identitas.mapel}
+            </td>
+            <td className="border border-slate-400 px-3 py-1.5 w-1/2">
+              <span className="font-semibold">Alokasi Waktu:</span> {pkg.identitas.alokasiWaktu}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 px-3 py-1.5">
+              <span className="font-semibold">Kelas / Semester:</span> {pkg.identitas.kelasSem}
+            </td>
+            <td className="border border-slate-400 px-3 py-1.5">
+              <span className="font-semibold">Hari / Tanggal:</span> ..........................................
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 px-3 py-1.5">
+              <span className="font-semibold">Nama Siswa:</span> ..............................................
+            </td>
+            <td className="border border-slate-400 px-3 py-1.5">
+              <span className="font-semibold">No. Absen / Kelas:</span> ......... / ...................
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Petunjuk Umum */}
+      {pkg.petunjukUmum.length > 0 && (
+        <div className="border border-slate-300 rounded-lg px-3.5 py-2.5 bg-slate-50/70 text-xs">
+          <p className="font-bold text-slate-900 mb-1">Petunjuk Umum Pengerjaan:</p>
+          <ol className="list-decimal pl-4 space-y-0.5 text-slate-800">
+            {pkg.petunjukUmum.map((p, idx) => (
+              <li key={idx}>{p}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* Naskah Soal Bersih Untuk Siswa */}
+      <div className="pt-1 space-y-3.5">
+        <div className="border-y border-slate-900 py-1 text-xs font-bold uppercase tracking-wider text-slate-950">
+          Naskah Soal ({pkg.daftarSoal.length} Butir Soal)
+        </div>
+
+        {pkg.daftarSoal.map((s) => (
+          <div key={s.nomor} className="space-y-1.5 break-inside-avoid">
+            {s.stimulus && s.stimulus.trim() && (
+              <div className="p-2.5 rounded border border-slate-300 bg-slate-50 text-xs italic text-slate-800 whitespace-pre-line">
+                <strong className="not-italic text-slate-900">
+                  Perhatikan stimulus untuk soal nomor {s.nomor}:{' '}
+                </strong>
+                {s.stimulus.trim()}
+              </div>
+            )}
+            <p className="text-xs sm:text-sm text-slate-950 leading-relaxed whitespace-pre-line">
+              <span className="font-semibold">{s.nomor}.</span> {s.pertanyaan}
+            </p>
+            {Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0 && (
+              <ul className="pl-5 space-y-0.5 text-xs sm:text-sm text-slate-900">
+                {s.pilihanGanda.map((opt, idx) => (
+                  <li key={idx} className="whitespace-pre-line">
+                    {opt}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderTeacherPackContent = (pkg: GeneratedExamPackage) => {
+    const kartus = buildKartuSoalList(pkg);
+    return (
+      <div className="bg-white text-slate-900 space-y-6">
+        {/* HALAMAN 1: KISI-KISI */}
+        <section className="rapor-page-break space-y-4">
+          <KopSuratHeader config={db.config} compact />
+          <div className="text-center">
+            <h2 className="text-sm sm:text-base font-bold uppercase text-slate-950">
+              PERANGKAT PENILAIAN GURU — {pkg.judulUjian}
+            </h2>
+            <p className="text-xs text-slate-600">
+              {pkg.identitas.mapel} · {pkg.identitas.kelasSem} · TA {pkg.identitas.tahunAjaran} ·
+              Penyusun: {pkg.identitas.namaGuru}
+            </p>
+          </div>
+          <div>
+            <h3 className="text-xs font-bold uppercase bg-slate-100 border border-slate-400 px-3 py-1.5 mb-2">
+              A. Kisi-Kisi Penulisan Soal ({pkg.kisiKisi.length} Butir)
+            </h3>
+            <table className="w-full border-collapse border border-slate-400 text-[11px]">
+              <thead>
+                <tr className="bg-slate-100 font-bold">
+                  <th className="border border-slate-400 p-1.5 text-center w-8">No</th>
+                  <th className="border border-slate-400 p-1.5 text-left">Materi / Bab</th>
+                  <th className="border border-slate-400 p-1.5 text-left">Tujuan Pembelajaran</th>
+                  <th className="border border-slate-400 p-1.5 text-left">Indikator Soal</th>
+                  <th className="border border-slate-400 p-1.5 text-left">Bentuk</th>
+                  <th className="border border-slate-400 p-1.5 text-center">Level</th>
+                  <th className="border border-slate-400 p-1.5 text-center">Kesukaran</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pkg.kisiKisi.map((k) => (
+                  <tr key={k.nomorSoal}>
+                    <td className="border border-slate-400 p-1.5 text-center font-bold align-top">
+                      {k.nomorSoal}
+                    </td>
+                    <td className="border border-slate-400 p-1.5 align-top">{k.materi}</td>
+                    <td className="border border-slate-400 p-1.5 align-top">{k.tp}</td>
+                    <td className="border border-slate-400 p-1.5 align-top">{k.indikatorSoal}</td>
+                    <td className="border border-slate-400 p-1.5 align-top">{k.bentukSoal}</td>
+                    <td className="border border-slate-400 p-1.5 text-center font-semibold align-top">
+                      {k.levelKognitif}
+                    </td>
+                    <td className="border border-slate-400 p-1.5 text-center align-top">
+                      {k.tingkatKesukaran}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* HALAMAN 2: KARTU SOAL */}
+        <section className="rapor-page-break space-y-3">
+          <h3 className="text-xs font-bold uppercase bg-slate-100 border border-slate-400 px-3 py-1.5">
+            B. Kartu Soal ({kartus.length} Butir Soal)
+          </h3>
+          <div className="space-y-3">
+            {kartus.map((kartu) => (
+              <table
+                key={kartu.nomor}
+                className="w-full border-collapse border border-slate-400 text-[11px] break-inside-avoid"
+              >
+                <tbody>
+                  <tr className="bg-slate-100 font-bold">
+                    <td colSpan={2} className="border border-slate-400 px-2.5 py-1">
+                      KARTU SOAL NO. {kartu.nomor} · {pkg.identitas.peruntukan} ({pkg.identitas.mapel})
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 px-2.5 py-1 w-1/2">
+                      <strong>Satuan Pendidikan:</strong> {pkg.identitas.sekolah}
+                      <br />
+                      <strong>Kelas / Semester:</strong> {pkg.identitas.kelasSem}
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-1 w-1/2">
+                      <strong>Bentuk Soal:</strong> {kartu.bentuk}
+                      <br />
+                      <strong>Level / Kesukaran:</strong> {kartu.levelKognitif} · {kartu.tingkatKesukaran}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 px-2.5 py-1 font-semibold bg-slate-50 w-44">
+                      Materi / Pokok Bahasan
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-1">{kartu.materi}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 px-2.5 py-1 font-semibold bg-slate-50">
+                      Tujuan Pembelajaran
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-1">{kartu.tp}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 px-2.5 py-1 font-semibold bg-slate-50">
+                      Indikator Soal
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-1">{kartu.indikatorSoal}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 px-2.5 py-1 font-semibold bg-slate-50 align-top">
+                      Rumusan Butir Soal
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-1 whitespace-pre-line">
+                      {kartu.stimulus ? `[Stimulus] ${kartu.stimulus}\n\n` : ''}
+                      {kartu.nomor}. {kartu.pertanyaan}
+                      {Array.isArray(kartu.pilihanGanda) && kartu.pilihanGanda.length > 0
+                        ? `\n${kartu.pilihanGanda.join('\n')}`
+                        : ''}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 px-2.5 py-1 font-semibold bg-emerald-50">
+                      Kunci Jawaban &amp; Skor ({kartu.skorMaksimal})
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-1 bg-emerald-50/50 whitespace-pre-line">
+                      <strong>{kartu.kunciJawaban}</strong>
+                      {kartu.pembahasan ? `\nPembahasan: ${kartu.pembahasan}` : ''}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            ))}
+          </div>
+        </section>
+
+        {/* HALAMAN 3: KUNCI JAWABAN, RUBRIK & PENGESAHAN */}
+        <section className="space-y-4">
+          <h3 className="text-xs font-bold uppercase bg-slate-100 border border-slate-400 px-3 py-1.5">
+            C. Kunci Jawaban, Pembahasan &amp; Rubrik Penilaian
+          </h3>
+          <table className="w-full border-collapse border border-slate-400 text-[11px]">
+            <thead>
+              <tr className="bg-slate-100 font-bold">
+                <th className="border border-slate-400 p-1.5 w-8">No</th>
+                <th className="border border-slate-400 p-1.5 w-32">Bentuk &amp; Level</th>
+                <th className="border border-slate-400 p-1.5 w-40">Kunci Jawaban</th>
+                <th className="border border-slate-400 p-1.5">Pembahasan</th>
+                <th className="border border-slate-400 p-1.5 w-12 text-center">Skor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pkg.daftarSoal.map((s) => (
+                <tr key={s.nomor}>
+                  <td className="border border-slate-400 p-1.5 text-center font-bold align-top">
+                    {s.nomor}
+                  </td>
+                  <td className="border border-slate-400 p-1.5 align-top">
+                    {s.bentuk} ({s.levelKognitif})
+                  </td>
+                  <td className="border border-slate-400 p-1.5 font-semibold align-top whitespace-pre-line">
+                    {s.kunciJawaban}
+                  </td>
+                  <td className="border border-slate-400 p-1.5 align-top whitespace-pre-line">
+                    {s.pembahasan}
+                  </td>
+                  <td className="border border-slate-400 p-1.5 text-center font-bold align-top">
+                    {s.skorMaksimal}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {pkg.rubrikPenilaian.pedomanPerBentuk.length > 0 && (
+            <table className="w-full border-collapse border border-slate-400 text-[11px]">
+              <thead>
+                <tr className="bg-slate-100 font-bold">
+                  <th className="border border-slate-400 p-1.5">Bentuk Soal</th>
+                  <th className="border border-slate-400 p-1.5 text-center">Jumlah</th>
+                  <th className="border border-slate-400 p-1.5">Skor/Butir</th>
+                  <th className="border border-slate-400 p-1.5 text-center">Total Skor</th>
+                  <th className="border border-slate-400 p-1.5">Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pkg.rubrikPenilaian.pedomanPerBentuk.map((r, idx) => (
+                  <tr key={idx}>
+                    <td className="border border-slate-400 p-1.5 font-semibold">{r.bentukSoal}</td>
+                    <td className="border border-slate-400 p-1.5 text-center">{r.jumlahButir}</td>
+                    <td className="border border-slate-400 p-1.5">{r.skorPerButir}</td>
+                    <td className="border border-slate-400 p-1.5 text-center font-bold">
+                      {r.totalSkor}
+                    </td>
+                    <td className="border border-slate-400 p-1.5">{r.keterangan}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {pkg.rubrikPenilaian.rubrikUraian.length > 0 && (
+            <table className="w-full border-collapse border border-slate-400 text-[11px]">
+              <thead>
+                <tr className="bg-slate-100 font-bold">
+                  <th className="border border-slate-400 p-1.5">Nomor / Kriteria</th>
+                  <th className="border border-slate-400 p-1.5">Skor Penuh</th>
+                  <th className="border border-slate-400 p-1.5">Skor Sebagian</th>
+                  <th className="border border-slate-400 p-1.5">Skor Minimum</th>
+                  <th className="border border-slate-400 p-1.5 text-center">Maks</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pkg.rubrikPenilaian.rubrikUraian.map((r, idx) => (
+                  <tr key={idx}>
+                    <td className="border border-slate-400 p-1.5 font-semibold align-top">
+                      {r.nomorAtauKriteria}
+                    </td>
+                    <td className="border border-slate-400 p-1.5 align-top">{r.skorPenuh}</td>
+                    <td className="border border-slate-400 p-1.5 align-top">{r.skorSebagian}</td>
+                    <td className="border border-slate-400 p-1.5 align-top">{r.skorMinim}</td>
+                    <td className="border border-slate-400 p-1.5 text-center font-bold align-top">
+                      {r.skorMaks}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          <div className="text-xs border border-slate-300 p-2.5 rounded">
+            <p className="font-bold">
+              Total Skor Maksimal: {pkg.rubrikPenilaian.totalSkorMaksimal} |{' '}
+              {pkg.rubrikPenilaian.rumusNilaiAkhir}
+            </p>
+            <p className="mt-1 text-slate-700">{pkg.rubrikPenilaian.kriteriaKetuntasan}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-10 pt-4 text-xs">
+            <div>
+              <p>Mengetahui,</p>
+              <p>Kepala {pkg.identitas.sekolah}</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{pkg.identitas.namaKepsek}</p>
+              <p>NIP. {pkg.identitas.nipKepsek || '-'}</p>
+            </div>
+            <div>
+              <p>{pkg.identitas.tglBuat}</p>
+              <p>Guru Mata Pelajaran</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{pkg.identitas.namaGuru}</p>
+              <p>NIP. {pkg.identitas.nipGuru || '-'}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -1390,17 +1765,17 @@ export function BankSoalView({
               </div>
             </div>
 
-            {/* HASIL PAKET SOAL LENGKAP DI APLIKASI */}
+            {/* HASIL PAKET SOAL LENGKAP DI APLIKASI (TERPISAH LEMBAR SOAL SISWA & PERANGKAT GURU) */}
             {generatedExam && (
               <section
                 ref={aiResultRef}
                 className="bg-white border border-teal-200 rounded-2xl shadow-sm overflow-hidden"
               >
-                <div className="px-5 py-4 bg-gradient-to-r from-teal-700 via-cyan-700 to-sky-700 text-white flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div className="px-5 py-4 bg-gradient-to-r from-teal-700 via-cyan-700 to-sky-700 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-100 mb-0.5">
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Paket Soal, Kisi-Kisi, Kunci &amp; Rubrik — Gemini AI</span>
+                      <span>Lembar Soal Siswa &amp; Perangkat Guru (Terpisah Siap Cetak)</span>
                     </div>
                     <h2 className="font-display text-base sm:text-lg font-bold truncate">
                       {generatedExam.judulUjian}
@@ -1415,36 +1790,21 @@ export function BankSoalView({
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => void exportExamPackageDocx(generatedExam, { config: db.config })}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-900 bg-white hover:bg-sky-50 rounded-xl shadow-2xs transition-colors"
+                      onClick={() => void exportExamPackageDocx(generatedExam, { exportMode: 'complete', config: db.config })}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-900 bg-white/95 hover:bg-white rounded-xl shadow-2xs transition-colors"
+                      title="Satu file Word berisi Lembar Soal Siswa di halaman awal, lalu page break untuk Kisi-Kisi, Kartu Soal & Rubrik"
                     >
                       <FileText className="w-3.5 h-3.5 text-sky-700" />
-                      <span>Word Lengkap (.docx)</span>
+                      <span>Paket Lengkap Word</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => void exportExamPackageDocx(generatedExam, { studentOnly: true, config: db.config })}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-teal-900 bg-cyan-50 hover:bg-cyan-100 rounded-xl shadow-2xs transition-colors"
-                      title="Hanya Naskah Soal untuk dibagikan kepada siswa (tanpa kunci/rubrik)"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-teal-700" />
-                      <span>Word Siswa</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => exportExamPackagePdf(generatedExam, { config: db.config })}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-2xs transition-colors"
+                      onClick={() => exportExamPackagePdf(generatedExam, { exportMode: 'complete', config: db.config })}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-800/80 hover:bg-slate-900 rounded-xl shadow-2xs transition-colors"
+                      title="Satu file PDF berisi Lembar Soal Siswa di halaman awal, lalu halaman terpisah untuk Kisi-Kisi, Kartu Soal & Rubrik"
                     >
                       <FileDown className="w-3.5 h-3.5" />
-                      <span>PDF Lengkap</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => exportExamPackagePdf(generatedExam, { studentOnly: true, config: db.config })}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-2xs transition-colors"
-                    >
-                      <FileDown className="w-3.5 h-3.5" />
-                      <span>PDF Siswa</span>
+                      <span>Paket Lengkap PDF</span>
                     </button>
                     <button
                       type="button"
@@ -1457,12 +1817,90 @@ export function BankSoalView({
                   </div>
                 </div>
 
+                {/* Strip Aksi Terpisah: Lembar Soal Siswa vs Perangkat Guru */}
+                <div className="px-5 py-3.5 bg-slate-50/90 border-b border-slate-200 grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div>
+                      <p className="text-xs font-bold text-teal-950">
+                        1. Lembar Soal Siswa (Terpisah &amp; Bersih)
+                      </p>
+                      <p className="text-[11px] text-teal-800">
+                        Hanya Kop Sekolah, Identitas Siswa &amp; Naskah Soal — siap print/fotokopi untuk siswa.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPrintPreviewMode('student')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Cetak Soal</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportExamPackagePdf(generatedExam, { exportMode: 'student', config: db.config })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded-lg transition-colors"
+                      >
+                        <FileDown className="w-3.5 h-3.5" />
+                        <span>PDF Siswa</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void exportExamPackageDocx(generatedExam, { exportMode: 'student', config: db.config })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-sky-800 bg-white border border-sky-200 hover:bg-sky-50 rounded-lg transition-colors"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Word Siswa</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div>
+                      <p className="text-xs font-bold text-sky-950">
+                        2. Perangkat Guru (Kisi-Kisi, Kartu Soal &amp; Rubrik)
+                      </p>
+                      <p className="text-[11px] text-sky-800">
+                        Lembaran khusus guru: Kisi-Kisi, Kartu Soal, Kunci Jawaban &amp; Rubrik Penskoran.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPrintPreviewMode('teacher')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Cetak Perangkat</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => exportExamPackagePdf(generatedExam, { exportMode: 'teacher', config: db.config })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded-lg transition-colors"
+                      >
+                        <FileDown className="w-3.5 h-3.5" />
+                        <span>PDF Guru</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void exportExamPackageDocx(generatedExam, { exportMode: 'teacher', config: db.config })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-sky-800 bg-white border border-sky-200 hover:bg-sky-50 rounded-lg transition-colors"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Word Guru</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Sub-tabs inside Generated Exam Result */}
                 <div className="px-5 pt-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
                   {(
                     [
+                      { id: 'soal', label: `Lembar Soal Siswa (${generatedExam.daftarSoal.length})` },
                       { id: 'kisi', label: `Kisi-Kisi (${generatedExam.kisiKisi.length})` },
-                      { id: 'soal', label: `Naskah Soal (${generatedExam.daftarSoal.length})` },
+                      { id: 'kartu', label: `Kartu Soal (${kartuSoalList.length})` },
                       { id: 'kunci', label: 'Kunci & Pembahasan' },
                       { id: 'rubrik', label: 'Rubrik Penilaian & Pengesahan' },
                     ] as const
@@ -1483,17 +1921,133 @@ export function BankSoalView({
                 </div>
 
                 <div className="p-5 sm:p-7 space-y-6 text-sm text-slate-800">
-                  {resultTab === 'kisi' && (
+                  {resultTab === 'soal' && (
                     <div className="space-y-4">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs sm:text-sm">
-                        <p className="font-bold text-slate-900">Petunjuk Umum Pengerjaan:</p>
-                        <ol className="list-decimal pl-4 space-y-1 text-slate-700">
-                          {generatedExam.petunjukUmum.map((p, idx) => (
-                            <li key={idx}>{p}</li>
-                          ))}
-                        </ol>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                        <p className="text-xs text-slate-600">
+                          Pratinjau <strong>Lembar Soal Siswa</strong> yang terpisah dari kisi-kisi, kartu soal, kunci, dan rubrik penilaian.
+                        </p>
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={showQuestionBadgesOnScreen}
+                            onChange={(e) => setShowQuestionBadgesOnScreen(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-teal-700 rounded"
+                          />
+                          <span>Tampilkan tag level/skor (cek guru)</span>
+                        </label>
                       </div>
 
+                      {/* Lembaran Kertas Putih Siap Cetak */}
+                      <div className="max-w-3xl mx-auto bg-white border border-slate-300 rounded-xl shadow-xs p-5 sm:p-8 space-y-5">
+                        <KopSuratHeader config={db.config} />
+
+                        <div className="text-center space-y-0.5">
+                          <h3 className="font-display text-base sm:text-lg font-bold uppercase text-slate-950">
+                            {generatedExam.judulUjian}
+                          </h3>
+                          <p className="text-xs text-slate-600">
+                            Tahun Ajaran {generatedExam.identitas.tahunAjaran} ·{' '}
+                            {generatedExam.identitas.kelasSem} · Alokasi Waktu:{' '}
+                            {generatedExam.identitas.alokasiWaktu}
+                          </p>
+                        </div>
+
+                        <table className="w-full border-collapse border border-slate-400 text-xs">
+                          <tbody>
+                            <tr>
+                              <td className="border border-slate-400 px-3 py-1.5 w-1/2">
+                                <strong>Mata Pelajaran:</strong> {generatedExam.identitas.mapel}
+                              </td>
+                              <td className="border border-slate-400 px-3 py-1.5 w-1/2">
+                                <strong>Alokasi Waktu:</strong> {generatedExam.identitas.alokasiWaktu}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="border border-slate-400 px-3 py-1.5">
+                                <strong>Kelas / Semester:</strong> {generatedExam.identitas.kelasSem}
+                              </td>
+                              <td className="border border-slate-400 px-3 py-1.5">
+                                <strong>Hari / Tanggal:</strong> .......................................
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="border border-slate-400 px-3 py-1.5">
+                                <strong>Nama Siswa:</strong> ...........................................
+                              </td>
+                              <td className="border border-slate-400 px-3 py-1.5">
+                                <strong>No. Absen / Kelas:</strong> ....... / ................
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+
+                        {generatedExam.petunjukUmum.length > 0 && (
+                          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1 text-xs">
+                            <p className="font-bold text-slate-900">Petunjuk Umum Pengerjaan:</p>
+                            <ol className="list-decimal pl-4 space-y-0.5 text-slate-700">
+                              {generatedExam.petunjukUmum.map((p, idx) => (
+                                <li key={idx}>{p}</li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+
+                        <div className="border-y border-slate-900 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-900">
+                          Naskah Soal ({generatedExam.daftarSoal.length} Butir Soal)
+                        </div>
+
+                        <div className="space-y-4">
+                          {generatedExam.daftarSoal.map((s) => (
+                            <article key={s.nomor} className="space-y-2">
+                              {showQuestionBadgesOnScreen && (
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                                  <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+                                    {s.bentuk}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900">
+                                    {s.levelKognitif}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800">
+                                    {s.tingkatKesukaran}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">
+                                    Skor: {s.skorMaksimal}
+                                  </span>
+                                </div>
+                              )}
+
+                              {s.stimulus && (
+                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 italic whitespace-pre-line">
+                                  <strong className="not-italic text-slate-900">
+                                    Perhatikan stimulus untuk soal nomor {s.nomor}:{' '}
+                                  </strong>
+                                  {s.stimulus}
+                                </div>
+                              )}
+
+                              <p className="text-sm font-medium text-slate-950 whitespace-pre-line leading-relaxed">
+                                {s.nomor}. {s.pertanyaan}
+                              </p>
+
+                              {Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0 && (
+                                <ul className="pl-5 space-y-1 text-xs sm:text-sm text-slate-800">
+                                  {s.pilihanGanda.map((opt, idx) => (
+                                    <li key={idx} className="whitespace-pre-line">
+                                      {opt}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {resultTab === 'kisi' && (
+                    <div className="space-y-4">
                       <div className="overflow-x-auto border border-slate-200 rounded-xl">
                         <table className="w-full text-xs border-collapse">
                           <thead className="bg-sky-50 text-slate-800">
@@ -1543,52 +2097,97 @@ export function BankSoalView({
                     </div>
                   )}
 
-                  {resultTab === 'soal' && (
+                  {resultTab === 'kartu' && (
                     <div className="space-y-4">
-                      {generatedExam.daftarSoal.map((s) => (
-                        <article
-                          key={s.nomor}
-                          className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-teal-800">
-                              Soal No. {s.nomor} · {s.bentuk}
-                            </span>
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold">
-                              <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900">
-                                {s.levelKognitif}
-                              </span>
-                              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800">
-                                {s.tingkatKesukaran}
-                              </span>
-                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">
-                                Skor: {s.skorMaksimal}
-                              </span>
-                            </div>
+                      <p className="text-xs text-slate-600">
+                        Format <strong>Kartu Soal Resmi</strong> terpisah untuk arsip administrasi guru (memuat identitas, TP, indikator, rumusan soal, kunci jawaban, dan skor per nomor).
+                      </p>
+                      <div className="grid grid-cols-1 gap-4">
+                        {kartuSoalList.map((kartu) => (
+                          <div
+                            key={kartu.nomor}
+                            className="overflow-x-auto border border-slate-300 rounded-xl shadow-2xs"
+                          >
+                            <table className="w-full text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-sky-50 text-slate-900">
+                                  <th
+                                    colSpan={2}
+                                    className="px-3.5 py-2 text-left font-bold border-b border-slate-300"
+                                  >
+                                    KARTU SOAL NOMOR {kartu.nomor} · {generatedExam.identitas.peruntukan} ({generatedExam.identitas.mapel})
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                <tr className="bg-slate-50/70">
+                                  <td className="px-3.5 py-2 border-r border-slate-200 w-1/2">
+                                    <strong>Satuan Pendidikan:</strong> {generatedExam.identitas.sekolah}
+                                    <br />
+                                    <strong>Kelas / Semester:</strong> {generatedExam.identitas.kelasSem}
+                                  </td>
+                                  <td className="px-3.5 py-2 w-1/2">
+                                    <strong>Bentuk Soal:</strong> {kartu.bentuk}
+                                    <br />
+                                    <strong>Level / Kesukaran:</strong> {kartu.levelKognitif} · {kartu.tingkatKesukaran}
+                                  </td>
+                                </tr>
+                                <tr>
+                                  <th className="px-3.5 py-2 text-left bg-slate-50 font-semibold border-r border-slate-200 w-44 sm:w-56 align-top">
+                                    Materi / Pokok Bahasan
+                                  </th>
+                                  <td className="px-3.5 py-2 align-top">{kartu.materi}</td>
+                                </tr>
+                                <tr>
+                                  <th className="px-3.5 py-2 text-left bg-slate-50 font-semibold border-r border-slate-200 align-top">
+                                    Tujuan Pembelajaran (TP)
+                                  </th>
+                                  <td className="px-3.5 py-2 align-top">{kartu.tp}</td>
+                                </tr>
+                                <tr>
+                                  <th className="px-3.5 py-2 text-left bg-slate-50 font-semibold border-r border-slate-200 align-top">
+                                    Indikator Soal
+                                  </th>
+                                  <td className="px-3.5 py-2 align-top">{kartu.indikatorSoal}</td>
+                                </tr>
+                                <tr>
+                                  <th className="px-3.5 py-2 text-left bg-slate-50 font-semibold border-r border-slate-200 align-top">
+                                    Rumusan Butir Soal
+                                  </th>
+                                  <td className="px-3.5 py-2 align-top whitespace-pre-line">
+                                    {kartu.stimulus ? (
+                                      <span className="block italic text-slate-600 mb-1.5">
+                                        [Stimulus] {kartu.stimulus}
+                                      </span>
+                                    ) : null}
+                                    <span className="font-medium text-slate-900">
+                                      {kartu.nomor}. {kartu.pertanyaan}
+                                    </span>
+                                    {Array.isArray(kartu.pilihanGanda) && kartu.pilihanGanda.length > 0 && (
+                                      <span className="block pl-3 mt-1 text-slate-700">
+                                        {kartu.pilihanGanda.join('\n')}
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                                <tr className="bg-emerald-50/50">
+                                  <th className="px-3.5 py-2 text-left font-semibold text-emerald-950 border-r border-slate-200 align-top">
+                                    Kunci Jawaban &amp; Skor ({kartu.skorMaksimal})
+                                  </th>
+                                  <td className="px-3.5 py-2 align-top whitespace-pre-line">
+                                    <span className="font-bold text-emerald-900">{kartu.kunciJawaban}</span>
+                                    {kartu.pembahasan ? (
+                                      <span className="block text-slate-700 mt-1">
+                                        Pembahasan: {kartu.pembahasan}
+                                      </span>
+                                    ) : null}
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
                           </div>
-
-                          {s.stimulus && (
-                            <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 italic whitespace-pre-line">
-                              <strong className="not-italic text-slate-900">Stimulus: </strong>
-                              {s.stimulus}
-                            </div>
-                          )}
-
-                          <p className="text-sm font-medium text-slate-900 whitespace-pre-line">
-                            {s.nomor}. {s.pertanyaan}
-                          </p>
-
-                          {Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0 && (
-                            <ul className="pl-4 space-y-1 text-xs sm:text-sm text-slate-800">
-                              {s.pilihanGanda.map((opt, idx) => (
-                                <li key={idx} className="whitespace-pre-line">
-                                  {opt}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </article>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -1820,7 +2419,7 @@ export function BankSoalView({
                           onClick={() => {
                             setGeneratedExam(pkg);
                             setSavedCurrentId(pkg.id ?? null);
-                            setResultTab('kisi');
+                            setResultTab('soal');
                             setSubTab('generator');
                           }}
                           className="px-2.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors"
@@ -1829,17 +2428,27 @@ export function BankSoalView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void exportExamPackageDocx(pkg, { config: db.config })}
-                          className="px-2.5 py-1.5 text-xs font-medium text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
+                          onClick={() => exportExamPackagePdf(pkg, { exportMode: 'student', config: db.config })}
+                          className="px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                          title="Unduh Lembar Soal Siswa (.pdf)"
                         >
-                          Word
+                          PDF Siswa
                         </button>
                         <button
                           type="button"
-                          onClick={() => exportExamPackagePdf(pkg, { config: db.config })}
-                          className="px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                          onClick={() => void exportExamPackageDocx(pkg, { exportMode: 'student', config: db.config })}
+                          className="px-2.5 py-1.5 text-xs font-medium text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
+                          title="Unduh Lembar Soal Siswa (.docx)"
                         >
-                          PDF
+                          Word Siswa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => exportExamPackagePdf(pkg, { exportMode: 'teacher', config: db.config })}
+                          className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors"
+                          title="Unduh Perangkat Guru: Kisi-Kisi, Kartu Soal, Kunci & Rubrik (.pdf)"
+                        >
+                          PDF Guru
                         </button>
                       </div>
 
@@ -1859,6 +2468,48 @@ export function BankSoalView({
           </div>
         )}
       </div>
+
+      {/* Lembar Cetak Terpisah (Hanya aktif saat Print / Pratinjau Cetak) */}
+      {generatedExam && printPreviewMode && (
+        <div className="hidden print:block">
+          {printPreviewMode === 'student'
+            ? renderStudentSheetContent(generatedExam)
+            : renderTeacherPackContent(generatedExam)}
+        </div>
+      )}
+
+      <PrintPreviewModal
+        open={Boolean(generatedExam && printPreviewMode)}
+        onClose={() => setPrintPreviewMode(null)}
+        title={
+          printPreviewMode === 'student'
+            ? `Cetak Lembar Soal Siswa — ${generatedExam?.identitas.mapel ?? ''}`
+            : `Cetak Perangkat Guru (Kisi-Kisi, Kartu Soal & Rubrik) — ${generatedExam?.identitas.mapel ?? ''}`
+        }
+        subtitle={
+          printPreviewMode === 'student'
+            ? 'Lembaran khusus siswa (tanpa kisi-kisi, kartu soal, kunci, atau rubrik)'
+            : 'Lembaran khusus arsip guru (halaman terpisah per komponen)'
+        }
+        paperOrientation="portrait"
+        onPrintNow={() =>
+          printPreviewMode && handlePrintExamSheet(printPreviewMode)
+        }
+        onDownloadPdf={
+          generatedExam && printPreviewMode
+            ? () =>
+                exportExamPackagePdf(generatedExam, {
+                  exportMode: printPreviewMode,
+                  config: db.config,
+                })
+            : undefined
+        }
+      >
+        {generatedExam &&
+          (printPreviewMode === 'student'
+            ? renderStudentSheetContent(generatedExam)
+            : renderTeacherPackContent(generatedExam))}
+      </PrintPreviewModal>
 
       <ConfirmDialog
         open={confirmClearHistory}

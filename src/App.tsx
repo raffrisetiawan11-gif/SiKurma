@@ -20,6 +20,7 @@ import {
   createStaffInviteDoc,
   deleteAssessmentDoc,
   deleteClassDoc,
+  deleteProtaPromesPlanDoc,
   deleteStaffInviteDoc,
   deleteStudentDoc,
   deleteSubjectDoc,
@@ -33,9 +34,11 @@ import {
   resolveSignedInStaff,
   saveDailyAttendanceDoc,
   saveGradesBatchDoc,
+  saveProtaPromesPlanDoc,
   savePtsMetaBatchDoc,
   saveTeacherJournalDoc,
   saveTeachingModuleDoc,
+  saveTimetableDoc,
   seedFullDatabaseToFirestore,
   subscribeSchoolState,
   syncAllTeachersToCatalogDoc,
@@ -65,12 +68,14 @@ import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
 import { BankSoalView } from './components/BankSoalView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
+import { JadwalPelajaranView } from './components/JadwalPelajaranView.tsx';
 import { JurnalGuruView } from './components/JurnalGuruView.tsx';
 import { KatrolView } from './components/KatrolView.tsx';
 import { LegerView } from './components/LegerView.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
 import { ModulAjarView } from './components/ModulAjarView.tsx';
+import { ProtaPromesView } from './components/ProtaPromesView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
@@ -443,6 +448,8 @@ export default function App() {
     jurnal_guru: 'Jurnal Harian Mengajar',
     modul_ajar: 'Generator Modul Ajar SMP (Fase D)',
     bank_soal: 'Pembuatan Soal, Kisi-Kisi & Rubrik (AI)',
+    jadwal_pelajaran: 'Jadwal Pelajaran Anti-Bentrok',
+    prota_promes: 'Pekan Efektif, Prota & Promes',
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
@@ -642,6 +649,57 @@ export default function App() {
               db={db}
               currentUser={currentUser}
               selectedSubjectId={selectedSubjectId}
+              onNotify={pushToast}
+            />
+          )}
+
+          {activeTab === 'jadwal_pelajaran' && (
+            <JadwalPelajaranView
+              db={db}
+              roleMode={effectiveRole}
+              currentUser={currentUser}
+              selectedClassId={selectedClassId}
+              onChangeClass={setSelectedClassId}
+              onSaveTimetable={(timetable) =>
+                runMutation(
+                  () => saveTimetableDoc(timetable, currentUser, db),
+                )
+              }
+              onNotify={pushToast}
+            />
+          )}
+
+          {activeTab === 'prota_promes' && (
+            <ProtaPromesView
+              db={db}
+              roleMode={effectiveRole}
+              currentUser={currentUser}
+              selectedSubjectId={selectedSubjectId}
+              onChangeSubject={setSelectedSubjectId}
+              onSavePlan={async (payload) => {
+                try {
+                  const id = await saveProtaPromesPlanDoc(payload, currentUser, db);
+                  pushToast(
+                    'success',
+                    payload.id
+                      ? 'Perubahan Pekan Efektif, Prota & Promes berhasil disimpan ke cloud.'
+                      : 'Perangkat Prota & Promes berhasil disimpan ke cloud.',
+                  );
+                  return id;
+                } catch (err) {
+                  pushToast(
+                    'error',
+                    err instanceof Error ? err.message : 'Gagal menyimpan Prota & Promes.',
+                  );
+                  throw err;
+                }
+              }}
+              onDeletePlan={(planId) =>
+                runMutation(
+                  () => deleteProtaPromesPlanDoc(planId),
+                  'Arsip Prota & Promes dihapus dari cloud.',
+                )
+              }
               onNotify={pushToast}
             />
           )}
@@ -982,6 +1040,8 @@ export default function App() {
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
               activeTab === 'modul_ajar' ||
               activeTab === 'bank_soal' ||
+              activeTab === 'jadwal_pelajaran' ||
+              activeTab === 'prota_promes' ||
               activeTab === 'rekap_leger' ||
               activeTab === 'rapor_pts' ||
               activeTab === 'katrol_nilai' ||
@@ -994,6 +1054,8 @@ export default function App() {
               className={`px-2.5 py-0.5 rounded-lg transition-colors ${
                 activeTab === 'modul_ajar' ||
                 activeTab === 'bank_soal' ||
+                activeTab === 'jadwal_pelajaran' ||
+                activeTab === 'prota_promes' ||
                 activeTab === 'rekap_leger' ||
                 activeTab === 'rapor_pts' ||
                 activeTab === 'katrol_nilai' ||

@@ -287,23 +287,24 @@ export function buildSoalPromptFromSpec(
     stimulusLine +
     catatanLine +
     `\n---\n\n` +
-    `### B. STRUKTUR OUTPUT WAJIB\n` +
-    `1. **HEADER NASKAH & PETUNJUK UMUM PENGERJAAN**\n` +
-    `   * Judul resmi asesmen (**${input.peruntukan} — ${mapel}**), Identitas Sekolah, Kelas/Semester, Tahun Ajaran, Alokasi Waktu, dan Petunjuk Umum pengerjaan siswa.\n\n` +
-    `2. **KISI-KISI PENULISAN SOAL (FORMAT TABEL LENGKAP UNTUK ${jumlahSoal} SOAL)**\n` +
-    `   * Kolom wajib: **No. Soal | Materi/Bab | Tujuan Pembelajaran (TP) | Indikator Soal | Bentuk Soal | Level Kognitif (C1–C6) | Tingkat Kesukaran (Mudah/Sedang/Sulit)**.\n` +
-    `   * Pastikan indikator soal menggunakan kata kerja operasional (KKO) yang terukur.\n\n` +
-    `3. **NASKAH SOAL LENGKAP (${jumlahSoal} BUTIR SOAL SIAP CETAK)**\n` +
-    `   * Tuliskan seluruh **${jumlahSoal} butir soal** secara berurutan 1 s.d. ${jumlahSoal} tanpa ada yang dilewati atau disingkat.\n` +
+    `### B. STRUKTUR OUTPUT WAJIB (DIPISAH PER LEMBARAN)\n` +
+    `1. **LEMBAR NASKAH SOAL SISWA (LEMBAR TERPISAH SIAP PRINT & BAGIKAN KE SISWA — ${jumlahSoal} BUTIR)**\n` +
+    `   * Cantumkan Header Naskah (**${input.peruntukan} — ${mapel}**), Identitas Sekolah, Kelas/Semester, Tahun Ajaran, Alokasi Waktu, Kolom Nama Siswa / Kelas / No. Absen, dan Petunjuk Umum pengerjaan siswa.\n` +
+    `   * Tuliskan seluruh **${jumlahSoal} butir soal** secara berurutan 1 s.d. ${jumlahSoal} tanpa ada yang dilewati atau disingkat, **TANPA** menyertakan label level kognitif/tingkat kesukaran maupun kunci jawaban di lembar soal ini agar siap langsung digandakan untuk siswa.\n` +
     `   * Untuk Pilihan Ganda / PG Kompleks, sertakan opsi jawaban yang logis, homogen, dan tidak ambigu (A, B, C, D atau daftar pernyataan).\n` +
     `   * Sesuaikan kedalaman soal dengan peruntukan **${input.peruntukan}** dan tingkat kesukaran **${input.tingkatKesukaran}**.\n\n` +
-    `4. **KUNCI JAWABAN & PEMBAHASAN LENGKAP**\n` +
+    `2. **KISI-KISI PENULISAN SOAL (HALAMAN TERPISAH — ${jumlahSoal} SOAL)**\n` +
+    `   * Kolom wajib: **No. Soal | Materi/Bab | Tujuan Pembelajaran (TP) | Indikator Soal | Bentuk Soal | Level Kognitif (C1–C6) | Tingkat Kesukaran (Mudah/Sedang/Sulit)**.\n` +
+    `   * Pastikan indikator soal menggunakan kata kerja operasional (KKO) yang terukur.\n\n` +
+    `3. **KARTU SOAL (HALAMAN TERPISAH PER NOMOR SOAL)**\n` +
+    `   * Sajikan kartu soal memuat: Identitas Mapel/Kelas, Nomor Soal, Bentuk, Level Kognitif, Kesukaran, Materi, TP, Indikator Soal, Rumusan Soal, Kunci Jawaban, dan Skor Maksimal.\n\n` +
+    `4. **KUNCI JAWABAN & PEMBAHASAN LENGKAP (HALAMAN TERPISAH)**\n` +
     `   * Sertakan kunci jawaban akurat untuk setiap nomor 1 s.d. ${jumlahSoal} beserta pembahasan / alasan jawaban benar secara ringkas dan edukatif.\n\n` +
     `5. **RUBRIK PENILAIAN & PEDOMAN PENSKORAN**\n` +
     `   * Tabel rincian skor per bentuk soal / per nomor soal sehingga total skor maksimal terukur jelas (skala 100).\n` +
     `   * Rubrik penskoran analitik (skor penuh, skor sebagian, skor minimum) khususnya untuk soal uraian/isian/PG kompleks.\n` +
     `   * Rumus konversi Nilai Akhir dan panduan tindak lanjut/ketuntasan.\n\n` +
-    `6. **BLOK PENGESAHAN / TANDA TANGAN (BAGIAN PALING BAWAH)**\n` +
+    `6. **BLOK PENGESAHAN / TANDA TANGAN (BAGIAN PALING BAWAH PERANGKAT GURU)**\n` +
     `   * Sejajar kiri-kanan: Sisi kiri **Mengetahui, Kepala ${sekolah}** (${namaKepsek} / NIP. ${nipKepsek}), Sisi kanan **${tglBuat}, Guru Mata Pelajaran** (${namaGuru} / NIP. ${nipGuru}).\n\n` +
     `${exportStepLine}`
   );

@@ -17,7 +17,54 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { SchoolConfig } from '../types/curriculum.ts';
 import { buildDocxKopSuratBlocks, drawKopSuratPdf } from './kopSuratHelper.ts';
-import type { GeneratedExamPackage } from './soalCurriculumData.ts';
+import type {
+  GeneratedExamPackage,
+  GeneratedQuestionItem,
+  KisiKisiRow,
+} from './soalCurriculumData.ts';
+
+export type ExamExportMode = 'complete' | 'student' | 'teacher';
+
+export interface KartuSoalItem {
+  nomor: number;
+  materi: string;
+  tp: string;
+  indikatorSoal: string;
+  bentuk: string;
+  levelKognitif: string;
+  tingkatKesukaran: string;
+  stimulus?: string;
+  pertanyaan: string;
+  pilihanGanda?: string[];
+  kunciJawaban: string;
+  pembahasan: string;
+  skorMaksimal: number;
+}
+
+export function buildKartuSoalList(pkg: GeneratedExamPackage): KartuSoalItem[] {
+  const kisiMap = new Map<number, KisiKisiRow>();
+  for (const row of pkg.kisiKisi) {
+    kisiMap.set(Number(row.nomorSoal), row);
+  }
+  return pkg.daftarSoal.map((s: GeneratedQuestionItem, idx: number) => {
+    const k = kisiMap.get(Number(s.nomor)) ?? pkg.kisiKisi[idx];
+    return {
+      nomor: s.nomor,
+      materi: k?.materi || pkg.identitas.materiList.join('; ') || '-',
+      tp: k?.tp || '-',
+      indikatorSoal: k?.indikatorSoal || '-',
+      bentuk: s.bentuk || k?.bentukSoal || '-',
+      levelKognitif: s.levelKognitif || k?.levelKognitif || '-',
+      tingkatKesukaran: s.tingkatKesukaran || k?.tingkatKesukaran || '-',
+      stimulus: s.stimulus,
+      pertanyaan: s.pertanyaan,
+      pilihanGanda: s.pilihanGanda,
+      kunciJawaban: s.kunciJawaban,
+      pembahasan: s.pembahasan,
+      skorMaksimal: s.skorMaksimal,
+    };
+  });
+}
 
 function sanitizeFileSlug(text: string): string {
   return (
@@ -74,7 +121,7 @@ function makeParagraphLines(
 
 function makeSectionBanner(title: string): Paragraph {
   return new Paragraph({
-    spacing: { before: 220, after: 110 },
+    spacing: { before: 160, after: 110 },
     shading: { type: ShadingType.CLEAR, fill: '0F766E' },
     children: [
       new TextRun({
@@ -109,9 +156,15 @@ function makeTableHeaderRow(headers: string[], widthsPercent: number[]): TableRo
   });
 }
 
-function makeTextCell(text: string, widthPercent: number, bold = false): TableCell {
+function makeTextCell(
+  text: string,
+  widthPercent: number,
+  bold = false,
+  shadingFill?: string,
+): TableCell {
   return new TableCell({
     width: { size: widthPercent, type: WidthType.PERCENTAGE },
+    ...(shadingFill ? { shading: { type: ShadingType.CLEAR, fill: shadingFill } } : {}),
     margins: { top: 65, bottom: 65, left: 95, right: 95 },
     children: makeParagraphLines(text, { bold, size: 19, spacingAfter: 20 }),
   });
@@ -129,12 +182,24 @@ function buildFallbackSchoolConfig(namaSekolah: string): SchoolConfig {
   };
 }
 
+function resolveExportMode(options?: {
+  studentOnly?: boolean;
+  exportMode?: ExamExportMode;
+}): ExamExportMode {
+  if (options?.exportMode) return options.exportMode;
+  return options?.studentOnly ? 'student' : 'complete';
+}
+
 export async function exportExamPackageDocx(
   pkg: GeneratedExamPackage,
-  options?: { studentOnly?: boolean; config?: SchoolConfig },
+  options?: { studentOnly?: boolean; exportMode?: ExamExportMode; config?: SchoolConfig },
 ): Promise<void> {
-  const studentOnly = Boolean(options?.studentOnly);
+  const mode = resolveExportMode(options);
+  const includeStudentSheet = mode === 'complete' || mode === 'student';
+  const includeTeacherPack = mode === 'complete' || mode === 'teacher';
+
   const { identitas, judulUjian, petunjukUmum, kisiKisi, daftarSoal, rubrikPenilaian } = pkg;
+  const kartuList = buildKartuSoalList(pkg);
   const effectiveConfig: SchoolConfig = {
     ...buildFallbackSchoolConfig(identitas.sekolah),
     ...options?.config,
@@ -142,132 +207,167 @@ export async function exportExamPackageDocx(
   };
   const kopBlocks = await buildDocxKopSuratBlocks(effectiveConfig);
 
-  const docChildren: Array<Paragraph | Table> = [
-    ...kopBlocks,
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 60 },
-      children: [
-        new TextRun({
-          text: (judulUjian || `${identitas.peruntukan} — ${identitas.mapel}`).toUpperCase(),
-          bold: true,
-          size: 24,
-          font: 'Calibri',
-          color: '0F766E',
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 160 },
-      children: [
-        new TextRun({
-          text: `Tahun Ajaran ${identitas.tahunAjaran}  ·  ${identitas.kelasSem}  ·  Alokasi Waktu: ${identitas.alokasiWaktu}`,
-          size: 20,
-          font: 'Calibri',
-          color: '475569',
-        }),
-      ],
-    }),
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: TABLE_BORDER,
-      rows: [
-        [
-          ['Mata Pelajaran', identitas.mapel],
-          ['Peruntukan', identitas.peruntukan],
+  const docChildren: Array<Paragraph | Table> = [];
+
+  // =========================================================================
+  // LEMBAR 1: LEMBAR SOAL SISWA (Bersih siap print & dibagikan ke siswa)
+  // =========================================================================
+  if (includeStudentSheet) {
+    docChildren.push(
+      ...kopBlocks,
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 50 },
+        children: [
+          new TextRun({
+            text: (judulUjian || `${identitas.peruntukan} — ${identitas.mapel}`).toUpperCase(),
+            bold: true,
+            size: 24,
+            font: 'Calibri',
+            color: '0F172A',
+          }),
         ],
-        [
-          ['Kelas / Semester', identitas.kelasSem],
-          ['Jumlah Soal', `${daftarSoal.length} Butir (${identitas.bentukSoal})`],
+      }),
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 140 },
+        children: [
+          new TextRun({
+            text: `Tahun Ajaran ${identitas.tahunAjaran}  ·  ${identitas.kelasSem}  ·  Alokasi Waktu: ${identitas.alokasiWaktu}`,
+            size: 20,
+            font: 'Calibri',
+            color: '475569',
+          }),
         ],
-        [
-          ['Penyusun', `${identitas.namaGuru} (NIP. ${identitas.nipGuru || '-'})`],
-          ['Alokasi Waktu', identitas.alokasiWaktu],
-        ],
-        ...(studentOnly
-          ? [
-              [
-                ['Nama Siswa', '.....................................................'],
-                ['Kelas / No. Absen', '..................... / ............'],
+      }),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: TABLE_BORDER,
+        rows: [
+          [
+            ['Mata Pelajaran', identitas.mapel],
+            ['Alokasi Waktu', identitas.alokasiWaktu],
+          ],
+          [
+            ['Kelas / Semester', identitas.kelasSem],
+            ['Hari / Tanggal', '................................................'],
+          ],
+          [
+            ['Nama Siswa', '.....................................................'],
+            ['No. Absen / Kelas', '............ / ........................'],
+          ],
+        ].map(
+          ([leftPair, rightPair]) =>
+            new TableRow({
+              children: [
+                makeTextCell(`${leftPair[0]}: ${leftPair[1]}`, 50, false),
+                makeTextCell(`${rightPair[0]}: ${rightPair[1]}`, 50, false),
               ],
-            ]
-          : []),
-      ].map(
-        ([leftPair, rightPair]) =>
-          new TableRow({
-            children: [
-              makeTextCell(`${leftPair[0]}: ${leftPair[1]}`, 50, false),
-              makeTextCell(`${rightPair[0]}: ${rightPair[1]}`, 50, false),
-            ],
+            }),
+        ),
+      }),
+      new Paragraph({
+        spacing: { before: 120, after: 50 },
+        children: [
+          new TextRun({ text: 'Petunjuk Umum Pengerjaan:', bold: true, size: 21, font: 'Calibri' }),
+        ],
+      }),
+      ...petunjukUmum.map(
+        (p, idx) =>
+          new Paragraph({
+            spacing: { after: 35 },
+            children: [new TextRun({ text: `${idx + 1}. ${p}`, size: 20, font: 'Calibri' })],
           }),
       ),
-    }),
-    new Paragraph({
-      spacing: { before: 140, after: 60 },
-      children: [
-        new TextRun({ text: 'Petunjuk Umum Pengerjaan:', bold: true, size: 21, font: 'Calibri' }),
-      ],
-    }),
-    ...petunjukUmum.map(
-      (p, idx) =>
-        new Paragraph({
-          spacing: { after: 40 },
-          children: [new TextRun({ text: `${idx + 1}. ${p}`, size: 20, font: 'Calibri' })],
-        }),
-    ),
-    makeSectionBanner(`NASKAH SOAL (${daftarSoal.length} BUTIR SOAL)`),
-  ];
+      makeSectionBanner(`NASKAH SOAL (${daftarSoal.length} BUTIR SOAL)`),
+    );
 
-  for (const s of daftarSoal) {
-    if (s.stimulus && s.stimulus.trim()) {
+    for (const s of daftarSoal) {
+      if (s.stimulus && s.stimulus.trim()) {
+        docChildren.push(
+          new Paragraph({
+            spacing: { before: 110, after: 50 },
+            shading: { type: ShadingType.CLEAR, fill: 'F8FAFC' },
+            children: [
+              new TextRun({
+                text: `Perhatikan stimulus untuk soal nomor ${s.nomor}: `,
+                bold: true,
+                size: 20,
+                font: 'Calibri',
+              }),
+              new TextRun({
+                text: s.stimulus.trim(),
+                italics: true,
+                size: 20,
+                font: 'Calibri',
+              }),
+            ],
+          }),
+        );
+      }
+
       docChildren.push(
+        ...makeParagraphLines(`${s.nomor}. ${s.pertanyaan}`, {
+          bold: false,
+          size: 21,
+          spacingAfter: Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0 ? 40 : 105,
+        }),
+      );
+
+      if (Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0) {
+        for (const opt of s.pilihanGanda) {
+          docChildren.push(
+            new Paragraph({
+              indent: { left: 360 },
+              spacing: { after: 30 },
+              children: [new TextRun({ text: opt, size: 20, font: 'Calibri' })],
+            }),
+          );
+        }
+        docChildren.push(new Paragraph({ spacing: { after: 70 }, children: [] }));
+      }
+    }
+  }
+
+  // =========================================================================
+  // LEMBARAN PERANGKAT GURU: Kisi-Kisi, Kartu Soal, Kunci & Rubrik
+  // =========================================================================
+  if (includeTeacherPack) {
+    if (includeStudentSheet) {
+      docChildren.push(new Paragraph({ children: [new PageBreak()] }));
+    } else {
+      const teacherKopBlocks = await buildDocxKopSuratBlocks(effectiveConfig);
+      docChildren.push(
+        ...teacherKopBlocks,
         new Paragraph({
-          spacing: { before: 110, after: 50 },
-          shading: { type: ShadingType.CLEAR, fill: 'F8FAFC' },
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 50 },
           children: [
             new TextRun({
-              text: `Stimulus Soal No. ${s.nomor}: `,
+              text: `PERANGKAT PENILAIAN GURU — ${(judulUjian || `${identitas.peruntukan} — ${identitas.mapel}`).toUpperCase()}`,
               bold: true,
-              size: 20,
+              size: 23,
               font: 'Calibri',
+              color: '0F766E',
             }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 140 },
+          children: [
             new TextRun({
-              text: s.stimulus.trim(),
-              italics: true,
-              size: 20,
+              text: `${identitas.mapel}  ·  ${identitas.kelasSem}  ·  Tahun Ajaran ${identitas.tahunAjaran}  ·  Penyusun: ${identitas.namaGuru}`,
+              size: 19,
               font: 'Calibri',
+              color: '475569',
             }),
           ],
         }),
       );
     }
 
-    const labelSuffix = studentOnly ? '' : `  [${s.bentuk} · ${s.levelKognitif} · ${s.tingkatKesukaran}]`;
-    docChildren.push(
-      ...makeParagraphLines(`${s.nomor}. ${s.pertanyaan}${labelSuffix}`, {
-        bold: false,
-        size: 21,
-        spacingAfter: Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0 ? 40 : 100,
-      }),
-    );
-
-    if (Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0) {
-      for (const opt of s.pilihanGanda) {
-        docChildren.push(
-          new Paragraph({
-            indent: { left: 360 },
-            spacing: { after: 30 },
-            children: [new TextRun({ text: opt, size: 20, font: 'Calibri' })],
-          }),
-        );
-      }
-      docChildren.push(new Paragraph({ spacing: { after: 70 }, children: [] }));
-    }
-  }
-
-  if (!studentOnly) {
-    docChildren.push(new Paragraph({ children: [new PageBreak()] }));
+    // 1. KISI-KISI PENULISAN SOAL
     docChildren.push(makeSectionBanner('KISI-KISI PENULISAN SOAL'));
     docChildren.push(
       new Table({
@@ -296,6 +396,87 @@ export async function exportExamPackageDocx(
       }),
     );
 
+    // 2. KARTU SOAL (Halaman Terpisah)
+    docChildren.push(new Paragraph({ children: [new PageBreak()] }));
+    docChildren.push(makeSectionBanner(`KARTU SOAL (${kartuList.length} BUTIR SOAL)`));
+
+    for (const kartu of kartuList) {
+      const opsiLines =
+        Array.isArray(kartu.pilihanGanda) && kartu.pilihanGanda.length > 0
+          ? `\n${kartu.pilihanGanda.join('\n')}`
+          : '';
+      const rumusanLengkap = `${kartu.stimulus ? `[Stimulus] ${kartu.stimulus}\n\n` : ''}${kartu.nomor}. ${kartu.pertanyaan}${opsiLines}`;
+
+      docChildren.push(
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: TABLE_BORDER,
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  columnSpan: 2,
+                  shading: { type: ShadingType.CLEAR, fill: 'ECFEFF' },
+                  margins: { top: 65, bottom: 65, left: 95, right: 95 },
+                  children: [
+                    new Paragraph({
+                      children: [
+                        new TextRun({
+                          text: `KARTU SOAL NOMOR ${kartu.nomor}  ·  ${identitas.peruntukan} (${identitas.mapel})`,
+                          bold: true,
+                          size: 20,
+                          font: 'Calibri',
+                          color: '0F172A',
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableRow({
+              children: [
+                makeTextCell(`Satuan Pendidikan: ${identitas.sekolah}\nKelas / Semester: ${identitas.kelasSem}`, 50, false),
+                makeTextCell(`Bentuk Soal: ${kartu.bentuk}\nLevel / Kesukaran: ${kartu.levelKognitif} · ${kartu.tingkatKesukaran}`, 50, false),
+              ],
+            }),
+            new TableRow({
+              children: [
+                makeTextCell('Materi / Pokok Bahasan', 30, true, 'F8FAFC'),
+                makeTextCell(kartu.materi, 70),
+              ],
+            }),
+            new TableRow({
+              children: [
+                makeTextCell('Tujuan Pembelajaran (TP)', 30, true, 'F8FAFC'),
+                makeTextCell(kartu.tp, 70),
+              ],
+            }),
+            new TableRow({
+              children: [
+                makeTextCell('Indikator Soal', 30, true, 'F8FAFC'),
+                makeTextCell(kartu.indikatorSoal, 70),
+              ],
+            }),
+            new TableRow({
+              children: [
+                makeTextCell('Rumusan Butir Soal', 30, true, 'F8FAFC'),
+                makeTextCell(rumusanLengkap, 70),
+              ],
+            }),
+            new TableRow({
+              children: [
+                makeTextCell(`Kunci Jawaban & Skor (Maks: ${kartu.skorMaksimal})`, 30, true, 'ECFDF5'),
+                makeTextCell(`${kartu.kunciJawaban}${kartu.pembahasan ? `\nPembahasan: ${kartu.pembahasan}` : ''}`, 70, false),
+              ],
+            }),
+          ],
+        }),
+        new Paragraph({ spacing: { after: 140 }, children: [] }),
+      );
+    }
+
+    // 3. KUNCI JAWABAN, PEMBAHASAN & RUBRIK (Halaman Terpisah)
     docChildren.push(new Paragraph({ children: [new PageBreak()] }));
     docChildren.push(makeSectionBanner('KUNCI JAWABAN & PEMBAHASAN'));
     docChildren.push(
@@ -519,13 +700,20 @@ export async function exportExamPackageDocx(
     ],
   });
 
+  const prefix =
+    mode === 'student'
+      ? 'Lembar_Soal_Siswa'
+      : mode === 'teacher'
+        ? 'Perangkat_Guru_Kisi_Kartu_Rubrik'
+        : 'Paket_Soal_Lengkap';
+
   const blob = await Packer.toBlob(doc);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${studentOnly ? 'Naskah_Soal_Siswa' : 'Paket_Soal_Lengkap'}_${sanitizeFileSlug(
-    identitas.peruntukan,
-  )}_${sanitizeFileSlug(identitas.mapel)}.docx`;
+  a.download = `${prefix}_${sanitizeFileSlug(identitas.peruntukan)}_${sanitizeFileSlug(
+    identitas.mapel,
+  )}.docx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -534,10 +722,14 @@ export async function exportExamPackageDocx(
 
 export function exportExamPackagePdf(
   pkg: GeneratedExamPackage,
-  options?: { studentOnly?: boolean; config?: SchoolConfig },
+  options?: { studentOnly?: boolean; exportMode?: ExamExportMode; config?: SchoolConfig },
 ): void {
-  const studentOnly = Boolean(options?.studentOnly);
+  const mode = resolveExportMode(options);
+  const includeStudentSheet = mode === 'complete' || mode === 'student';
+  const includeTeacherPack = mode === 'complete' || mode === 'teacher';
+
   const { identitas, judulUjian, petunjukUmum, kisiKisi, daftarSoal, rubrikPenilaian } = pkg;
+  const kartuList = buildKartuSoalList(pkg);
   const effectiveConfig: SchoolConfig = {
     ...buildFallbackSchoolConfig(identitas.sekolah),
     ...options?.config,
@@ -572,89 +764,114 @@ export function exportExamPackagePdf(
     }
   };
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(15, 118, 110);
-  const titleLines = doc.splitTextToSize(
-    (judulUjian || `${identitas.peruntukan} — ${identitas.mapel}`).toUpperCase(),
-    contentWidth,
-  ) as string[];
-  doc.text(titleLines, pageWidth / 2, y, { align: 'center' });
-  y += titleLines.length * 4.8 + 1;
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
-  doc.setTextColor(71, 85, 105);
-  doc.text(
-    `TA ${identitas.tahunAjaran} · ${identitas.kelasSem} · Waktu: ${identitas.alokasiWaktu}`,
-    pageWidth / 2,
-    y,
-    { align: 'center' },
-  );
-  y += 4.5;
-
-  autoTable(doc, {
-    startY: y,
-    margin: { left: marginX, right: marginX },
-    theme: 'grid',
-    styles: { fontSize: 8.3, cellPadding: 2, textColor: [30, 41, 59] },
-    body: [
-      [`Mata Pelajaran: ${identitas.mapel}`, `Peruntukan: ${identitas.peruntukan}`],
-      [`Kelas / Sem: ${identitas.kelasSem}`, `Jumlah Soal: ${daftarSoal.length} Butir`],
-      [`Penyusun: ${identitas.namaGuru}`, `Alokasi Waktu: ${identitas.alokasiWaktu}`],
-      ...(studentOnly
-        ? [['Nama Siswa: ..........................................', 'Kelas / Absen: ............ / ........']]
-        : []),
-    ],
-  });
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 5;
-
-  doc.setTextColor(15, 23, 42);
-  drawWrapped('Petunjuk Umum Pengerjaan:', { bold: true, size: 9.5 });
-  y += 1;
-  petunjukUmum.forEach((p, idx) => drawWrapped(`${idx + 1}. ${p}`, { size: 8.8 }));
-  y += 3;
-
-  // Section header
-  ensureSpace(12);
-  doc.setFillColor(15, 118, 110);
-  doc.rect(marginX, y, contentWidth, 7, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(255, 255, 255);
-  doc.text(`NASKAH SOAL (${daftarSoal.length} BUTIR SOAL)`, marginX + 3, y + 4.8);
-  y += 10;
-  doc.setTextColor(15, 23, 42);
-
-  for (const s of daftarSoal) {
-    if (s.stimulus && s.stimulus.trim()) {
-      drawWrapped(`Stimulus Soal No. ${s.nomor}: ${s.stimulus.trim()}`, {
-        italic: true,
-        size: 8.6,
-      });
-      y += 1;
-    }
-    const suffix = studentOnly ? '' : ` [${s.bentuk} · ${s.levelKognitif} · ${s.tingkatKesukaran}]`;
-    drawWrapped(`${s.nomor}. ${s.pertanyaan}${suffix}`, { size: 9.2 });
-    if (Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0) {
-      for (const opt of s.pilihanGanda) {
-        drawWrapped(opt, { size: 8.8, indent: 6 });
-      }
-    }
-    y += 2;
-  }
-
-  if (!studentOnly) {
-    doc.addPage();
-    y = 16;
+  const drawSectionBar = (title: string) => {
+    ensureSpace(12);
     doc.setFillColor(15, 118, 110);
     doc.rect(marginX, y, contentWidth, 7, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(255, 255, 255);
-    doc.text('KISI-KISI PENULISAN SOAL', marginX + 3, y + 4.8);
-    y += 9;
+    doc.text(title, marginX + 3, y + 4.8);
+    y += 9.5;
+    doc.setTextColor(15, 23, 42);
+  };
 
+  // =========================================================================
+  // LEMBAR 1: LEMBAR SOAL SISWA
+  // =========================================================================
+  if (includeStudentSheet) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    const titleLines = doc.splitTextToSize(
+      (judulUjian || `${identitas.peruntukan} — ${identitas.mapel}`).toUpperCase(),
+      contentWidth,
+    ) as string[];
+    doc.text(titleLines, pageWidth / 2, y, { align: 'center' });
+    y += titleLines.length * 4.8 + 1;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `TA ${identitas.tahunAjaran} · ${identitas.kelasSem} · Waktu: ${identitas.alokasiWaktu}`,
+      pageWidth / 2,
+      y,
+      { align: 'center' },
+    );
+    y += 4.5;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX },
+      theme: 'grid',
+      styles: { fontSize: 8.3, cellPadding: 2, textColor: [30, 41, 59] },
+      body: [
+        [`Mata Pelajaran: ${identitas.mapel}`, `Alokasi Waktu: ${identitas.alokasiWaktu}`],
+        [`Kelas / Sem: ${identitas.kelasSem}`, `Hari / Tanggal: .......................................`],
+        [`Nama Siswa: ...........................................`, `No. Absen / Kelas: .......... / ..................`],
+      ],
+    });
+    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 5;
+
+    doc.setTextColor(15, 23, 42);
+    drawWrapped('Petunjuk Umum Pengerjaan:', { bold: true, size: 9.5 });
+    y += 1;
+    petunjukUmum.forEach((p, idx) => drawWrapped(`${idx + 1}. ${p}`, { size: 8.8 }));
+    y += 3;
+
+    drawSectionBar(`NASKAH SOAL (${daftarSoal.length} BUTIR SOAL)`);
+
+    for (const s of daftarSoal) {
+      if (s.stimulus && s.stimulus.trim()) {
+        drawWrapped(`Perhatikan stimulus untuk soal nomor ${s.nomor}: ${s.stimulus.trim()}`, {
+          italic: true,
+          size: 8.6,
+        });
+        y += 1;
+      }
+      drawWrapped(`${s.nomor}. ${s.pertanyaan}`, { size: 9.3 });
+      if (Array.isArray(s.pilihanGanda) && s.pilihanGanda.length > 0) {
+        for (const opt of s.pilihanGanda) {
+          drawWrapped(opt, { size: 8.9, indent: 6 });
+        }
+      }
+      y += 2.2;
+    }
+  }
+
+  // =========================================================================
+  // LEMBARAN PERANGKAT GURU: Kisi-Kisi, Kartu Soal, Kunci & Rubrik
+  // =========================================================================
+  if (includeTeacherPack) {
+    if (includeStudentSheet) {
+      doc.addPage();
+      y = 16;
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 118, 110);
+      const titleLines = doc.splitTextToSize(
+        `PERANGKAT PENILAIAN GURU — ${(judulUjian || `${identitas.peruntukan} — ${identitas.mapel}`).toUpperCase()}`,
+        contentWidth,
+      ) as string[];
+      doc.text(titleLines, pageWidth / 2, y, { align: 'center' });
+      y += titleLines.length * 4.8 + 1;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        `${identitas.mapel} · ${identitas.kelasSem} · TA ${identitas.tahunAjaran} · Penyusun: ${identitas.namaGuru}`,
+        pageWidth / 2,
+        y,
+        { align: 'center' },
+      );
+      y += 5;
+    }
+
+    // 1. KISI-KISI
+    drawSectionBar('KISI-KISI PENULISAN SOAL');
     autoTable(doc, {
       startY: y,
       margin: { left: marginX, right: marginX },
@@ -673,15 +890,60 @@ export function exportExamPackagePdf(
       ]),
     });
 
+    // 2. KARTU SOAL (Halaman Terpisah)
     doc.addPage();
     y = 16;
-    doc.setFillColor(15, 118, 110);
-    doc.rect(marginX, y, contentWidth, 7, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(255, 255, 255);
-    doc.text('KUNCI JAWABAN & PEMBAHASAN', marginX + 3, y + 4.8);
-    y += 9;
+    drawSectionBar(`KARTU SOAL (${kartuList.length} BUTIR SOAL)`);
+
+    for (const kartu of kartuList) {
+      if (y > pageHeight - 62) {
+        doc.addPage();
+        y = 16;
+      }
+      const opsiText =
+        Array.isArray(kartu.pilihanGanda) && kartu.pilihanGanda.length > 0
+          ? `\n${kartu.pilihanGanda.join('\n')}`
+          : '';
+      const rumusan = `${kartu.stimulus ? `[Stimulus] ${kartu.stimulus}\n\n` : ''}${kartu.nomor}. ${kartu.pertanyaan}${opsiText}`;
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX },
+        theme: 'grid',
+        styles: { fontSize: 7.8, cellPadding: 1.8, textColor: [30, 41, 59], valign: 'top' },
+        columnStyles: {
+          0: { cellWidth: 42, fontStyle: 'bold', fillColor: [248, 250, 252] },
+          1: { cellWidth: contentWidth - 42 },
+        },
+        body: [
+          [
+            {
+              content: `KARTU SOAL NO. ${kartu.nomor} · ${identitas.peruntukan} (${identitas.mapel})`,
+              colSpan: 2,
+              styles: { fillColor: [236, 254, 255], fontStyle: 'bold', textColor: [15, 23, 42] },
+            },
+          ],
+          [`Kelas / Bentuk`, `${identitas.kelasSem} · ${kartu.bentuk} · ${kartu.levelKognitif} (${kartu.tingkatKesukaran})`],
+          [`Materi`, kartu.materi],
+          [`Tujuan Pembelajaran`, kartu.tp],
+          [`Indikator Soal`, kartu.indikatorSoal],
+          [`Rumusan Soal`, rumusan],
+          [
+            `Kunci & Skor (${kartu.skorMaksimal})`,
+            {
+              content: `${kartu.kunciJawaban}${kartu.pembahasan ? `\nPembahasan: ${kartu.pembahasan}` : ''}`,
+              styles: { fillColor: [236, 253, 245] },
+            },
+          ],
+        ],
+      });
+      y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 5;
+    }
+
+    // 3. KUNCI JAWABAN & RUBRIK (Halaman Terpisah)
+    doc.addPage();
+    y = 16;
+    drawSectionBar('KUNCI JAWABAN & PEMBAHASAN');
 
     autoTable(doc, {
       startY: y,
@@ -698,16 +960,9 @@ export function exportExamPackagePdf(
         String(s.skorMaksimal),
       ]),
     });
-    y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 7;
+    y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 7;
 
-    ensureSpace(20);
-    doc.setFillColor(15, 118, 110);
-    doc.rect(marginX, y, contentWidth, 7, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(255, 255, 255);
-    doc.text('RUBRIK PENILAIAN & PEDOMAN PENSKORAN', marginX + 3, y + 4.8);
-    y += 9;
+    drawSectionBar('RUBRIK PENILAIAN & PEDOMAN PENSKORAN');
 
     if (rubrikPenilaian.pedomanPerBentuk.length > 0) {
       autoTable(doc, {
@@ -725,7 +980,7 @@ export function exportExamPackagePdf(
           r.keterangan,
         ]),
       });
-      y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 5;
+      y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 5;
     }
 
     if (rubrikPenilaian.rubrikUraian.length > 0) {
@@ -744,7 +999,7 @@ export function exportExamPackagePdf(
           String(r.skorMaks),
         ]),
       });
-      y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 5;
+      y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 5;
     }
 
     doc.setTextColor(15, 23, 42);
@@ -781,11 +1036,14 @@ export function exportExamPackagePdf(
     doc.text(`NIP. ${identitas.nipGuru || '-'}`, rightX, nameY + 5);
   }
 
-  doc.save(
-    `${studentOnly ? 'Naskah_Soal_Siswa' : 'Paket_Soal_Lengkap'}_${sanitizeFileSlug(
-      identitas.peruntukan,
-    )}_${sanitizeFileSlug(identitas.mapel)}.pdf`,
-  );
+  const prefix =
+    mode === 'student'
+      ? 'Lembar_Soal_Siswa'
+      : mode === 'teacher'
+        ? 'Perangkat_Guru_Kisi_Kartu_Rubrik'
+        : 'Paket_Soal_Lengkap';
+
+  doc.save(`${prefix}_${sanitizeFileSlug(identitas.peruntukan)}_${sanitizeFileSlug(identitas.mapel)}.pdf`);
 }
 
 export function exportSoalPromptPdf(
@@ -814,7 +1072,7 @@ export function exportSoalPromptPdf(
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
   doc.text(
-    'Siap disalin & ditempelkan ke Gemini AI untuk menghasilkan Kisi-Kisi, Soal, Kunci Jawaban & Rubrik.',
+    'Siap disalin & ditempelkan ke Gemini AI untuk menghasilkan Lembar Soal Siswa, Kisi-Kisi, Kartu Soal, Kunci Jawaban & Rubrik.',
     marginX,
     y,
   );
