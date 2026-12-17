@@ -52,7 +52,10 @@ import {
   normalizeNipValue,
   normalizeTeacherName,
 } from '../utils/teacherDirectory.ts';
-import { getAllowedSubjectsForUser } from '../utils/teachingAssignments.ts';
+import {
+  canUserAccessSubject,
+  getAllowedSubjectsForUser,
+} from '../utils/teachingAssignments.ts';
 import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { PrintPreviewModal } from './PrintPreviewModal.tsx';
 import { ConfirmDialog } from './UiPrimitives.tsx';
@@ -83,17 +86,17 @@ export function ProtaPromesView({
   onNotify,
 }: ProtaPromesViewProps) {
   const allowedSubjects = useMemo(
-    () => getAllowedSubjectsForUser(currentUser, db.subjects, roleMode),
-    [currentUser, db.subjects, roleMode],
+    () => getAllowedSubjectsForUser(currentUser, db.subjects),
+    [currentUser, db.subjects],
   );
 
-  const activeSubject = useMemo(
-    () =>
+  const activeSubject = useMemo(() => {
+    const matched =
       allowedSubjects.find((s) => s.id === selectedSubjectId) ??
-      allowedSubjects[0] ??
-      db.subjects[0],
-    [allowedSubjects, selectedSubjectId, db.subjects],
-  );
+      allowedSubjects[0];
+    if (matched) return matched;
+    return currentUser.role === 'kurikulum' ? db.subjects[0] : undefined;
+  }, [allowedSubjects, selectedSubjectId, currentUser.role, db.subjects]);
 
   const [tingkat, setTingkat] = useState<'7' | '8' | '9'>('7');
   const [subTab, setSubTab] = useState<SubTab>('pekan_efektif');
@@ -119,7 +122,7 @@ export function ProtaPromesView({
     // 1. If logged-in Guru Mapel is assigned to this subject, default to them (with Master NIP)
     if (
       currentUser.role === 'guru' &&
-      (currentUser.subjectIds ?? []).includes(sub.id) &&
+      canUserAccessSubject(currentUser, sub.id) &&
       currentUser.nama.trim()
     ) {
       return {
@@ -178,21 +181,33 @@ export function ProtaPromesView({
   const makeInitialDraft = (subjectId: string, grade: '7' | '8' | '9') => {
     const sub =
       allowedSubjects.find((s) => s.id === subjectId) ??
-      db.subjects.find((s) => s.id === subjectId) ??
+      (currentUser.role === 'kurikulum'
+        ? db.subjects.find((s) => s.id === subjectId)
+        : undefined) ??
       activeSubject;
     if (!sub) return null;
 
     const masterDefault = resolveMasterTeacherForSubject(sub, grade);
-    const existing = savedPlans.find(
-      (p) =>
-        p.subjectId === sub.id &&
-        p.tingkat === grade &&
-        p.tahunAjaran === db.config.tahunAjaran,
-    );
+    const existing =
+      savedPlans.find(
+        (p) =>
+          p.subjectId === sub.id &&
+          p.tingkat === grade &&
+          p.tahunAjaran === db.config.tahunAjaran &&
+          p.guruUid === currentUser.id,
+      ) ??
+      savedPlans.find(
+        (p) =>
+          p.subjectId === sub.id &&
+          p.tingkat === grade &&
+          p.tahunAjaran === db.config.tahunAjaran,
+      );
     if (existing) {
+      const canModifyExisting =
+        currentUser.role === 'kurikulum' || existing.guruUid === currentUser.id;
       const existingMaster = findMasterTeacherByName(db, existing.guruNama);
       return {
-        editingId: existing.id,
+        editingId: canModifyExisting ? existing.id : undefined,
         draft: {
           subjectId: existing.subjectId,
           subjectNama: existing.subjectNama,
@@ -203,11 +218,14 @@ export function ProtaPromesView({
           ganjilConfig: existing.ganjilConfig,
           genapConfig: existing.genapConfig,
           items: existing.items,
-          guruNama: existingMaster?.nama || existing.guruNama || masterDefault.nama,
-          guruNip:
-            existingMaster?.nip ||
-            normalizeNipValue(existing.guruNip) ||
-            masterDefault.nip,
+          guruNama: canModifyExisting
+            ? existingMaster?.nama || existing.guruNama || masterDefault.nama
+            : masterDefault.nama,
+          guruNip: canModifyExisting
+            ? existingMaster?.nip ||
+              normalizeNipValue(existing.guruNip) ||
+              masterDefault.nip
+            : masterDefault.nip,
         },
       };
     }
@@ -260,16 +278,30 @@ export function ProtaPromesView({
     }
   };
 
-  // Sync initial draft when subjects become ready
+  // Sync initial draft when subjects become ready or allowedSubjects changes
   useEffect(() => {
-    if (!draft && activeSubject) {
+    if (!activeSubject) {
+      if (draft !== null) {
+        setDraft(null);
+        setEditingPlanId(undefined);
+        setDirty(false);
+      }
+      return;
+    }
+    const isDraftSubjectAllowed =
+      draft &&
+      (currentUser.role === 'kurikulum' ||
+        allowedSubjects.some((s) => s.id === draft.subjectId));
+    if (!draft || !isDraftSubjectAllowed) {
       const built = makeInitialDraft(activeSubject.id, tingkat);
       if (built) {
         setEditingPlanId(built.editingId);
         setDraft(built.draft);
+        setManualTeacherMode(false);
+        setDirty(false);
       }
     }
-  }, [activeSubject, draft, tingkat]);
+  }, [activeSubject, allowedSubjects, currentUser.role, draft, tingkat]);
 
   const cpSpec = useMemo(
     () => getSubjectCpSpec(draft?.subjectNama || activeSubject?.nama || ''),
@@ -503,8 +535,14 @@ export function ProtaPromesView({
     if (plan.subjectId !== selectedSubjectId) {
       onChangeSubject(plan.subjectId);
     }
+    const canModify =
+      currentUser.role === 'kurikulum' || plan.guruUid === currentUser.id;
+    const subObj = db.subjects.find((s) => s.id === plan.subjectId);
+    const masterDefault = subObj
+      ? resolveMasterTeacherForSubject(subObj, plan.tingkat)
+      : { nama: plan.guruNama, nip: plan.guruNip };
     setTingkat(plan.tingkat);
-    setEditingPlanId(plan.id);
+    setEditingPlanId(canModify ? plan.id : undefined);
     setDraft({
       subjectId: plan.subjectId,
       subjectNama: plan.subjectNama,
@@ -515,11 +553,16 @@ export function ProtaPromesView({
       ganjilConfig: plan.ganjilConfig,
       genapConfig: plan.genapConfig,
       items: plan.items,
-      guruNama: plan.guruNama,
-      guruNip: plan.guruNip,
+      guruNama: canModify ? plan.guruNama : masterDefault.nama,
+      guruNip: canModify ? plan.guruNip : masterDefault.nip,
     });
-    setDirty(false);
-    onNotify('info', `Arsip ${plan.subjectNama} Kelas ${plan.tingkat} (${plan.tahunAjaran}) dimuat.`);
+    setDirty(!canModify);
+    onNotify(
+      'info',
+      canModify
+        ? `Arsip ${plan.subjectNama} Kelas ${plan.tingkat} (${plan.tahunAjaran}) dimuat.`
+        : `Arsip ${plan.subjectNama} Kelas ${plan.tingkat} dimuat sebagai template milik Anda (klik Simpan ke Cloud untuk menyimpan salinan Anda).`,
+    );
   };
 
   const activePromesConfig =
