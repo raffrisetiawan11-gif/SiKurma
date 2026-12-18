@@ -20,6 +20,7 @@ import {
   createStaffInviteDoc,
   deleteAssessmentDoc,
   deleteClassDoc,
+  deleteCpAtpKktpPlanDoc,
   deleteProtaPromesPlanDoc,
   deleteStaffInviteDoc,
   deleteStudentDoc,
@@ -32,6 +33,7 @@ import {
   resetClassAbsenAlphabeticalDoc,
   resetKatrolDoc,
   resolveSignedInStaff,
+  saveCpAtpKktpPlanDoc,
   saveDailyAttendanceDoc,
   saveGradesBatchDoc,
   saveProtaPromesPlanDoc,
@@ -66,6 +68,7 @@ import type {
 } from './types/curriculum.ts';
 import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
 import { BankSoalView } from './components/BankSoalView.tsx';
+import { CpAtpKktpView } from './components/CpAtpKktpView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
 import { JadwalPelajaranView } from './components/JadwalPelajaranView.tsx';
@@ -450,6 +453,7 @@ export default function App() {
     bank_soal: 'Pembuatan Soal, Kisi-Kisi & Rubrik (AI)',
     jadwal_pelajaran: 'Jadwal Pelajaran Anti-Bentrok',
     prota_promes: 'Pekan Efektif, Prota & Promes',
+    cp_atp_kktp: 'CP, Distribusi ATP, KKTP & Cover Perangkat',
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
@@ -698,6 +702,41 @@ export default function App() {
                 runMutation(
                   () => deleteProtaPromesPlanDoc(planId),
                   'Arsip Prota & Promes dihapus dari cloud.',
+                )
+              }
+              onNotify={pushToast}
+            />
+          )}
+
+          {activeTab === 'cp_atp_kktp' && (
+            <CpAtpKktpView
+              db={db}
+              roleMode={effectiveRole}
+              currentUser={currentUser}
+              selectedSubjectId={selectedSubjectId}
+              onChangeSubject={setSelectedSubjectId}
+              onSavePlan={async (payload) => {
+                try {
+                  const id = await saveCpAtpKktpPlanDoc(payload, currentUser, db);
+                  pushToast(
+                    'success',
+                    payload.id
+                      ? 'Perubahan CP, ATP, KKTP & Cover berhasil disimpan ke cloud.'
+                      : 'Perangkat CP, ATP, KKTP & Cover berhasil disimpan ke cloud.',
+                  );
+                  return id;
+                } catch (err) {
+                  pushToast(
+                    'error',
+                    err instanceof Error ? err.message : 'Gagal menyimpan perangkat CP, ATP & KKTP.',
+                  );
+                  throw err;
+                }
+              }}
+              onDeletePlan={(planId) =>
+                runMutation(
+                  () => deleteCpAtpKktpPlanDoc(planId),
+                  'Arsip CP, ATP & KKTP dihapus dari cloud.',
                 )
               }
               onNotify={pushToast}
@@ -1042,6 +1081,7 @@ export default function App() {
               activeTab === 'bank_soal' ||
               activeTab === 'jadwal_pelajaran' ||
               activeTab === 'prota_promes' ||
+              activeTab === 'cp_atp_kktp' ||
               activeTab === 'rekap_leger' ||
               activeTab === 'rapor_pts' ||
               activeTab === 'katrol_nilai' ||
@@ -1056,6 +1096,7 @@ export default function App() {
                 activeTab === 'bank_soal' ||
                 activeTab === 'jadwal_pelajaran' ||
                 activeTab === 'prota_promes' ||
+                activeTab === 'cp_atp_kktp' ||
                 activeTab === 'rekap_leger' ||
                 activeTab === 'rapor_pts' ||
                 activeTab === 'katrol_nilai' ||

@@ -16,6 +16,7 @@ export type ActiveTab =
   | 'bank_soal'
   | 'jadwal_pelajaran'
   | 'prota_promes'
+  | 'cp_atp_kktp'
   | 'rekap_leger'
   | 'absensi_wali'
   | 'rapor_pts'
@@ -375,4 +376,102 @@ export interface DatabaseState {
   teachingModules?: TeachingModule[];
   timetable?: SchoolTimetable;
   protaPromesPlans?: ProtaPromesPlan[];
+  cpAtpKktpPlans?: CpAtpKktpPlan[];
+}
+
+export interface CpElemenItem {
+  id: string;
+  nama: string;
+  deskripsi: string;
+}
+
+export type KktpMethodType =
+  | 'interval_nilai'
+  | 'rubrik_4_level'
+  | 'deskripsi_kriteria';
+
+export interface AtpDistribusiItem {
+  id: string;
+  elemenCp: string;
+  semester: 'Ganjil' | 'Genap';
+  kodeTp: string;
+  tujuanPembelajaran: string;
+  materiPokok: string;
+  alokasiJp: number;
+  profilLulusan: string;
+  kktpIndikator: string;
+  rubrikPerluBimbingan: string;
+  rubrikCukup: string;
+  rubrikBaik: string;
+  rubrikSangatBaik: string;
+}
+
+export interface KktpIntervalBand {
+  id: string;
+  rentang: string;
+  predikat: string;
+  tuntas: boolean;
+  tindakLanjut: string;
+}
+
+export type CoverLayoutTheme =
+  | 'klasik_bingkai'
+  | 'modern_split'
+  | 'editorial_kanvas'
+  | 'nusantara_formal';
+
+export type CoverAccentColor =
+  | 'teal'
+  | 'navy'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'slate';
+
+export type CoverImagePresetKey =
+  | 'akademik_nusantara'
+  | 'sains_inovasi'
+  | 'literasi_klasik'
+  | 'kreatif_merdeka'
+  | 'custom'
+  | 'none';
+
+export interface TeacherCoverConfig {
+  judulUtama: string;
+  subJudul: string;
+  namaInstansi: string;
+  namaSekolah: string;
+  fase: string;
+  semesterLabel: string;
+  tahunAjaran: string;
+  kota: string;
+  kepalaSekolah: string;
+  nipKepalaSekolah: string;
+  theme: CoverLayoutTheme;
+  accentColor: CoverAccentColor;
+  imageKey: CoverImagePresetKey;
+  customImageDataUrl: string;
+  catatanCover: string;
+  showKopLogos: boolean;
+}
+
+export interface CpAtpKktpPlan {
+  id: string;
+  subjectId: string;
+  subjectNama: string;
+  tingkat: '7' | '8' | '9';
+  fase: string;
+  tahunAjaran: string;
+  referensiRegulasi: string;
+  cpElemen: CpElemenItem[];
+  atpItems: AtpDistribusiItem[];
+  kktpThreshold: number;
+  kktpMethod: KktpMethodType;
+  kktpIntervals: KktpIntervalBand[];
+  cover: TeacherCoverConfig;
+  guruUid: string;
+  guruNama: string;
+  guruNip: string;
+  createdAt: string;
+  updatedAt: string;
 }

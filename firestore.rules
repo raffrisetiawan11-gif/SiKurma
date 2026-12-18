@@ -487,6 +487,75 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidTeacherCover(cover) {
+      return cover is map &&
+        cover.keys().hasAll([
+          'judulUtama', 'subJudul', 'namaInstansi', 'namaSekolah', 'fase',
+          'semesterLabel', 'tahunAjaran', 'kota', 'kepalaSekolah', 'nipKepalaSekolah',
+          'theme', 'accentColor', 'imageKey', 'customImageDataUrl',
+          'catatanCover', 'showKopLogos'
+        ]) &&
+        cover.keys().hasOnly([
+          'judulUtama', 'subJudul', 'namaInstansi', 'namaSekolah', 'fase',
+          'semesterLabel', 'tahunAjaran', 'kota', 'kepalaSekolah', 'nipKepalaSekolah',
+          'theme', 'accentColor', 'imageKey', 'customImageDataUrl',
+          'catatanCover', 'showKopLogos'
+        ]) &&
+        cover.judulUtama is string && cover.judulUtama.size() >= 1 && cover.judulUtama.size() <= 140 &&
+        cover.subJudul is string && cover.subJudul.size() <= 220 &&
+        cover.namaInstansi is string && cover.namaInstansi.size() <= 160 &&
+        cover.namaSekolah is string && cover.namaSekolah.size() <= 140 &&
+        cover.fase is string && cover.fase.size() >= 1 && cover.fase.size() <= 30 &&
+        cover.semesterLabel is string && cover.semesterLabel.size() <= 60 &&
+        cover.tahunAjaran is string && cover.tahunAjaran.size() <= 30 &&
+        cover.kota is string && cover.kota.size() <= 80 &&
+        cover.kepalaSekolah is string && cover.kepalaSekolah.size() <= 120 &&
+        cover.nipKepalaSekolah is string && cover.nipKepalaSekolah.size() <= 40 &&
+        (cover.theme == 'klasik_bingkai' || cover.theme == 'modern_split' || cover.theme == 'editorial_kanvas' || cover.theme == 'nusantara_formal') &&
+        (cover.accentColor == 'teal' || cover.accentColor == 'navy' || cover.accentColor == 'emerald' || cover.accentColor == 'amber' || cover.accentColor == 'rose' || cover.accentColor == 'slate') &&
+        (cover.imageKey == 'akademik_nusantara' || cover.imageKey == 'sains_inovasi' || cover.imageKey == 'literasi_klasik' || cover.imageKey == 'kreatif_merdeka' || cover.imageKey == 'custom' || cover.imageKey == 'none') &&
+        cover.customImageDataUrl is string && cover.customImageDataUrl.size() <= 180000 &&
+        cover.catatanCover is string && cover.catatanCover.size() <= 260 &&
+        cover.showKopLogos is bool;
+    }
+
+    function isValidCpAtpKktpPlan(data, planId) {
+      return data.keys().hasAll([
+          'id', 'subjectId', 'subjectNama', 'tingkat', 'fase', 'tahunAjaran',
+          'referensiRegulasi', 'cpElemen', 'atpItems',
+          'kktpThreshold', 'kktpMethod', 'kktpIntervals', 'cover',
+          'guruUid', 'guruNama', 'guruNip', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'subjectId', 'subjectNama', 'tingkat', 'fase', 'tahunAjaran',
+          'referensiRegulasi', 'cpElemen', 'atpItems',
+          'kktpThreshold', 'kktpMethod', 'kktpIntervals', 'cover',
+          'guruUid', 'guruNama', 'guruNip', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == planId &&
+        isValidId(data.id) &&
+        isValidId(data.subjectId) &&
+        data.subjectNama is string && data.subjectNama.size() >= 1 && data.subjectNama.size() <= 120 &&
+        (data.tingkat == '7' || data.tingkat == '8' || data.tingkat == '9') &&
+        data.fase is string && data.fase.size() >= 1 && data.fase.size() <= 30 &&
+        data.tahunAjaran is string && data.tahunAjaran.size() >= 1 && data.tahunAjaran.size() <= 30 &&
+        data.referensiRegulasi is string && data.referensiRegulasi.size() <= 240 &&
+        data.cpElemen is list && data.cpElemen.size() <= 20 &&
+        (data.cpElemen.size() == 0 || data.cpElemen[0] is map) &&
+        data.atpItems is list && data.atpItems.size() <= 80 &&
+        (data.atpItems.size() == 0 || data.atpItems[0] is map) &&
+        data.kktpThreshold is int && data.kktpThreshold >= 40 && data.kktpThreshold <= 95 &&
+        (data.kktpMethod == 'interval_nilai' || data.kktpMethod == 'rubrik_4_level' || data.kktpMethod == 'deskripsi_kriteria') &&
+        data.kktpIntervals is list && data.kktpIntervals.size() <= 10 &&
+        (data.kktpIntervals.size() == 0 || data.kktpIntervals[0] is map) &&
+        isValidTeacherCover(data.cover) &&
+        isValidId(data.guruUid) &&
+        data.guruNama is string && data.guruNama.size() >= 1 && data.guruNama.size() <= 120 &&
+        data.guruNip is string && data.guruNip.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // Collection Match Blocks (Zero Blanket Reads, Zero Unprotected List)
     // =========================================================================
@@ -957,6 +1026,62 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'subjectId', 'subjectNama', 'tingkat', 'fase', 'tahunAjaran',
           'cpSummary', 'ganjilConfig', 'genapConfig', 'items',
+          'guruNama', 'guruNip', 'updatedAt'
+        ]) &&
+        (
+          isAdmin() ||
+          myInviteData().role == 'kurikulum' ||
+          existing().guruUid == request.auth.uid
+        );
+      allow delete: if isValidId(planId) && (
+        isAdmin() ||
+        (isActiveStaff() && myInviteData().role == 'kurikulum') ||
+        (
+          isActiveStaff() &&
+          existing().guruUid == request.auth.uid
+        )
+      );
+    }
+
+    match /cpAtpKktpPlans/{planId} {
+      allow get: if isValidId(planId) && (
+        isAdmin() ||
+        (
+          isActiveStaff() && (
+            myInviteData().role == 'kurikulum' ||
+            (
+              resource != null &&
+              (
+                existing().guruUid == request.auth.uid ||
+                existing().subjectId in myInviteData().subjectIds
+              )
+            )
+          )
+        )
+      );
+      allow list: if isActiveStaff() && (
+        isAdmin() ||
+        myInviteData().role == 'kurikulum' ||
+        resource.data.guruUid == request.auth.uid ||
+        resource.data.subjectId in myInviteData().subjectIds
+      );
+      allow create: if isActiveStaff() &&
+        isValidId(planId) &&
+        isValidCpAtpKktpPlan(incoming(), planId) &&
+        incoming().guruUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isActiveStaff() &&
+        isValidId(planId) &&
+        isValidCpAtpKktpPlan(incoming(), planId) &&
+        incoming().id == existing().id &&
+        incoming().guruUid == existing().guruUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'subjectId', 'subjectNama', 'tingkat', 'fase', 'tahunAjaran',
+          'referensiRegulasi', 'cpElemen', 'atpItems',
+          'kktpThreshold', 'kktpMethod', 'kktpIntervals', 'cover',
           'guruNama', 'guruNip', 'updatedAt'
         ]) &&
         (

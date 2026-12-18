@@ -940,6 +940,115 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CpAtpKktpPlanDoc": {
+      "title": "CpAtpKktpPlanDoc",
+      "description": "Kurikulum Merdeka CP, ATP+JP distribution, KKTP rules/rubrics, and editable teacher cover configuration per subject and grade.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectNama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "tingkat": {
+          "type": "string",
+          "enum": ["7", "8", "9"]
+        },
+        "fase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "tahunAjaran": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "referensiRegulasi": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "cpElemen": {
+          "type": "array",
+          "description": "Capaian Pembelajaran elements for the subject (max 20)."
+        },
+        "atpItems": {
+          "type": "array",
+          "description": "ATP distribution rows with JP and KKTP criteria/rubrics (max 80)."
+        },
+        "kktpThreshold": {
+          "type": "integer",
+          "description": "Subject KKTP quantitative threshold (40-95)."
+        },
+        "kktpMethod": {
+          "type": "string",
+          "enum": ["interval_nilai", "rubrik_4_level", "deskripsi_kriteria"]
+        },
+        "kktpIntervals": {
+          "type": "array",
+          "description": "KKTP interval rules (max 10)."
+        },
+        "cover": {
+          "type": "object",
+          "description": "Editable teacher portfolio cover settings including optional compressed cover image Data URL."
+        },
+        "guruUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guruNama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "guruNip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "subjectId",
+        "subjectNama",
+        "tingkat",
+        "fase",
+        "tahunAjaran",
+        "referensiRegulasi",
+        "cpElemen",
+        "atpItems",
+        "kktpThreshold",
+        "kktpMethod",
+        "kktpIntervals",
+        "cover",
+        "guruUid",
+        "guruNama",
+        "guruNip",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1006,6 +1115,10 @@
     "/protaPromesPlans/{planId}": {
       "schema": { "$ref": "#/entities/ProtaPromesPlanDoc" },
       "description": "Pekan Efektif, Prota, Promes, and CP/ATP plans partitioned per plan."
+    },
+    "/cpAtpKktpPlans/{planId}": {
+      "schema": { "$ref": "#/entities/CpAtpKktpPlanDoc" },
+      "description": "CP, ATP distribution + JP, KKTP determination, and teacher cover plans partitioned per plan."
     }
   }
 }

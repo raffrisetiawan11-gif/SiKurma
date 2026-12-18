@@ -26,6 +26,7 @@ import {
 import type {
   AssessmentColumn,
   Classroom,
+  CpAtpKktpPlan,
   DailyAttendanceRecord,
   DailyAttendanceStatus,
   DatabaseState,
@@ -51,6 +52,13 @@ import type {
   WeekdayName,
 } from '../types/curriculum.ts';
 import { validateAndNormalizeDatabase } from '../utils/backupValidation.ts';
+import {
+  sanitizeAtpDistribusiItems,
+  sanitizeCpElemenList,
+  sanitizeKktpIntervals,
+  sanitizeKktpMethod,
+  sanitizeTeacherCoverConfig,
+} from '../utils/cpAtpKktpData.ts';
 import {
   sanitizeProtaAtpItems,
   sanitizeSemesterWeekConfig,
@@ -876,6 +884,8 @@ export function subscribeSchoolState(params: {
   const modulesByBucket = new Map<string, TeachingModule[]>();
   const protaPromesSubs = new Map<string, Unsubscribe>();
   const protaPromesByBucket = new Map<string, ProtaPromesPlan[]>();
+  const cpAtpKktpSubs = new Map<string, Unsubscribe>();
+  const cpAtpKktpByBucket = new Map<string, CpAtpKktpPlan[]>();
   const dailyAttendanceByClass = new Map<string, Record<string, DailyAttendanceRecord>>();
   const rootSubs: Unsubscribe[] = [];
 
@@ -1008,6 +1018,33 @@ export function subscribeSchoolState(params: {
     };
   };
 
+  const parseCpAtpKktpPlanDoc = (id: string, d: Record<string, unknown>): CpAtpKktpPlan => {
+    const tingkatRaw = String(d.tingkat ?? '7');
+    const tingkat: '7' | '8' | '9' =
+      tingkatRaw === '8' || tingkatRaw === '9' ? tingkatRaw : '7';
+    const kktpThreshold = Math.max(40, Math.min(95, Math.round(Number(d.kktpThreshold) || 75)));
+    return {
+      id: String(d.id ?? id),
+      subjectId: String(d.subjectId ?? ''),
+      subjectNama: String(d.subjectNama ?? '').slice(0, 120),
+      tingkat,
+      fase: String(d.fase ?? 'Fase D').slice(0, 30),
+      tahunAjaran: String(d.tahunAjaran ?? '').slice(0, 30),
+      referensiRegulasi: String(d.referensiRegulasi ?? '').slice(0, 240),
+      cpElemen: sanitizeCpElemenList(d.cpElemen),
+      atpItems: sanitizeAtpDistribusiItems(d.atpItems),
+      kktpThreshold,
+      kktpMethod: sanitizeKktpMethod(d.kktpMethod),
+      kktpIntervals: sanitizeKktpIntervals(d.kktpIntervals, kktpThreshold),
+      cover: sanitizeTeacherCoverConfig(d.cover),
+      guruUid: String(d.guruUid ?? ''),
+      guruNama: String(d.guruNama ?? '').slice(0, 120),
+      guruNip: sanitizeNip(d.guruNip),
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
+
   const forwardError = (err: unknown, path: string) => {
     if (disposed) return;
     try {
@@ -1118,6 +1155,16 @@ export function subscribeSchoolState(params: {
       b.updatedAt.localeCompare(a.updatedAt),
     );
 
+    const cpAtpKktpMap = new Map<string, CpAtpKktpPlan>();
+    for (const list of cpAtpKktpByBucket.values()) {
+      for (const plan of list) {
+        cpAtpKktpMap.set(plan.id, plan);
+      }
+    }
+    const cpAtpKktpPlans = Array.from(cpAtpKktpMap.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+
     onStateChange({
       config: configData,
       classes,
@@ -1133,6 +1180,7 @@ export function subscribeSchoolState(params: {
       teachingModules,
       ...(timetableData ? { timetable: timetableData } : {}),
       protaPromesPlans,
+      cpAtpKktpPlans,
     });
   };
 
@@ -1594,9 +1642,60 @@ export function subscribeSchoolState(params: {
     }
   };
 
+  const syncCpAtpKktpListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
+    const desiredKeys = new Set<string>();
+    if (role === 'kurikulum') {
+      desiredKeys.add('ALL');
+    } else {
+      desiredKeys.add('MINE');
+      for (const sid of assignedSubjectIds.slice(0, 50)) {
+        if (sid) desiredKeys.add(`SUB:${sid}`);
+      }
+    }
+
+    for (const [key, unsub] of cpAtpKktpSubs.entries()) {
+      if (!desiredKeys.has(key)) {
+        unsub();
+        cpAtpKktpSubs.delete(key);
+        cpAtpKktpByBucket.delete(key);
+      }
+    }
+
+    for (const key of desiredKeys) {
+      if (cpAtpKktpSubs.has(key)) continue;
+      const q =
+        key === 'ALL'
+          ? query(collection(db, 'cpAtpKktpPlans'), limit(150))
+          : key === 'MINE'
+            ? query(
+                collection(db, 'cpAtpKktpPlans'),
+                where('guruUid', '==', currentUser.id),
+                limit(80),
+              )
+            : query(
+                collection(db, 'cpAtpKktpPlans'),
+                where('subjectId', '==', key.slice(4)),
+                limit(60),
+              );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) =>
+            parseCpAtpKktpPlanDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          cpAtpKktpByBucket.set(key, items);
+          emitState();
+        },
+        (err) => forwardError(err, 'cpAtpKktpPlans'),
+      );
+      cpAtpKktpSubs.set(key, unsub);
+    }
+  };
+
   syncJournalListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncModuleListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncProtaPromesListeners(currentUser.role, currentUser.subjectIds ?? []);
+  syncCpAtpKktpListeners(currentUser.role, currentUser.subjectIds ?? []);
 
   // Real-time permission revocation/update listener for invited staff
   if (inviteId) {
@@ -1627,6 +1726,7 @@ export function subscribeSchoolState(params: {
           syncJournalListeners(nextRole, nextSubjects);
           syncModuleListeners(nextRole, nextSubjects);
           syncProtaPromesListeners(nextRole, nextSubjects);
+          syncCpAtpKktpListeners(nextRole, nextSubjects);
           onUserChange({
             ...currentUser,
             nama: inv.nama,
@@ -1661,6 +1761,7 @@ export function subscribeSchoolState(params: {
     journalSubs.forEach((u) => u());
     moduleSubs.forEach((u) => u());
     protaPromesSubs.forEach((u) => u());
+    cpAtpKktpSubs.forEach((u) => u());
   };
 }
 
@@ -3856,6 +3957,104 @@ export async function deleteProtaPromesPlanDoc(planId: string): Promise<void> {
   const path = `protaPromesPlans/${cleanId}`;
   try {
     await deleteDoc(doc(db, 'protaPromesPlans', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveCpAtpKktpPlanDoc(
+  payload: Omit<CpAtpKktpPlan, 'id' | 'guruUid' | 'createdAt' | 'updatedAt'> & { id?: string },
+  currentUser: UserAccount,
+  currentDb: DatabaseState,
+): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+
+  const subjectId = sanitizeId(payload.subjectId, 'sub');
+  const subject = currentDb.subjects.find((s) => s.id === subjectId);
+  if (!subject) throw new Error('Mata pelajaran tidak ditemukan.');
+
+  const isEditing = Boolean(payload.id);
+  const planId = payload.id ? sanitizeId(payload.id, 'cpkktp') : makeId('cpkktp');
+  const path = `cpAtpKktpPlans/${planId}`;
+  const ref = doc(db, 'cpAtpKktpPlans', planId);
+  const ts = serverTimestamp();
+
+  const customGuruNama = String(payload.guruNama ?? '').trim();
+  const resolvedGuruNama =
+    (customGuruNama || currentUser.nama || subject.guruPengampu || 'Guru Mapel')
+      .trim()
+      .slice(0, 120) || 'Guru Mapel';
+  const resolvedGuruNip = customGuruNama
+    ? sanitizeNip(payload.guruNip)
+    : sanitizeNip(currentUser.nip || subject.nipGuru);
+
+  const tingkat: '7' | '8' | '9' =
+    payload.tingkat === '8' || payload.tingkat === '9' ? payload.tingkat : '7';
+
+  const kktpThreshold = Math.max(40, Math.min(95, Math.round(Number(payload.kktpThreshold) || 75)));
+  const cleanCpElemen = sanitizeCpElemenList(payload.cpElemen);
+  const cleanAtpItems = sanitizeAtpDistribusiItems(payload.atpItems);
+  const cleanIntervals = sanitizeKktpIntervals(payload.kktpIntervals, kktpThreshold);
+  const cleanCover = sanitizeTeacherCoverConfig(payload.cover, {
+    namaSekolah: currentDb.config.namaSekolah,
+    tahunAjaran: currentDb.config.tahunAjaran,
+  });
+
+  if (cleanCpElemen.length === 0) {
+    throw new Error('Minimal harus ada 1 Elemen Capaian Pembelajaran (CP).');
+  }
+  if (cleanAtpItems.length === 0) {
+    throw new Error('Minimal harus ada 1 butir Alur Tujuan Pembelajaran (ATP).');
+  }
+
+  const cleanDoc = {
+    subjectId,
+    subjectNama: String(payload.subjectNama || subject.nama).trim().slice(0, 120) || subject.nama,
+    tingkat,
+    fase: String(payload.fase || 'Fase D').trim().slice(0, 30) || 'Fase D',
+    tahunAjaran:
+      String(payload.tahunAjaran || currentDb.config.tahunAjaran || '2026/2027')
+        .trim()
+        .slice(0, 30) || '2026/2027',
+    referensiRegulasi: String(payload.referensiRegulasi ?? '').trim().slice(0, 240),
+    cpElemen: cleanCpElemen,
+    atpItems: cleanAtpItems,
+    kktpThreshold,
+    kktpMethod: sanitizeKktpMethod(payload.kktpMethod),
+    kktpIntervals: cleanIntervals,
+    cover: cleanCover,
+    guruNama: resolvedGuruNama,
+    guruNip: resolvedGuruNip,
+    updatedAt: ts,
+  };
+
+  if (!isEditing) {
+    try {
+      await setDoc(ref, {
+        id: planId,
+        ...cleanDoc,
+        guruUid: uid,
+        createdAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, cleanDoc);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return planId;
+}
+
+export async function deleteCpAtpKktpPlanDoc(planId: string): Promise<void> {
+  const cleanId = sanitizeId(planId, 'cpkktp');
+  const path = `cpAtpKktpPlans/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'cpAtpKktpPlans', cleanId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

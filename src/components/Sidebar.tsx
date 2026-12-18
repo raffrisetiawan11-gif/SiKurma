@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Award,
   BarChart3,
   BookMarked,
   BookOpenCheck,
@@ -107,6 +108,15 @@ const NAV_ITEMS: Array<{
     activeText: 'text-emerald-900',
     iconBg: 'bg-emerald-50 text-emerald-600',
     iconActiveBg: 'bg-emerald-600 text-white',
+  },
+  {
+    id: 'cp_atp_kktp',
+    label: 'CP, ATP & KKTP',
+    icon: Award,
+    activeBg: 'bg-cyan-50 border-cyan-200',
+    activeText: 'text-cyan-900',
+    iconBg: 'bg-cyan-50 text-cyan-600',
+    iconActiveBg: 'bg-cyan-600 text-white',
   },
   {
     id: 'rekap_leger',
