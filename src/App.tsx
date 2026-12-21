@@ -3,6 +3,8 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   BookOpenCheck,
   CalendarCheck2,
+  ClipboardCheck,
+  FileSpreadsheet,
   LayoutDashboard,
   Menu,
   NotebookPen,
@@ -25,6 +27,7 @@ import {
   deleteStaffInviteDoc,
   deleteStudentDoc,
   deleteSubjectDoc,
+  deleteSupervisionReviewDoc,
   deleteTeacherJournalDoc,
   deleteTeachingModuleDoc,
   ensureInitialFirestoreDatabase,
@@ -38,6 +41,7 @@ import {
   saveGradesBatchDoc,
   saveProtaPromesPlanDoc,
   savePtsMetaBatchDoc,
+  saveSupervisionReviewDoc,
   saveTeacherJournalDoc,
   saveTeachingModuleDoc,
   saveTimetableDoc,
@@ -68,7 +72,6 @@ import type {
 } from './types/curriculum.ts';
 import { AbsensiWaliView } from './components/AbsensiWaliView.tsx';
 import { BankSoalView } from './components/BankSoalView.tsx';
-import { CpAtpKktpView } from './components/CpAtpKktpView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { GradebookView } from './components/GradebookView.tsx';
 import { JadwalPelajaranView } from './components/JadwalPelajaranView.tsx';
@@ -78,10 +81,12 @@ import { LegerView } from './components/LegerView.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
 import { ModulAjarView } from './components/ModulAjarView.tsx';
-import { ProtaPromesView } from './components/ProtaPromesView.tsx';
+import { PerangkatTerpaduView } from './components/PerangkatTerpaduView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
+import { SupervisiKepsekView } from './components/SupervisiKepsekView.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
+import { splitUnifiedDraftToSavePayloads } from './utils/perangkatTerpaduData.ts';
 import {
   getAllowedSubjectsForUser,
   resolveValidClassSubjectPair,
@@ -203,9 +208,13 @@ export default function App() {
         setCurrentUser(resolved.user);
         setRoleMode(resolved.user.role);
 
-        if (resolved.user.role === 'guru') {
+        if (resolved.user.role === 'kepala_sekolah') {
+          setActiveTab('supervisi_kepsek');
+        } else if (resolved.user.role === 'guru') {
           setActiveTab((prev) =>
-            prev === 'master_data' || prev === 'katrol_nilai'
+            prev === 'master_data' ||
+            prev === 'katrol_nilai' ||
+            prev === 'supervisi_kepsek'
               ? 'input_nilai'
               : prev,
           );
@@ -224,10 +233,26 @@ export default function App() {
           onUserChange: (nextUser) => {
             currentUserRef.current = nextUser;
             setCurrentUser(nextUser);
-            setRoleMode((prev) => (nextUser.role === 'kurikulum' ? prev : 'guru'));
-            if (nextUser.role === 'guru') {
+            setRoleMode((prev) =>
+              nextUser.role === 'kurikulum' ? prev : nextUser.role,
+            );
+            if (nextUser.role === 'kepala_sekolah') {
+              const allowedKepsekTabs: ActiveTab[] = [
+                'supervisi_kepsek',
+                'dashboard',
+                'jurnal_guru',
+                'rekap_leger',
+                'jadwal_pelajaran',
+                'rapor_pts',
+              ];
               setActiveTab((prev) =>
-                prev === 'master_data' || prev === 'katrol_nilai'
+                allowedKepsekTabs.includes(prev) ? prev : 'supervisi_kepsek',
+              );
+            } else if (nextUser.role === 'guru') {
+              setActiveTab((prev) =>
+                prev === 'master_data' ||
+                prev === 'katrol_nilai' ||
+                prev === 'supervisi_kepsek'
                   ? 'input_nilai'
                   : prev,
               );
@@ -382,7 +407,9 @@ export default function App() {
     setRoleMode(nextRole);
     if (
       nextRole === 'guru' &&
-      (activeTab === 'master_data' || activeTab === 'katrol_nilai')
+      (activeTab === 'master_data' ||
+        activeTab === 'katrol_nilai' ||
+        activeTab === 'supervisi_kepsek')
     ) {
       setActiveTab('input_nilai');
     }
@@ -420,7 +447,7 @@ export default function App() {
           <h2 className="font-display text-lg font-semibold text-slate-900">
             Menyiapkan Data Cloud Sekolah...
           </h2>
-          {currentUser.role === 'guru' ? (
+          {currentUser.role === 'guru' || currentUser.role === 'kepala_sekolah' ? (
             <p className="text-sm text-slate-600 leading-relaxed">
               Database sekolah belum diinisialisasi. Minta admin Urusan Kurikulum masuk terlebih dahulu untuk mengaktifkan data sekolah pertama kali.
             </p>
@@ -443,17 +470,18 @@ export default function App() {
   }
 
   const effectiveRole: RoleMode =
-    currentUser.role === 'kurikulum' ? roleMode : 'guru';
+    currentUser.role === 'kurikulum' ? roleMode : currentUser.role;
 
   const tabLabels: Record<ActiveTab, string> = {
+    supervisi_kepsek: 'Supervisi & Persetujuan Kepala Sekolah',
     dashboard: 'Beranda & Pemantauan',
     input_nilai: 'Input Nilai Guru Mapel',
     jurnal_guru: 'Jurnal Harian Mengajar',
     modul_ajar: 'Generator Modul Ajar SMP (Fase D)',
     bank_soal: 'Pembuatan Soal, Kisi-Kisi & Rubrik (AI)',
     jadwal_pelajaran: 'Jadwal Pelajaran Anti-Bentrok',
-    prota_promes: 'Pekan Efektif, Prota & Promes',
-    cp_atp_kktp: 'CP, Distribusi ATP, KKTP & Cover Perangkat',
+    prota_promes: 'Perangkat Terpadu (CP, ATP, Prota, Promes & KKTP)',
+    cp_atp_kktp: 'Perangkat Terpadu (CP, ATP, Prota, Promes & KKTP)',
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
@@ -494,7 +522,9 @@ export default function App() {
               <span className="font-semibold text-teal-700 whitespace-nowrap truncate max-w-[115px] sm:max-w-none">
                 {effectiveRole === 'kurikulum'
                   ? 'Kurikulum'
-                  : currentUser.nama}
+                  : effectiveRole === 'kepala_sekolah'
+                    ? 'Kepala Sekolah'
+                    : currentUser.nama}
               </span>
               <span aria-hidden="true" className="text-slate-300">/</span>
               <span className="text-slate-900 font-semibold truncate">
@@ -511,6 +541,29 @@ export default function App() {
         </header>
 
         <main className="flex-1 px-3.5 pt-4 pb-24 sm:p-8 lg:pb-8 max-w-[1440px] w-full mx-auto">
+          {activeTab === 'supervisi_kepsek' &&
+            (effectiveRole === 'kurikulum' ||
+              effectiveRole === 'kepala_sekolah') && (
+              <SupervisiKepsekView
+                db={db}
+                currentUser={currentUser}
+                onSaveReview={(payload) =>
+                  runMutation(async () => {
+                    await saveSupervisionReviewDoc(payload, currentUser);
+                  }, payload.status === 'disetujui'
+                    ? 'Persetujuan supervisi berhasil disimpan.'
+                    : 'Catatan revisi telah dikirim ke guru pengampu.')
+                }
+                onDeleteReview={(reviewId) =>
+                  runMutation(
+                    () => deleteSupervisionReviewDoc(reviewId),
+                    'Status supervisi dikembalikan ke Menunggu Review.',
+                  )
+                }
+                onNotify={pushToast}
+              />
+            )}
+
           {activeTab === 'dashboard' && (
             <DashboardView
               db={db}
@@ -518,6 +571,10 @@ export default function App() {
               currentUser={currentUser}
               onNavigateTab={setActiveTab}
               onNavigateToGradebook={(classId, subjectId) => {
+                if (effectiveRole === 'kepala_sekolah') {
+                  setActiveTab('supervisi_kepsek');
+                  return;
+                }
                 setSelectedClassId(classId);
                 setSelectedSubjectId(subjectId);
                 setActiveTab('input_nilai');
@@ -673,72 +730,44 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'prota_promes' && (
-            <ProtaPromesView
+          {(activeTab === 'prota_promes' || activeTab === 'cp_atp_kktp') && (
+            <PerangkatTerpaduView
               db={db}
               roleMode={effectiveRole}
               currentUser={currentUser}
               selectedSubjectId={selectedSubjectId}
               onChangeSubject={setSelectedSubjectId}
-              onSavePlan={async (payload) => {
+              onSaveUnified={async (unifiedDraft) => {
                 try {
-                  const id = await saveProtaPromesPlanDoc(payload, currentUser, db);
+                  const { protaPayload, cpAtpKktpPayload } =
+                    splitUnifiedDraftToSavePayloads(unifiedDraft);
+                  const [protaPlanId, cpPlanId] = await Promise.all([
+                    saveProtaPromesPlanDoc(protaPayload, currentUser, db),
+                    saveCpAtpKktpPlanDoc(cpAtpKktpPayload, currentUser, db),
+                  ]);
                   pushToast(
                     'success',
-                    payload.id
-                      ? 'Perubahan Pekan Efektif, Prota & Promes berhasil disimpan ke cloud.'
-                      : 'Perangkat Prota & Promes berhasil disimpan ke cloud.',
+                    'Seluruh perangkat (Cover, CP, ATP, Pekan Efektif, Prota, Promes & KKTP) tersinkron & tersimpan ke cloud.',
                   );
-                  return id;
+                  return { protaPlanId, cpPlanId };
                 } catch (err) {
                   pushToast(
                     'error',
-                    err instanceof Error ? err.message : 'Gagal menyimpan Prota & Promes.',
+                    err instanceof Error
+                      ? err.message
+                      : 'Gagal menyimpan perangkat pembelajaran terpadu.',
                   );
                   throw err;
                 }
               }}
-              onDeletePlan={(planId) =>
-                runMutation(
-                  () => deleteProtaPromesPlanDoc(planId),
-                  'Arsip Prota & Promes dihapus dari cloud.',
-                )
-              }
-              onNotify={pushToast}
-            />
-          )}
-
-          {activeTab === 'cp_atp_kktp' && (
-            <CpAtpKktpView
-              db={db}
-              roleMode={effectiveRole}
-              currentUser={currentUser}
-              selectedSubjectId={selectedSubjectId}
-              onChangeSubject={setSelectedSubjectId}
-              onSavePlan={async (payload) => {
-                try {
-                  const id = await saveCpAtpKktpPlanDoc(payload, currentUser, db);
-                  pushToast(
-                    'success',
-                    payload.id
-                      ? 'Perubahan CP, ATP, KKTP & Cover berhasil disimpan ke cloud.'
-                      : 'Perangkat CP, ATP, KKTP & Cover berhasil disimpan ke cloud.',
-                  );
-                  return id;
-                } catch (err) {
-                  pushToast(
-                    'error',
-                    err instanceof Error ? err.message : 'Gagal menyimpan perangkat CP, ATP & KKTP.',
-                  );
-                  throw err;
-                }
+              onDeleteUnified={async ({ protaPlanId, cpPlanId }) => {
+                await runMutation(async () => {
+                  const tasks: Array<Promise<void>> = [];
+                  if (protaPlanId) tasks.push(deleteProtaPromesPlanDoc(protaPlanId));
+                  if (cpPlanId) tasks.push(deleteCpAtpKktpPlanDoc(cpPlanId));
+                  await Promise.all(tasks);
+                }, 'Arsip perangkat terpadu berhasil dihapus dari cloud.');
               }}
-              onDeletePlan={(planId) =>
-                runMutation(
-                  () => deleteCpAtpKktpPlanDoc(planId),
-                  'Arsip CP, ATP & KKTP dihapus dari cloud.',
-                )
-              }
               onNotify={pushToast}
             />
           )}
@@ -1009,43 +1038,79 @@ export default function App() {
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.05)] no-print"
       >
         <div className="grid grid-cols-5 h-14">
-          {(
-            [
-              {
-                id: 'dashboard',
-                label: 'Beranda',
-                icon: LayoutDashboard,
-                activeClass: 'text-teal-700 font-semibold',
-                activeIconBg: 'bg-teal-100 text-teal-700',
-              },
-              {
-                id: 'input_nilai',
-                label: 'Nilai',
-                icon: BookOpenCheck,
-                activeClass: 'text-sky-700 font-semibold',
-                activeIconBg: 'bg-sky-100 text-sky-700',
-              },
-              {
-                id: 'jurnal_guru',
-                label: 'Jurnal',
-                icon: NotebookPen,
-                activeClass: 'text-cyan-700 font-semibold',
-                activeIconBg: 'bg-cyan-100 text-cyan-700',
-              },
-              {
-                id: 'absensi_wali',
-                label: 'Absensi',
-                icon: CalendarCheck2,
-                activeClass: 'text-amber-700 font-semibold',
-                activeIconBg: 'bg-amber-100 text-amber-700',
-              },
-            ] as Array<{
-              id: ActiveTab;
-              label: string;
-              icon: React.ComponentType<{ className?: string }>;
-              activeClass: string;
-              activeIconBg: string;
-            }>
+          {(effectiveRole === 'kepala_sekolah'
+            ? ([
+                {
+                  id: 'supervisi_kepsek',
+                  label: 'Supervisi',
+                  icon: ClipboardCheck,
+                  activeClass: 'text-emerald-700 font-semibold',
+                  activeIconBg: 'bg-emerald-100 text-emerald-700',
+                },
+                {
+                  id: 'dashboard',
+                  label: 'Beranda',
+                  icon: LayoutDashboard,
+                  activeClass: 'text-teal-700 font-semibold',
+                  activeIconBg: 'bg-teal-100 text-teal-700',
+                },
+                {
+                  id: 'jurnal_guru',
+                  label: 'Jurnal',
+                  icon: NotebookPen,
+                  activeClass: 'text-cyan-700 font-semibold',
+                  activeIconBg: 'bg-cyan-100 text-cyan-700',
+                },
+                {
+                  id: 'rekap_leger',
+                  label: 'Leger',
+                  icon: FileSpreadsheet,
+                  activeClass: 'text-indigo-700 font-semibold',
+                  activeIconBg: 'bg-indigo-100 text-indigo-700',
+                },
+              ] as Array<{
+                id: ActiveTab;
+                label: string;
+                icon: React.ComponentType<{ className?: string }>;
+                activeClass: string;
+                activeIconBg: string;
+              }>)
+            : ([
+                {
+                  id: 'dashboard',
+                  label: 'Beranda',
+                  icon: LayoutDashboard,
+                  activeClass: 'text-teal-700 font-semibold',
+                  activeIconBg: 'bg-teal-100 text-teal-700',
+                },
+                {
+                  id: 'input_nilai',
+                  label: 'Nilai',
+                  icon: BookOpenCheck,
+                  activeClass: 'text-sky-700 font-semibold',
+                  activeIconBg: 'bg-sky-100 text-sky-700',
+                },
+                {
+                  id: 'jurnal_guru',
+                  label: 'Jurnal',
+                  icon: NotebookPen,
+                  activeClass: 'text-cyan-700 font-semibold',
+                  activeIconBg: 'bg-cyan-100 text-cyan-700',
+                },
+                {
+                  id: 'absensi_wali',
+                  label: 'Absensi',
+                  icon: CalendarCheck2,
+                  activeClass: 'text-amber-700 font-semibold',
+                  activeIconBg: 'bg-amber-100 text-amber-700',
+                },
+              ] as Array<{
+                id: ActiveTab;
+                label: string;
+                icon: React.ComponentType<{ className?: string }>;
+                activeClass: string;
+                activeIconBg: string;
+              }>)
           ).map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -1077,6 +1142,7 @@ export default function App() {
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
+              activeTab === 'supervisi_kepsek' ||
               activeTab === 'modul_ajar' ||
               activeTab === 'bank_soal' ||
               activeTab === 'jadwal_pelajaran' ||
@@ -1092,6 +1158,7 @@ export default function App() {
           >
             <span
               className={`px-2.5 py-0.5 rounded-lg transition-colors ${
+                activeTab === 'supervisi_kepsek' ||
                 activeTab === 'modul_ajar' ||
                 activeTab === 'bank_soal' ||
                 activeTab === 'jadwal_pelajaran' ||

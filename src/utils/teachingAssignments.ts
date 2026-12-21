@@ -135,7 +135,7 @@ export function canUserAccessSubject(
   user: UserAccount | null | undefined,
   subjectId: string,
 ): boolean {
-  if (!user || user.role === 'kurikulum') return true;
+  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') return true;
   if (!subjectId) return false;
   if (Array.isArray(user.teachingAssignments)) {
     const suffix = `__${subjectId}`;
@@ -149,7 +149,7 @@ export function canUserAccessClassSubject(
   classId: string,
   subjectId: string,
 ): boolean {
-  if (!user || user.role === 'kurikulum') return true;
+  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') return true;
   if (!classId || !subjectId) return false;
   if (Array.isArray(user.teachingAssignments)) {
     return user.teachingAssignments.includes(makeTeachingPairId(classId, subjectId));
@@ -162,7 +162,7 @@ export function getAllowedSubjectsForUser(
   subjects: Subject[],
   classId?: string,
 ): Subject[] {
-  if (!user || user.role === 'kurikulum') return subjects;
+  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') return subjects;
   if (classId) {
     return subjects.filter((s) => canUserAccessClassSubject(user, classId, s.id));
   }
@@ -174,7 +174,7 @@ export function getAllowedClassesForUserSubject(
   classes: Classroom[],
   subjectId?: string,
 ): Classroom[] {
-  if (!user || user.role === 'kurikulum') return classes;
+  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') return classes;
   if (subjectId) {
     return classes.filter((c) => canUserAccessClassSubject(user, c.id, subjectId));
   }
@@ -201,7 +201,7 @@ export function resolveValidClassSubjectPair(
   const fallbackClass = classes[0]?.id ?? '';
   const fallbackSubject = subjects[0]?.id ?? '';
 
-  if (!user || user.role === 'kurikulum') {
+  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') {
     return {
       classId: classes.some((c) => c.id === preferredClassId)
         ? preferredClassId!

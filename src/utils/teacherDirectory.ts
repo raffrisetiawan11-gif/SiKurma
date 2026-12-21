@@ -98,7 +98,12 @@ export function buildMasterTeacherOptions(
         key,
         nama: name,
         nip: effectiveNip,
-        badge: u.role === 'kurikulum' ? 'Kurikulum' : 'Akun Guru',
+        badge:
+          u.role === 'kurikulum'
+            ? 'Kurikulum'
+            : u.role === 'kepala_sekolah'
+              ? 'Kepala Sekolah'
+              : 'Akun Guru',
         userId: u.id,
         subjectIds: [...(u.subjectIds ?? [])],
         waliClassId: u.waliClassId ?? '',

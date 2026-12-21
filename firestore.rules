@@ -81,6 +81,20 @@ service cloud.firestore {
       return get(invitePath(get(profilePath(request.auth.uid)).data.inviteId)).data;
     }
 
+    function isSchoolReader() {
+      return isAdmin() || (
+        isActiveStaff() &&
+        (
+          myInviteData().role == 'kurikulum' ||
+          myInviteData().role == 'kepala_sekolah'
+        )
+      );
+    }
+
+    function isSupervisor() {
+      return isSchoolReader();
+    }
+
     function isGuruOfSubject(subjectId) {
       return isAdmin() || (
         isActiveStaff() &&
@@ -161,7 +175,7 @@ service cloud.firestore {
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
         (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
-        (data.role == 'kurikulum' || data.role == 'guru') &&
+        (data.role == 'kurikulum' || data.role == 'guru' || data.role == 'kepala_sekolah') &&
         isValidStringList(data.subjectIds, 50) &&
         (!('teachingAssignments' in data) || isValidLongStringList(data.teachingAssignments, 300, 260)) &&
         data.waliClassId is string && data.waliClassId.size() <= 128 &&
@@ -185,7 +199,7 @@ service cloud.firestore {
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
         (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
-        (data.role == 'kurikulum' || data.role == 'guru') &&
+        (data.role == 'kurikulum' || data.role == 'guru' || data.role == 'kepala_sekolah') &&
         isValidStringList(data.subjectIds, 50) &&
         (!('teachingAssignments' in data) || isValidLongStringList(data.teachingAssignments, 300, 260)) &&
         data.waliClassId is string && data.waliClassId.size() <= 128 &&
@@ -556,6 +570,37 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSupervisionReview(data, reviewId) {
+      return data.keys().hasAll([
+          'id', 'targetType', 'targetId', 'classId', 'subjectId',
+          'guruUid', 'guruNama', 'status', 'catatan',
+          'reviewerUid', 'reviewerNama', 'reviewerRole',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'targetType', 'targetId', 'classId', 'subjectId',
+          'guruUid', 'guruNama', 'status', 'catatan',
+          'reviewerUid', 'reviewerNama', 'reviewerRole',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == reviewId &&
+        isValidId(data.id) &&
+        (data.targetType == 'jurnal' || data.targetType == 'nilai') &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.classId is string && data.classId.size() <= 128 &&
+        data.subjectId is string && data.subjectId.size() <= 128 &&
+        data.guruUid is string && data.guruUid.size() <= 128 &&
+        data.guruNama is string && data.guruNama.size() <= 120 &&
+        (data.status == 'disetujui' || data.status == 'revisi') &&
+        data.catatan is string && data.catatan.size() <= 1000 &&
+        (data.status != 'revisi' || data.catatan.size() >= 1) &&
+        isValidId(data.reviewerUid) &&
+        data.reviewerNama is string && data.reviewerNama.size() >= 1 && data.reviewerNama.size() <= 120 &&
+        (data.reviewerRole == 'kepala_sekolah' || data.reviewerRole == 'kurikulum') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // Collection Match Blocks (Zero Blanket Reads, Zero Unprotected List)
     // =========================================================================
@@ -783,8 +828,7 @@ service cloud.firestore {
     match /classDailyAttendance/{pairId} {
       allow get: if isActiveStaff() && isValidId(pairId);
       allow list: if isActiveStaff() && (
-        isAdmin() ||
-        myInviteData().role == 'kurikulum' ||
+        isSchoolReader() ||
         myInviteData().waliClassId == resource.data.classId
       );
       allow create: if isVerifiedUser() &&
@@ -864,23 +908,18 @@ service cloud.firestore {
 
     match /teacherJournals/{journalId} {
       allow get: if isValidId(journalId) && (
-        isAdmin() ||
+        isSchoolReader() ||
         (
-          isActiveStaff() && (
-            myInviteData().role == 'kurikulum' ||
-            (
-              resource != null &&
-              (
-                existing().guruUid == request.auth.uid ||
-                existing().subjectId in myInviteData().subjectIds
-              )
-            )
+          isActiveStaff() &&
+          resource != null &&
+          (
+            existing().guruUid == request.auth.uid ||
+            existing().subjectId in myInviteData().subjectIds
           )
         )
       );
       allow list: if isActiveStaff() && (
-        isAdmin() ||
-        myInviteData().role == 'kurikulum' ||
+        isSchoolReader() ||
         resource.data.guruUid == request.auth.uid ||
         resource.data.subjectId in myInviteData().subjectIds
       );
@@ -925,23 +964,18 @@ service cloud.firestore {
 
     match /teachingModules/{moduleId} {
       allow get: if isValidId(moduleId) && (
-        isAdmin() ||
+        isSchoolReader() ||
         (
-          isActiveStaff() && (
-            myInviteData().role == 'kurikulum' ||
-            (
-              resource != null &&
-              (
-                existing().guruUid == request.auth.uid ||
-                existing().subjectId in myInviteData().subjectIds
-              )
-            )
+          isActiveStaff() &&
+          resource != null &&
+          (
+            existing().guruUid == request.auth.uid ||
+            existing().subjectId in myInviteData().subjectIds
           )
         )
       );
       allow list: if isActiveStaff() && (
-        isAdmin() ||
-        myInviteData().role == 'kurikulum' ||
+        isSchoolReader() ||
         resource.data.guruUid == request.auth.uid ||
         resource.data.subjectId in myInviteData().subjectIds
       );
@@ -990,23 +1024,18 @@ service cloud.firestore {
 
     match /protaPromesPlans/{planId} {
       allow get: if isValidId(planId) && (
-        isAdmin() ||
+        isSchoolReader() ||
         (
-          isActiveStaff() && (
-            myInviteData().role == 'kurikulum' ||
-            (
-              resource != null &&
-              (
-                existing().guruUid == request.auth.uid ||
-                existing().subjectId in myInviteData().subjectIds
-              )
-            )
+          isActiveStaff() &&
+          resource != null &&
+          (
+            existing().guruUid == request.auth.uid ||
+            existing().subjectId in myInviteData().subjectIds
           )
         )
       );
       allow list: if isActiveStaff() && (
-        isAdmin() ||
-        myInviteData().role == 'kurikulum' ||
+        isSchoolReader() ||
         resource.data.guruUid == request.auth.uid ||
         resource.data.subjectId in myInviteData().subjectIds
       );
@@ -1045,23 +1074,18 @@ service cloud.firestore {
 
     match /cpAtpKktpPlans/{planId} {
       allow get: if isValidId(planId) && (
-        isAdmin() ||
+        isSchoolReader() ||
         (
-          isActiveStaff() && (
-            myInviteData().role == 'kurikulum' ||
-            (
-              resource != null &&
-              (
-                existing().guruUid == request.auth.uid ||
-                existing().subjectId in myInviteData().subjectIds
-              )
-            )
+          isActiveStaff() &&
+          resource != null &&
+          (
+            existing().guruUid == request.auth.uid ||
+            existing().subjectId in myInviteData().subjectIds
           )
         )
       );
       allow list: if isActiveStaff() && (
-        isAdmin() ||
-        myInviteData().role == 'kurikulum' ||
+        isSchoolReader() ||
         resource.data.guruUid == request.auth.uid ||
         resource.data.subjectId in myInviteData().subjectIds
       );
@@ -1097,6 +1121,46 @@ service cloud.firestore {
           existing().guruUid == request.auth.uid
         )
       );
+    }
+
+    match /supervisionReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        isSchoolReader() ||
+        (
+          isActiveStaff() &&
+          resource != null &&
+          (
+            existing().guruUid == request.auth.uid ||
+            existing().subjectId in myInviteData().subjectIds
+          )
+        )
+      );
+      allow list: if isActiveStaff() && (
+        isSchoolReader() ||
+        resource.data.guruUid == request.auth.uid ||
+        resource.data.subjectId in myInviteData().subjectIds
+      );
+      allow create: if isValidId(reviewId) &&
+        isSupervisor() &&
+        isValidSupervisionReview(incoming(), reviewId) &&
+        incoming().reviewerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reviewId) &&
+        isSupervisor() &&
+        isValidSupervisionReview(incoming(), reviewId) &&
+        incoming().id == existing().id &&
+        incoming().targetType == existing().targetType &&
+        incoming().targetId == existing().targetId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().reviewerUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'classId', 'subjectId', 'guruUid', 'guruNama',
+          'status', 'catatan', 'reviewerUid', 'reviewerNama',
+          'reviewerRole', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reviewId) && isSupervisor();
     }
   }
 }

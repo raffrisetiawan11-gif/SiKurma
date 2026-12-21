@@ -6,10 +6,11 @@ export type AssessmentType =
 
 export type KatrolMethod = 'linear' | 'offset' | 'kktp_floor';
 
-export type RoleMode = 'kurikulum' | 'guru';
+export type RoleMode = 'kurikulum' | 'guru' | 'kepala_sekolah';
 
 export type ActiveTab =
   | 'dashboard'
+  | 'supervisi_kepsek'
   | 'input_nilai'
   | 'jurnal_guru'
   | 'modul_ajar'
@@ -377,6 +378,28 @@ export interface DatabaseState {
   timetable?: SchoolTimetable;
   protaPromesPlans?: ProtaPromesPlan[];
   cpAtpKktpPlans?: CpAtpKktpPlan[];
+  supervisionReviews?: SupervisionReview[];
+}
+
+export type SupervisionTargetType = 'jurnal' | 'nilai';
+
+export type SupervisionStatus = 'disetujui' | 'revisi';
+
+export interface SupervisionReview {
+  id: string;
+  targetType: SupervisionTargetType;
+  targetId: string;
+  classId: string;
+  subjectId: string;
+  guruUid: string;
+  guruNama: string;
+  status: SupervisionStatus;
+  catatan: string;
+  reviewerUid: string;
+  reviewerNama: string;
+  reviewerRole: 'kepala_sekolah' | 'kurikulum';
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CpElemenItem {

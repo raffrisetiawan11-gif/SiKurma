@@ -194,18 +194,18 @@ export function UserManagementTab({
     return next;
   };
 
-  const openCreateModal = (preset?: TeacherPreset) => {
+  const openCreateModal = (preset?: TeacherPreset, defaultRole: RoleMode = 'guru') => {
     setEditingUser(null);
     setFormEmail('');
     setFormNama(preset?.nama ?? '');
     setFormNip(preset?.nip ?? '');
-    setFormRole('guru');
+    setFormRole(defaultRole);
     setFormSubjectClassMap(
-      preset ? buildPresetSubjectClassMap(preset.subjectIds) : {},
+      defaultRole === 'guru' && preset ? buildPresetSubjectClassMap(preset.subjectIds) : {},
     );
-    setFormWaliClassId(preset?.waliClassId ?? '');
+    setFormWaliClassId(defaultRole === 'guru' ? preset?.waliClassId ?? '' : '');
     setFormActive(true);
-    setFormSyncToCatalog(true);
+    setFormSyncToCatalog(defaultRole === 'guru');
     setFormError(null);
     setModalOpen(true);
   };
@@ -464,6 +464,38 @@ export function UserManagementTab({
           </p>
         </div>
 
+        {!users.some((u) => u.role === 'kepala_sekolah') && db.config.kepalaSekolah && (
+          <div className="bg-amber-50/50 border border-amber-200 rounded-xl p-3.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-amber-900">
+                Akun Kepala Sekolah belum terdaftar
+              </p>
+              <p className="text-[11px] text-amber-800 truncate mt-0.5">
+                {db.config.kepalaSekolah}
+                {db.config.nipKepalaSekolah ? ` · NIP ${db.config.nipKepalaSekolah}` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                openCreateModal(
+                  {
+                    nama: db.config.kepalaSekolah,
+                    nip: normalizeNipValue(db.config.nipKepalaSekolah),
+                    subjectIds: [],
+                    waliClassId: '',
+                    labels: ['Kepala Sekolah'],
+                  },
+                  'kepala_sekolah',
+                )
+              }
+              className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0"
+            >
+              Buat Akun Kepsek
+            </button>
+          </div>
+        )}
+
         {users.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
             Belum ada akun guru tambahan. Ketuk &ldquo;Tambah Guru &amp; Akun&rdquo; untuk mendaftarkan email Belajar.id / Gmail beserta NIP rekan guru.
@@ -533,12 +565,16 @@ export function UserManagementTab({
 
                 <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>
-                    {u.role === 'kurikulum' ? 'Urusan Kurikulum' : 'Guru Mapel'}
+                    {u.role === 'kurikulum'
+                      ? 'Urusan Kurikulum'
+                      : u.role === 'kepala_sekolah'
+                        ? 'Kepala Sekolah'
+                        : 'Guru Mapel'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {u.role === 'kurikulum'
-                      ? 'Semua Kelas'
+                    {u.role === 'kurikulum' || u.role === 'kepala_sekolah'
+                      ? 'Semua Kelas (Supervisi)'
                       : waliCls
                         ? `Wali ${waliCls.nama}`
                         : 'Bukan Wali'}
@@ -657,6 +693,51 @@ export function UserManagementTab({
                 </td>
               </tr>
 
+              {!users.some((u) => u.role === 'kepala_sekolah') && db.config.kepalaSekolah && (
+                <tr className="bg-amber-50/40">
+                  <td className="py-3 px-4 text-xs text-amber-800 font-medium whitespace-nowrap">
+                    Belum ada email login
+                  </td>
+                  <td className="py-3 px-4">
+                    <div className="font-medium text-slate-900">{db.config.kepalaSekolah}</div>
+                    <div className="text-xs font-mono text-slate-500 mt-0.5">
+                      {db.config.nipKepalaSekolah
+                        ? `NIP ${db.config.nipKepalaSekolah}`
+                        : 'NIP belum diisi'}
+                    </div>
+                  </td>
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <span className="text-xs font-semibold text-amber-800">
+                      Kepala Sekolah
+                    </span>
+                  </td>
+                  <td colSpan={3} className="py-3 px-4 text-xs text-amber-900">
+                    Daftarkan akun email Google/Belajar.id agar Kepala Sekolah dapat memeriksa jurnal &amp; penilaian serta memberi persetujuan/revisi.
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openCreateModal(
+                          {
+                            nama: db.config.kepalaSekolah,
+                            nip: normalizeNipValue(db.config.nipKepalaSekolah),
+                            subjectIds: [],
+                            waliClassId: '',
+                            labels: ['Kepala Sekolah'],
+                          },
+                          'kepala_sekolah',
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      Buat Akun
+                    </button>
+                  </td>
+                </tr>
+              )}
+
               {users.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-500 text-xs">
@@ -707,6 +788,11 @@ export function UserManagementTab({
                             <Shield className="w-3.5 h-3.5" />
                             <span>Urusan Kurikulum</span>
                           </span>
+                        ) : u.role === 'kepala_sekolah' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                            <Shield className="w-3.5 h-3.5" />
+                            <span>Kepala Sekolah</span>
+                          </span>
                         ) : (
                           <span className="text-xs font-medium text-slate-700">
                             Guru Mapel
@@ -717,6 +803,10 @@ export function UserManagementTab({
                         {u.role === 'kurikulum' ? (
                           <span className="text-xs text-slate-500">
                             Akses seluruh mata pelajaran
+                          </span>
+                        ) : u.role === 'kepala_sekolah' ? (
+                          <span className="text-xs text-amber-800">
+                            Supervisi jurnal, nilai &amp; persetujuan/revisi
                           </span>
                         ) : u.subjectIds.length === 0 ? (
                           <span className="text-xs text-slate-400">
@@ -766,7 +856,7 @@ export function UserManagementTab({
                         })()}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
-                        {u.role === 'kurikulum'
+                        {u.role === 'kurikulum' || u.role === 'kepala_sekolah'
                           ? 'Semua Kelas'
                           : waliCls
                             ? `Kelas ${waliCls.nama}`
@@ -937,12 +1027,28 @@ export function UserManagementTab({
               </label>
               <select
                 value={formRole}
-                onChange={(e) => setFormRole(e.target.value as RoleMode)}
+                onChange={(e) => {
+                  const nextRole = e.target.value as RoleMode;
+                  setFormRole(nextRole);
+                  if (nextRole === 'kepala_sekolah') {
+                    setFormSyncToCatalog(false);
+                    if (!editingUser && !formNama.trim() && db.config.kepalaSekolah) {
+                      setFormNama(db.config.kepalaSekolah);
+                      setFormNip(normalizeNipValue(db.config.nipKepalaSekolah));
+                    }
+                  }
+                }}
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
                 <option value="guru">Guru Mapel / Wali Kelas</option>
+                <option value="kepala_sekolah">Kepala Sekolah (Supervisi &amp; Persetujuan)</option>
                 <option value="kurikulum">Urusan Kurikulum (Admin)</option>
               </select>
+              {formRole === 'kepala_sekolah' && (
+                <p className="text-[11px] text-amber-800 mt-1">
+                  Dapat memantau seluruh jurnal, nilai, leger, jadwal &amp; rapor serta memberi status Disetujui atau Revisi. Tidak mengubah nilai/data master.
+                </p>
+              )}
             </div>
           </div>
 

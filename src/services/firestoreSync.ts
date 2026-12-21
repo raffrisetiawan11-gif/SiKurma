@@ -42,6 +42,9 @@ import type {
   SchoolTimetable,
   Student,
   Subject,
+  SupervisionReview,
+  SupervisionStatus,
+  SupervisionTargetType,
   TeacherJournalEntry,
   TeachingModule,
   TimetableBreakRule,
@@ -475,7 +478,12 @@ export async function resolveSignedInStaff(
       .trim()
       .slice(0, 120) || 'Guru';
   const rawInviteNip = typeof invite.nip === 'string' ? invite.nip.slice(0, 40) : '';
-  const cleanRole: RoleMode = invite.role === 'kurikulum' ? 'kurikulum' : 'guru';
+  const cleanRole: RoleMode =
+    invite.role === 'kurikulum'
+      ? 'kurikulum'
+      : invite.role === 'kepala_sekolah'
+        ? 'kepala_sekolah'
+        : 'guru';
 
   if (!profileSnap.exists()) {
     try {
@@ -886,8 +894,38 @@ export function subscribeSchoolState(params: {
   const protaPromesByBucket = new Map<string, ProtaPromesPlan[]>();
   const cpAtpKktpSubs = new Map<string, Unsubscribe>();
   const cpAtpKktpByBucket = new Map<string, CpAtpKktpPlan[]>();
+  const supervisionSubs = new Map<string, Unsubscribe>();
+  const supervisionByBucket = new Map<string, SupervisionReview[]>();
   const dailyAttendanceByClass = new Map<string, Record<string, DailyAttendanceRecord>>();
   const rootSubs: Unsubscribe[] = [];
+
+  const parseSupervisionReviewDoc = (
+    id: string,
+    d: Record<string, unknown>,
+  ): SupervisionReview => {
+    const targetType: SupervisionTargetType =
+      d.targetType === 'nilai' ? 'nilai' : 'jurnal';
+    const status: SupervisionStatus =
+      d.status === 'revisi' ? 'revisi' : 'disetujui';
+    const reviewerRole: 'kepala_sekolah' | 'kurikulum' =
+      d.reviewerRole === 'kepala_sekolah' ? 'kepala_sekolah' : 'kurikulum';
+    return {
+      id: String(d.id ?? id),
+      targetType,
+      targetId: String(d.targetId ?? '').slice(0, 128),
+      classId: String(d.classId ?? '').slice(0, 128),
+      subjectId: String(d.subjectId ?? '').slice(0, 128),
+      guruUid: String(d.guruUid ?? '').slice(0, 128),
+      guruNama: String(d.guruNama ?? '').slice(0, 120),
+      status,
+      catatan: String(d.catatan ?? '').slice(0, 1000),
+      reviewerUid: String(d.reviewerUid ?? '').slice(0, 128),
+      reviewerNama: String(d.reviewerNama ?? '').slice(0, 120),
+      reviewerRole,
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
 
   const toIsoString = (val: unknown): string => {
     if (val instanceof Timestamp) return val.toDate().toISOString();
@@ -1165,6 +1203,16 @@ export function subscribeSchoolState(params: {
       b.updatedAt.localeCompare(a.updatedAt),
     );
 
+    const reviewMap = new Map<string, SupervisionReview>();
+    for (const list of supervisionByBucket.values()) {
+      for (const rv of list) {
+        reviewMap.set(rv.id, rv);
+      }
+    }
+    const supervisionReviews = Array.from(reviewMap.values()).sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+
     onStateChange({
       config: configData,
       classes,
@@ -1181,6 +1229,7 @@ export function subscribeSchoolState(params: {
       ...(timetableData ? { timetable: timetableData } : {}),
       protaPromesPlans,
       cpAtpKktpPlans,
+      supervisionReviews,
     });
   };
 
@@ -1230,10 +1279,13 @@ export function subscribeSchoolState(params: {
       }
     }
 
-    // Scope daily attendance list queries strictly to kurikulum or the teacher's waliClassId
+    // Scope daily attendance list queries strictly to kurikulum, kepala_sekolah, or the teacher's waliClassId
     const desiredDailyClassIds = new Set<string>(
       classIds.filter(
-        (cid) => activeRole === 'kurikulum' || (Boolean(activeWaliClassId) && cid === activeWaliClassId),
+        (cid) =>
+          activeRole === 'kurikulum' ||
+          activeRole === 'kepala_sekolah' ||
+          (Boolean(activeWaliClassId) && cid === activeWaliClassId),
       ),
     );
     for (const [cid, unsub] of dailyAttSubs.entries()) {
@@ -1508,7 +1560,7 @@ export function subscribeSchoolState(params: {
 
   const syncJournalListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
     const desiredKeys = new Set<string>();
-    if (role === 'kurikulum') {
+    if (role === 'kurikulum' || role === 'kepala_sekolah') {
       desiredKeys.add('ALL');
     } else {
       for (const sid of assignedSubjectIds.slice(0, 50)) {
@@ -1551,7 +1603,7 @@ export function subscribeSchoolState(params: {
 
   const syncModuleListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
     const desiredKeys = new Set<string>();
-    if (role === 'kurikulum') {
+    if (role === 'kurikulum' || role === 'kepala_sekolah') {
       desiredKeys.add('ALL');
     } else {
       for (const sid of assignedSubjectIds.slice(0, 50)) {
@@ -1594,7 +1646,7 @@ export function subscribeSchoolState(params: {
 
   const syncProtaPromesListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
     const desiredKeys = new Set<string>();
-    if (role === 'kurikulum') {
+    if (role === 'kurikulum' || role === 'kepala_sekolah') {
       desiredKeys.add('ALL');
     } else {
       desiredKeys.add('MINE');
@@ -1644,7 +1696,7 @@ export function subscribeSchoolState(params: {
 
   const syncCpAtpKktpListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
     const desiredKeys = new Set<string>();
-    if (role === 'kurikulum') {
+    if (role === 'kurikulum' || role === 'kepala_sekolah') {
       desiredKeys.add('ALL');
     } else {
       desiredKeys.add('MINE');
@@ -1692,10 +1744,61 @@ export function subscribeSchoolState(params: {
     }
   };
 
+  const syncSupervisionListeners = (role: RoleMode, assignedSubjectIds: string[]) => {
+    const desiredKeys = new Set<string>();
+    if (role === 'kurikulum' || role === 'kepala_sekolah') {
+      desiredKeys.add('ALL');
+    } else {
+      desiredKeys.add('MINE');
+      for (const sid of assignedSubjectIds.slice(0, 50)) {
+        if (sid) desiredKeys.add(`SUB:${sid}`);
+      }
+    }
+
+    for (const [key, unsub] of supervisionSubs.entries()) {
+      if (!desiredKeys.has(key)) {
+        unsub();
+        supervisionSubs.delete(key);
+        supervisionByBucket.delete(key);
+      }
+    }
+
+    for (const key of desiredKeys) {
+      if (supervisionSubs.has(key)) continue;
+      const q =
+        key === 'ALL'
+          ? query(collection(db, 'supervisionReviews'), limit(400))
+          : key === 'MINE'
+            ? query(
+                collection(db, 'supervisionReviews'),
+                where('guruUid', '==', currentUser.id),
+                limit(200),
+              )
+            : query(
+                collection(db, 'supervisionReviews'),
+                where('subjectId', '==', key.slice(4)),
+                limit(150),
+              );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) =>
+            parseSupervisionReviewDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          supervisionByBucket.set(key, items);
+          emitState();
+        },
+        (err) => forwardError(err, 'supervisionReviews'),
+      );
+      supervisionSubs.set(key, unsub);
+    }
+  };
+
   syncJournalListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncModuleListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncProtaPromesListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncCpAtpKktpListeners(currentUser.role, currentUser.subjectIds ?? []);
+  syncSupervisionListeners(currentUser.role, currentUser.subjectIds ?? []);
 
   // Real-time permission revocation/update listener for invited staff
   if (inviteId) {
@@ -1712,7 +1815,12 @@ export function subscribeSchoolState(params: {
             onRevoked('Akun Anda telah dinonaktifkan oleh Urusan Kurikulum.');
             return;
           }
-          const nextRole: RoleMode = inv.role === 'kurikulum' ? 'kurikulum' : 'guru';
+          const nextRole: RoleMode =
+            inv.role === 'kurikulum'
+              ? 'kurikulum'
+              : inv.role === 'kepala_sekolah'
+                ? 'kepala_sekolah'
+                : 'guru';
           const nextSubjects = Array.isArray(inv.subjectIds) ? inv.subjectIds : [];
           const nextAssignments = sanitizeTeachingAssignmentsList(inv.teachingAssignments);
           const nextWaliClassId = inv.waliClassId ?? '';
@@ -1727,6 +1835,7 @@ export function subscribeSchoolState(params: {
           syncModuleListeners(nextRole, nextSubjects);
           syncProtaPromesListeners(nextRole, nextSubjects);
           syncCpAtpKktpListeners(nextRole, nextSubjects);
+          syncSupervisionListeners(nextRole, nextSubjects);
           onUserChange({
             ...currentUser,
             nama: inv.nama,
@@ -1762,6 +1871,7 @@ export function subscribeSchoolState(params: {
     moduleSubs.forEach((u) => u());
     protaPromesSubs.forEach((u) => u());
     cpAtpKktpSubs.forEach((u) => u());
+    supervisionSubs.forEach((u) => u());
   };
 }
 
@@ -2937,7 +3047,12 @@ export async function createStaffInviteDoc(
   const cleanNama = payload.nama.trim().slice(0, 120);
   if (!cleanNama) throw new Error('Nama lengkap wajib diisi.');
   const cleanNip = sanitizeNip(payload.nip);
-  const cleanRole: RoleMode = payload.role === 'kurikulum' ? 'kurikulum' : 'guru';
+  const cleanRole: RoleMode =
+    payload.role === 'kurikulum'
+      ? 'kurikulum'
+      : payload.role === 'kepala_sekolah'
+        ? 'kepala_sekolah'
+        : 'guru';
   const knownSubjectIds = (currentDb?.subjects ?? []).map((s) => s.id);
   const cleanAssignments =
     cleanRole === 'guru'
@@ -3080,7 +3195,13 @@ export async function updateStaffInviteDoc(
 
   const cleanNama = (payload.nama !== undefined ? payload.nama : target.nama).trim().slice(0, 120) || target.nama;
   const cleanRole: RoleMode =
-    payload.role === 'kurikulum' ? 'kurikulum' : payload.role === 'guru' ? 'guru' : target.role;
+    payload.role === 'kurikulum'
+      ? 'kurikulum'
+      : payload.role === 'kepala_sekolah'
+        ? 'kepala_sekolah'
+        : payload.role === 'guru'
+          ? 'guru'
+          : target.role;
   const knownSubjectIds = (currentDb?.subjects ?? []).map((s) => s.id);
   const cleanAssignments =
     cleanRole === 'guru'
@@ -4055,6 +4176,94 @@ export async function deleteCpAtpKktpPlanDoc(planId: string): Promise<void> {
   const path = `cpAtpKktpPlans/${cleanId}`;
   try {
     await deleteDoc(doc(db, 'cpAtpKktpPlans', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export function buildSupervisionReviewId(
+  targetType: SupervisionTargetType,
+  targetId: string,
+): string {
+  const prefix = targetType === 'nilai' ? 'grd_' : 'jrn_';
+  const clean = String(targetId ?? '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 120);
+  return `${prefix}${clean}`;
+}
+
+export async function saveSupervisionReviewDoc(
+  payload: {
+    targetType: SupervisionTargetType;
+    targetId: string;
+    classId: string;
+    subjectId: string;
+    guruUid?: string;
+    guruNama?: string;
+    status: SupervisionStatus;
+    catatan: string;
+  },
+  currentUser: UserAccount,
+): Promise<string> {
+  const uid = auth.currentUser?.uid ?? currentUser.id;
+  if (!uid) {
+    throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+  }
+  if (currentUser.role !== 'kepala_sekolah' && currentUser.role !== 'kurikulum') {
+    throw new Error('Hanya Kepala Sekolah atau Kurikulum yang dapat memberi persetujuan/revisi.');
+  }
+  const cleanCatatan = String(payload.catatan ?? '').trim().slice(0, 1000);
+  if (payload.status === 'revisi' && !cleanCatatan) {
+    throw new Error('Catatan revisi wajib diisi agar guru mengetahui bagian yang perlu diperbaiki.');
+  }
+
+  const reviewId = buildSupervisionReviewId(payload.targetType, payload.targetId);
+  const path = `supervisionReviews/${reviewId}`;
+  const ref = doc(db, 'supervisionReviews', reviewId);
+  const ts = serverTimestamp();
+
+  const existingSnap = await getDoc(ref);
+  const commonData = {
+    classId: String(payload.classId ?? '').slice(0, 128),
+    subjectId: String(payload.subjectId ?? '').slice(0, 128),
+    guruUid: String(payload.guruUid ?? '').slice(0, 128),
+    guruNama: String(payload.guruNama ?? '').trim().slice(0, 120),
+    status: payload.status,
+    catatan: cleanCatatan,
+    reviewerUid: uid,
+    reviewerNama: (currentUser.nama || 'Kepala Sekolah').trim().slice(0, 120),
+    reviewerRole:
+      currentUser.role === 'kepala_sekolah' ? 'kepala_sekolah' : 'kurikulum',
+    updatedAt: ts,
+  };
+
+  if (!existingSnap.exists()) {
+    try {
+      await setDoc(ref, {
+        id: reviewId,
+        targetType: payload.targetType,
+        targetId: String(payload.targetId ?? '').slice(0, 128),
+        ...commonData,
+        createdAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, commonData);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return reviewId;
+}
+
+export async function deleteSupervisionReviewDoc(reviewId: string): Promise<void> {
+  const cleanId = sanitizeId(reviewId, 'rev');
+  const path = `supervisionReviews/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'supervisionReviews', cleanId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

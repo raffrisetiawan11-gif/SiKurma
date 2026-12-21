@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   BookOpenCheck,
   CheckCircle2,
   ChevronDown,
@@ -24,6 +25,7 @@ import type {
   DatabaseState,
   UserAccount,
 } from '../types/curriculum.ts';
+import { buildSupervisionReviewId } from '../services/firestoreSync.ts';
 import {
   calculateStudentSubjectSummary,
   exportToCSV,
@@ -451,6 +453,13 @@ export function GradebookView({
 
   const isSubmitted =
     currentSubject?.submittedClassIds.includes(selectedClassId) ?? false;
+
+  const currentSupervisionReview = useMemo(() => {
+    if (!selectedClassId || !selectedSubjectId) return undefined;
+    const targetId = `${selectedClassId}__${selectedSubjectId}`;
+    const reviewId = buildSupervisionReviewId('nilai', targetId);
+    return (db.supervisionReviews ?? []).find((rv) => rv.id === reviewId);
+  }, [db.supervisionReviews, selectedClassId, selectedSubjectId]);
 
   const handleScoreChange = (
     studentId: string,
@@ -1543,6 +1552,38 @@ export function GradebookView({
         </div>
         </div>
       </div>
+
+      {currentSupervisionReview && (
+        <div
+          role="status"
+          className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border text-xs sm:text-sm no-print ${
+            currentSupervisionReview.status === 'disetujui'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          {currentSupervisionReview.status === 'disetujui' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          )}
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold">
+              {currentSupervisionReview.status === 'disetujui'
+                ? 'Penilaian Disetujui'
+                : 'Penilaian Perlu Revisi'}{' '}
+              <span className="font-normal opacity-80">
+                · {currentSupervisionReview.reviewerNama}
+              </span>
+            </p>
+            {currentSupervisionReview.catatan && (
+              <p className="leading-relaxed">
+                {currentSupervisionReview.catatan}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {importFeedback && (
         <div

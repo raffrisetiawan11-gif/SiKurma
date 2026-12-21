@@ -1,12 +1,12 @@
 import React from 'react';
 import {
-  Award,
   BarChart3,
   BookMarked,
   BookOpenCheck,
   CalendarCheck2,
   CalendarDays,
   CalendarRange,
+  ClipboardCheck,
   ClipboardList,
   Database,
   FileSpreadsheet,
@@ -45,7 +45,18 @@ const NAV_ITEMS: Array<{
   iconBg: string;
   iconActiveBg: string;
   kurikulumOnly?: boolean;
+  allowedRoles?: RoleMode[];
 }> = [
+  {
+    id: 'supervisi_kepsek',
+    label: 'Supervisi & Acc',
+    icon: ClipboardCheck,
+    activeBg: 'bg-emerald-50 border-emerald-200',
+    activeText: 'text-emerald-900',
+    iconBg: 'bg-emerald-50 text-emerald-700',
+    iconActiveBg: 'bg-emerald-600 text-white',
+    allowedRoles: ['kurikulum', 'kepala_sekolah'],
+  },
   {
     id: 'dashboard',
     label: 'Beranda & Pantau',
@@ -54,6 +65,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-teal-900',
     iconBg: 'bg-teal-50 text-teal-600',
     iconActiveBg: 'bg-teal-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
     id: 'input_nilai',
@@ -63,6 +75,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-sky-900',
     iconBg: 'bg-sky-50 text-sky-600',
     iconActiveBg: 'bg-sky-600 text-white',
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
     id: 'jurnal_guru',
@@ -72,6 +85,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-cyan-900',
     iconBg: 'bg-cyan-50 text-cyan-700',
     iconActiveBg: 'bg-cyan-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
     id: 'modul_ajar',
@@ -81,6 +95,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-indigo-900',
     iconBg: 'bg-indigo-50 text-indigo-600',
     iconActiveBg: 'bg-indigo-600 text-white',
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
     id: 'bank_soal',
@@ -90,6 +105,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-teal-900',
     iconBg: 'bg-teal-50 text-teal-600',
     iconActiveBg: 'bg-teal-600 text-white',
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
     id: 'jadwal_pelajaran',
@@ -99,24 +115,17 @@ const NAV_ITEMS: Array<{
     activeText: 'text-sky-900',
     iconBg: 'bg-sky-50 text-sky-600',
     iconActiveBg: 'bg-sky-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
     id: 'prota_promes',
-    label: 'Prota & Promes',
+    label: 'Prota, Promes & ATP',
     icon: CalendarRange,
     activeBg: 'bg-emerald-50 border-emerald-200',
     activeText: 'text-emerald-900',
     iconBg: 'bg-emerald-50 text-emerald-600',
     iconActiveBg: 'bg-emerald-600 text-white',
-  },
-  {
-    id: 'cp_atp_kktp',
-    label: 'CP, ATP & KKTP',
-    icon: Award,
-    activeBg: 'bg-cyan-50 border-cyan-200',
-    activeText: 'text-cyan-900',
-    iconBg: 'bg-cyan-50 text-cyan-600',
-    iconActiveBg: 'bg-cyan-600 text-white',
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
     id: 'rekap_leger',
@@ -126,6 +135,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-indigo-900',
     iconBg: 'bg-indigo-50 text-indigo-600',
     iconActiveBg: 'bg-indigo-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
     id: 'absensi_wali',
@@ -135,6 +145,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-amber-900',
     iconBg: 'bg-amber-50 text-amber-600',
     iconActiveBg: 'bg-amber-500 text-white',
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
     id: 'rapor_pts',
@@ -144,6 +155,7 @@ const NAV_ITEMS: Array<{
     activeText: 'text-rose-900',
     iconBg: 'bg-rose-50 text-rose-600',
     iconActiveBg: 'bg-rose-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
     id: 'katrol_nilai',
@@ -154,6 +166,7 @@ const NAV_ITEMS: Array<{
     iconBg: 'bg-violet-50 text-violet-600',
     iconActiveBg: 'bg-violet-600 text-white',
     kurikulumOnly: true,
+    allowedRoles: ['kurikulum'],
   },
   {
     id: 'master_data',
@@ -164,6 +177,7 @@ const NAV_ITEMS: Array<{
     iconBg: 'bg-emerald-50 text-emerald-600',
     iconActiveBg: 'bg-emerald-600 text-white',
     kurikulumOnly: true,
+    allowedRoles: ['kurikulum'],
   },
 ];
 
@@ -179,15 +193,27 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const isKurikulumUser = currentUser?.role === 'kurikulum';
-  const effectiveRole: RoleMode = isKurikulumUser ? roleMode : 'guru';
+  const effectiveRole: RoleMode = isKurikulumUser
+    ? roleMode
+    : (currentUser?.role ?? 'guru');
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.kurikulumOnly || effectiveRole === 'kurikulum',
-  );
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    if (item.allowedRoles && !item.allowedRoles.includes(effectiveRole)) {
+      return false;
+    }
+    if (item.kurikulumOnly && effectiveRole !== 'kurikulum') {
+      return false;
+    }
+    return true;
+  });
 
   const displayName =
     currentUser?.nama ||
-    (effectiveRole === 'kurikulum' ? config.wakaKurikulum : 'Guru Mapel');
+    (effectiveRole === 'kurikulum'
+      ? config.wakaKurikulum
+      : effectiveRole === 'kepala_sekolah'
+        ? config.kepalaSekolah || 'Kepala Sekolah'
+        : 'Guru Mapel');
   const initials = displayName
     .split(/\s+/)
     .filter(Boolean)
@@ -305,7 +331,9 @@ export function Sidebar({
             <p className="text-[11px] font-medium text-teal-700 mt-0.5">
               {currentUser?.role === 'kurikulum'
                 ? 'Urusan Kurikulum'
-                : 'Guru Mapel'}
+                : currentUser?.role === 'kepala_sekolah'
+                  ? 'Kepala Sekolah'
+                  : 'Guru Mapel'}
             </p>
           </div>
         </div>

@@ -58,7 +58,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["kurikulum", "guru"],
+          "enum": ["kurikulum", "guru", "kepala_sekolah"],
           "description": "Role inside SiKurma."
         },
         "subjectIds": {
@@ -130,7 +130,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["kurikulum", "guru"],
+          "enum": ["kurikulum", "guru", "kepala_sekolah"],
           "description": "Authorized role."
         },
         "subjectIds": {
@@ -1049,6 +1049,43 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SupervisionReviewDoc": {
+      "title": "SupervisionReviewDoc",
+      "description": "Principal / Kurikulum approval or revision review for a teaching journal entry or class-subject gradebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["jurnal", "nilai"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "guruUid": { "type": "string", "maxLength": 128 },
+        "guruNama": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["disetujui", "revisi"] },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerNama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reviewerRole": { "type": "string", "enum": ["kepala_sekolah", "kurikulum"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "targetType",
+        "targetId",
+        "classId",
+        "subjectId",
+        "guruUid",
+        "guruNama",
+        "status",
+        "catatan",
+        "reviewerUid",
+        "reviewerNama",
+        "reviewerRole",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1119,6 +1156,10 @@
     "/cpAtpKktpPlans/{planId}": {
       "schema": { "$ref": "#/entities/CpAtpKktpPlanDoc" },
       "description": "CP, ATP distribution + JP, KKTP determination, and teacher cover plans partitioned per plan."
+    },
+    "/supervisionReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/SupervisionReviewDoc" },
+      "description": "Principal and Kurikulum supervision approval/revision decisions for journals and grades."
     }
   }
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   Calendar,
   Camera,
@@ -30,6 +31,7 @@ import type {
   DatabaseState,
   JournalAbsentStatus,
   JournalAbsentStudent,
+  SupervisionReview,
   TeacherJournalEntry,
   UserAccount,
 } from '../types/curriculum.ts';
@@ -37,7 +39,10 @@ import {
   generateTpListAi,
   generateVariationKegiatanAi,
 } from '../utils/aiClient.ts';
-import { fetchDailyAttendanceByClassDate } from '../services/firestoreSync.ts';
+import {
+  buildSupervisionReviewId,
+  fetchDailyAttendanceByClassDate,
+} from '../services/firestoreSync.ts';
 import { formatNipLabel } from '../utils/calculations.ts';
 import {
   exportJournalPDF,
@@ -200,6 +205,8 @@ export function JurnalGuruView({
   onNotify,
 }: JurnalGuruViewProps) {
   const isKurikulum = currentUser.role === 'kurikulum';
+  const isKepalaSekolah = currentUser.role === 'kepala_sekolah';
+  const canReadAll = isKurikulum || isKepalaSekolah;
   const todayStr = new Date().toISOString().slice(0, 10);
   const draftStorageKey = `sikurma_journal_draft_${currentUser.id}`;
 
@@ -278,14 +285,22 @@ export function JurnalGuruView({
 
   const journals = useMemo(() => db.journals ?? [], [db.journals]);
 
+  const reviewMap = useMemo(() => {
+    const map = new Map<string, SupervisionReview>();
+    for (const rv of db.supervisionReviews ?? []) {
+      map.set(rv.id, rv);
+    }
+    return map;
+  }, [db.supervisionReviews]);
+
   const accessibleJournals = useMemo(() => {
-    if (isKurikulum) return journals;
+    if (canReadAll) return journals;
     return journals.filter(
       (j) =>
         j.guruUid === currentUser.id ||
         canUserAccessClassSubject(currentUser, j.classId, j.subjectId),
     );
-  }, [journals, isKurikulum, currentUser]);
+  }, [journals, canReadAll, currentUser]);
 
   const filteredJournals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -984,7 +999,7 @@ export function JurnalGuruView({
   };
 
   const canModifyEntry = (entry: TeacherJournalEntry) =>
-    isKurikulum || entry.guruUid === currentUser.id;
+    isKurikulum || (!isKepalaSekolah && entry.guruUid === currentUser.id);
 
   const activeSubjectObj =
     filterSubjectId !== 'ALL' ? subjectMap.get(filterSubjectId) : undefined;
@@ -1227,15 +1242,21 @@ export function JurnalGuruView({
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={openCreateModal}
-                disabled={allowedSubjects.length === 0 || allowedClasses.length === 0}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-teal-800 bg-white hover:bg-cyan-50 disabled:opacity-60 rounded-xl shadow-xs transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Catat Jurnal Tatap Muka</span>
-              </button>
+              {!isKepalaSekolah ? (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  disabled={allowedSubjects.length === 0 || allowedClasses.length === 0}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-teal-800 bg-white hover:bg-cyan-50 disabled:opacity-60 rounded-xl shadow-xs transition-colors whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Catat Jurnal Tatap Muka</span>
+                </button>
+              ) : (
+                <span className="text-xs font-medium text-cyan-50">
+                  Mode baca-saja · Beri persetujuan/revisi di menu Supervisi &amp; Acc
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -1323,8 +1344,8 @@ export function JurnalGuruView({
                 }}
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
               >
-                <option value="ALL">Semua Kelas ({(isKurikulum ? db.classes : allowedClasses).length})</option>
-                {(isKurikulum ? db.classes : allowedClasses).map((c) => (
+                <option value="ALL">Semua Kelas ({(canReadAll ? db.classes : allowedClasses).length})</option>
+                {(canReadAll ? db.classes : allowedClasses).map((c) => (
                   <option key={c.id} value={c.id}>
                     Kelas {c.nama}
                   </option>
@@ -1492,7 +1513,7 @@ export function JurnalGuruView({
                   : 'Ubah filter kelas, mata pelajaran, bulan, atau kata kunci pencarian untuk melihat catatan lainnya.'}
               </p>
             </div>
-            {accessibleJournals.length === 0 && (
+            {accessibleJournals.length === 0 && !isKepalaSekolah && (
               <button
                 type="button"
                 onClick={openCreateModal}
@@ -1557,6 +1578,33 @@ export function JurnalGuruView({
                             {entry.guruNama}
                             {entry.guruNip ? ` · NIP ${entry.guruNip}` : ''}
                           </p>
+                          {(() => {
+                            const rv = reviewMap.get(
+                              buildSupervisionReviewId('jurnal', entry.id),
+                            );
+                            if (!rv) return null;
+                            return (
+                              <p
+                                className={`text-[11px] pt-0.5 flex items-start gap-1 ${
+                                  rv.status === 'disetujui'
+                                    ? 'text-emerald-700 font-medium'
+                                    : 'text-amber-800 font-medium'
+                                }`}
+                              >
+                                {rv.status === 'disetujui' ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                ) : (
+                                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                )}
+                                <span>
+                                  {rv.status === 'disetujui'
+                                    ? 'Disetujui'
+                                    : 'Perlu Revisi'}
+                                  {rv.catatan ? ` · ${rv.catatan}` : ''}
+                                </span>
+                              </p>
+                            );
+                          })()}
                         </td>
                         <td className="py-3.5 px-4 space-y-1">
                           <p className="font-semibold text-slate-900 text-xs sm:text-sm">
@@ -1829,6 +1877,42 @@ export function JurnalGuruView({
                         </button>
                       )}
                     </div>
+
+                    {/* Status Supervisi Kepala Sekolah */}
+                    {(() => {
+                      const rv = reviewMap.get(
+                        buildSupervisionReviewId('jurnal', entry.id),
+                      );
+                      if (!rv) return null;
+                      return (
+                        <div
+                          className={`rounded-xl px-3 py-2 text-xs border flex items-start gap-2 ${
+                            rv.status === 'disetujui'
+                              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                              : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                          }`}
+                        >
+                          {rv.status === 'disetujui' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-semibold">
+                              {rv.status === 'disetujui'
+                                ? 'Disetujui'
+                                : 'Perlu Revisi'}{' '}
+                              <span className="font-normal opacity-80">
+                                · {rv.reviewerNama}
+                              </span>
+                            </p>
+                            {rv.catatan && (
+                              <p className="leading-relaxed">{rv.catatan}</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Footer Guru & NIP */}
                     <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
