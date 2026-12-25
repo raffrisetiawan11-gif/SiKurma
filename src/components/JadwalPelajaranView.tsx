@@ -499,7 +499,7 @@ export function JadwalPelajaranView({
     } else if (unav) {
       onNotify(
         'info',
-        `Slot disimpan, namun ${tName} tercatat berhalangan pada waktu tersebut.`,
+        `Slot disimpan, namun ${tName} tercatat memiliki kegiatan MGMP pada waktu tersebut.`,
       );
     }
   };
@@ -677,7 +677,7 @@ export function JadwalPelajaranView({
     const cleanName = unavTeacherName.trim();
     const key = normalizeTeacherName(cleanName);
     if (!key) {
-      onNotify('error', 'Pilih guru yang akan diatur jadwal berhalangannya.');
+      onNotify('error', 'Pilih guru yang akan diatur jadwal kegiatan MGMP-nya.');
       return;
     }
     const exists = draft.unavailable.some(
@@ -2098,7 +2098,7 @@ export function JadwalPelajaranView({
                                                   : 'text-slate-400'
                                               }`}
                                             >
-                                              <span>{unav ? 'Berhalangan' : 'Kosong'}</span>
+                                              <span>{unav ? 'Kegiatan MGMP' : 'Kosong'}</span>
                                               {timeLabel && <span className="tabular-nums">{timeLabel}</span>}
                                             </div>
                                           )}
@@ -2846,10 +2846,10 @@ export function JadwalPelajaranView({
             <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
-                  Hari / Jam Berhalangan Guru (Opsional)
+                  Hari / Jam Kegiatan MGMP Guru (Opsional)
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Tentukan hari MGMP, tugas luar, atau jam berhalangan guru agar penyusun jadwal otomatis menghindari slot tersebut.
+                  Tentukan hari atau jam kegiatan MGMP guru agar penyusun jadwal otomatis menghindari slot tersebut.
                 </p>
               </div>
 
@@ -2944,7 +2944,7 @@ export function JadwalPelajaranView({
                           }))
                         }
                         className="p-1 text-slate-400 hover:text-rose-600 rounded"
-                        title="Hapus aturan berhalangan"
+                        title="Hapus aturan kegiatan MGMP"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -3080,7 +3080,7 @@ export function JadwalPelajaranView({
                         )}
                         {unav && (
                           <p className="text-xs text-amber-700 font-medium">
-                            Catatan: {cellTeacherName} tercatat berhalangan pada waktu ini.
+                            Catatan: {cellTeacherName} tercatat memiliki kegiatan MGMP pada waktu ini.
                           </p>
                         )}
                         {pjokLate && (

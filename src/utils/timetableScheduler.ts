@@ -934,7 +934,7 @@ export function analyzeTimetable(
           severity: 'warning',
           day: slot.day,
           period: slot.period,
-          message: `${slot.teacherName} dijadwalkan di kelas ${clsName} (${slot.day} Jam ke-${slot.period}) pada waktu libur/berhalangan.`,
+          message: `${slot.teacherName} dijadwalkan di kelas ${clsName} (${slot.day} Jam ke-${slot.period}) pada waktu kegiatan MGMP.`,
           slotIds: [slot.id],
           classIds: [slot.classId],
           teacherName: slot.teacherName,
