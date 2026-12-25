@@ -27,6 +27,7 @@ import {
   buildDayTimeline,
   buildPeriodTimeLookup,
   buildScheduleDaySections,
+  formatTimetableTitikMangsa,
   getDayGroupLabel,
   getScheduledClasses,
 } from './timetableScheduler.ts';
@@ -73,7 +74,6 @@ export function exportTimetablePdf(
       doc.addPage();
       sigY = 20;
     }
-    const kota = db.config.kota || 'Kota';
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
@@ -90,7 +90,7 @@ export function exportTimetablePdf(
     );
 
     const rightX = pageWidth - 82;
-    doc.text(`${kota}, Tahun Ajaran ${db.config.tahunAjaran}`, rightX, sigY);
+    doc.text(formatTimetableTitikMangsa(timetable, db.config), rightX, sigY);
     doc.text('Waka Urusan Kurikulum', rightX, sigY + 4.2);
     doc.setFont('helvetica', 'bold');
     doc.text(db.config.wakaKurikulum || '-', rightX, sigY + 20);
@@ -591,6 +591,42 @@ export async function exportTimetableDocx(
           ],
         }),
         ...groupChildren,
+        new Paragraph({ spacing: { before: 220, after: 40 }, children: [] }),
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: {
+            top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          },
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: 55, type: WidthType.PERCENTAGE },
+                  children: [
+                    new Paragraph({ children: [new TextRun({ text: 'Mengetahui,', size: 18, font: 'Calibri' })] }),
+                    new Paragraph({ children: [new TextRun({ text: 'Kepala Sekolah', size: 18, font: 'Calibri' })] }),
+                    new Paragraph({ spacing: { before: 420 }, children: [new TextRun({ text: db.config.kepalaSekolah || '-', bold: true, underline: {}, size: 18, font: 'Calibri' })] }),
+                    new Paragraph({ children: [new TextRun({ text: `NIP. ${db.config.nipKepalaSekolah || '-'}`, size: 18, font: 'Calibri' })] }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: 45, type: WidthType.PERCENTAGE },
+                  children: [
+                    new Paragraph({ children: [new TextRun({ text: formatTimetableTitikMangsa(timetable, db.config), size: 18, font: 'Calibri' })] }),
+                    new Paragraph({ children: [new TextRun({ text: 'Waka Urusan Kurikulum', size: 18, font: 'Calibri' })] }),
+                    new Paragraph({ spacing: { before: 420 }, children: [new TextRun({ text: db.config.wakaKurikulum || '-', bold: true, underline: {}, size: 18, font: 'Calibri' })] }),
+                    new Paragraph({ children: [new TextRun({ text: `NIP. ${db.config.nipWakaKurikulum || '-'}`, size: 18, font: 'Calibri' })] }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
       ],
     };
   });
@@ -618,6 +654,7 @@ export function exportTimetableExcel(
   const matrixRows: Array<Array<string | number>> = [
     [`JADWAL PELAJARAN ${db.config.namaSekolah.toUpperCase()}`],
     [`Tahun Ajaran ${db.config.tahunAjaran} · Semester ${db.config.semester} · ${orderedClasses.length} Kelas Dijadwalkan`],
+    [`Titik Mangsa: ${formatTimetableTitikMangsa(timetable, db.config)} · Waka Kurikulum: ${db.config.wakaKurikulum || '-'}`],
     [],
     ['Hari', 'Pola Hari', 'Jam Ke', 'Waktu', ...orderedClasses.map((c) => `Kelas ${c.nama}`)],
   ];

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  BarChart3,
   BookMarked,
   BookOpenCheck,
   CalendarCheck2,
@@ -9,14 +8,19 @@ import {
   ClipboardCheck,
   ClipboardList,
   Database,
+  FileArchive,
   FileSpreadsheet,
   FileText,
   LayoutDashboard,
   LogOut,
   NotebookPen,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
+import {
+  SIKURMA_BRAND_NAME,
+  SIKURMA_MASCOT_SRC,
+  SIKURMA_TAGLINE,
+} from '../constants/branding.ts';
 import type {
   ActiveTab,
   RoleMode,
@@ -68,24 +72,34 @@ const NAV_ITEMS: Array<{
     allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
-    id: 'input_nilai',
-    label: 'Input Nilai Guru',
-    icon: BookOpenCheck,
+    id: 'sk_dokumen',
+    label: 'SK & Surat Tugas',
+    icon: FileArchive,
+    activeBg: 'bg-teal-50 border-teal-200',
+    activeText: 'text-teal-900',
+    iconBg: 'bg-teal-50 text-teal-700',
+    iconActiveBg: 'bg-teal-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
+  },
+  {
+    id: 'jadwal_pelajaran',
+    label: 'Jadwal Pelajaran',
+    icon: CalendarDays,
     activeBg: 'bg-sky-50 border-sky-200',
     activeText: 'text-sky-900',
     iconBg: 'bg-sky-50 text-sky-600',
     iconActiveBg: 'bg-sky-600 text-white',
-    allowedRoles: ['kurikulum', 'guru'],
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
-    id: 'jurnal_guru',
-    label: 'Jurnal Mengajar',
-    icon: NotebookPen,
-    activeBg: 'bg-cyan-50 border-cyan-200',
-    activeText: 'text-cyan-900',
-    iconBg: 'bg-cyan-50 text-cyan-700',
-    iconActiveBg: 'bg-cyan-600 text-white',
-    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
+    id: 'prota_promes',
+    label: 'Prota, Promes & ATP',
+    icon: CalendarRange,
+    activeBg: 'bg-emerald-50 border-emerald-200',
+    activeText: 'text-emerald-900',
+    iconBg: 'bg-emerald-50 text-emerald-600',
+    iconActiveBg: 'bg-emerald-600 text-white',
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
     id: 'modul_ajar',
@@ -108,24 +122,24 @@ const NAV_ITEMS: Array<{
     allowedRoles: ['kurikulum', 'guru'],
   },
   {
-    id: 'jadwal_pelajaran',
-    label: 'Jadwal Pelajaran',
-    icon: CalendarDays,
+    id: 'input_nilai',
+    label: 'Input Nilai',
+    icon: BookOpenCheck,
     activeBg: 'bg-sky-50 border-sky-200',
     activeText: 'text-sky-900',
     iconBg: 'bg-sky-50 text-sky-600',
     iconActiveBg: 'bg-sky-600 text-white',
-    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
+    allowedRoles: ['kurikulum', 'guru'],
   },
   {
-    id: 'prota_promes',
-    label: 'Prota, Promes & ATP',
-    icon: CalendarRange,
-    activeBg: 'bg-emerald-50 border-emerald-200',
-    activeText: 'text-emerald-900',
-    iconBg: 'bg-emerald-50 text-emerald-600',
-    iconActiveBg: 'bg-emerald-600 text-white',
-    allowedRoles: ['kurikulum', 'guru'],
+    id: 'jurnal_guru',
+    label: 'Jurnal Mengajar',
+    icon: NotebookPen,
+    activeBg: 'bg-cyan-50 border-cyan-200',
+    activeText: 'text-cyan-900',
+    iconBg: 'bg-cyan-50 text-cyan-700',
+    iconActiveBg: 'bg-cyan-600 text-white',
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
   },
   {
     id: 'rekap_leger',
@@ -156,17 +170,6 @@ const NAV_ITEMS: Array<{
     iconBg: 'bg-rose-50 text-rose-600',
     iconActiveBg: 'bg-rose-600 text-white',
     allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
-  },
-  {
-    id: 'katrol_nilai',
-    label: 'Katrol Nilai',
-    icon: SlidersHorizontal,
-    activeBg: 'bg-violet-50 border-violet-200',
-    activeText: 'text-violet-900',
-    iconBg: 'bg-violet-50 text-violet-600',
-    iconActiveBg: 'bg-violet-600 text-white',
-    kurikulumOnly: true,
-    allowedRoles: ['kurikulum'],
   },
   {
     id: 'master_data',
@@ -223,46 +226,62 @@ export function Sidebar({
 
   const sidebarBody = (
     <div className="flex flex-col h-full bg-white border-r border-slate-200/90 w-64">
-      <div className="px-5 py-5 bg-gradient-to-br from-teal-700 via-cyan-700 to-sky-700 text-white flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
-              <BarChart3 className="w-4 h-4 text-white" />
+      <div className="px-4 py-4 brand-hero-surface text-white relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-[#39B5A8]/25 blur-xl"
+        />
+        <div className="relative flex items-start justify-between gap-2">
+          <div className="min-w-0 flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-white p-0.5 shadow-md ring-1 ring-white/80 shrink-0 overflow-hidden">
+              <img
+                src={SIKURMA_MASCOT_SRC}
+                alt="Maskot SiKurma"
+                className="w-full h-full object-contain"
+              />
             </div>
-            <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
-              SiKurma
-            </span>
+            <div className="min-w-0">
+              <p className="font-display text-lg font-bold tracking-tight text-white leading-tight truncate">
+                {SIKURMA_BRAND_NAME}
+              </p>
+              <p className="text-[11px] font-medium text-[#CBEFEC] leading-tight truncate mt-0.5">
+                {SIKURMA_TAGLINE}
+              </p>
+            </div>
           </div>
-          <p className="text-xs font-medium text-teal-50 mt-2 leading-snug truncate">
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -mr-2 -mt-1 text-white/80 hover:text-white rounded-lg hover:bg-white/10"
+            aria-label="Tutup menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="relative mt-3 pt-2.5 border-t border-white/15">
+          <p className="text-xs font-medium text-white/95 leading-snug truncate">
             {config.namaSekolah}
           </p>
-          <p className="text-[11px] text-cyan-100/90 mt-0.5 tabular-nums">
+          <p className="text-[11px] text-[#CBEFEC]/90 mt-0.5 tabular-nums">
             TA {config.tahunAjaran} · Sem. {config.semester}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onCloseMobile}
-          className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -mr-2 -mt-1 text-white/80 hover:text-white rounded-lg hover:bg-white/10"
-          aria-label="Tutup menu"
-        >
-          <X className="w-5 h-5" />
-        </button>
       </div>
+      <div aria-hidden="true" className="h-0.5 w-full brand-ribbon shrink-0" />
 
       {isKurikulumUser && (
-        <div className="px-4 pt-4 pb-2">
+        <div className="px-4 pt-3.5 pb-2">
           <p className="text-xs font-medium text-slate-500 mb-2 px-1">
             Mode Akses Kerja
           </p>
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[#EFF5F7] rounded-xl border border-slate-200/80">
             <button
               type="button"
               onClick={() => onChangeRoleMode('kurikulum')}
               className={`min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 roleMode === 'kurikulum'
-                  ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'brand-btn-primary text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#142D45]'
               }`}
             >
               Kurikulum
@@ -272,8 +291,8 @@ export function Sidebar({
               onClick={() => onChangeRoleMode('guru')}
               className={`min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 roleMode === 'guru'
-                  ? 'bg-gradient-to-r from-teal-600 to-sky-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'brand-btn-primary text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#142D45]'
               }`}
             >
               Guru Mapel
@@ -282,7 +301,7 @@ export function Sidebar({
         </div>
       )}
 
-      <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto" aria-label="Menu utama">
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Menu utama">
         {visibleItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -294,10 +313,10 @@ export function Sidebar({
                 onSelectTab(item.id);
                 onCloseMobile();
               }}
-              className={`w-full min-h-[44px] flex items-center gap-3 px-2.5 py-2 text-sm font-medium rounded-xl border transition-all whitespace-nowrap shrink-0 ${
+              className={`w-full min-h-[42px] flex items-center gap-3 px-2.5 py-1.5 text-sm font-medium rounded-xl border transition-all whitespace-nowrap shrink-0 ${
                 isActive
                   ? `${item.activeBg} ${item.activeText} font-semibold shadow-2xs`
-                  : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  : 'border-transparent text-slate-600 hover:bg-[#F3F8FA] hover:text-[#142D45]'
               }`}
             >
               <span
@@ -313,13 +332,13 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="px-4 py-4 pb-safe border-t border-slate-200 bg-slate-50/70 text-xs text-slate-500 space-y-3">
+      <div className="px-4 py-4 pb-safe border-t border-slate-200 bg-[#F4F8FA] text-xs text-slate-500 space-y-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-sky-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+          <div className="w-9 h-9 rounded-xl brand-btn-primary text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
             {initials}
           </div>
           <div className="min-w-0">
-            <p className="font-semibold text-slate-800 truncate">
+            <p className="font-semibold text-[#142D45] truncate">
               {displayName}
             </p>
             <p
@@ -328,7 +347,7 @@ export function Sidebar({
             >
               {currentUser?.email || (currentUser ? `@${currentUser.username}` : '')}
             </p>
-            <p className="text-[11px] font-medium text-teal-700 mt-0.5">
+            <p className="text-[11px] font-medium text-[#0D737D] mt-0.5">
               {currentUser?.role === 'kurikulum'
                 ? 'Urusan Kurikulum'
                 : currentUser?.role === 'kepala_sekolah'

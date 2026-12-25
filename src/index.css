@@ -4,6 +4,16 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-sikurma-teal: #0d737d;
+  --color-sikurma-deep: #094f58;
+  --color-sikurma-mint: #39b5a8;
+  --color-sikurma-blue: #2a74b8;
+  --color-sikurma-sky: #3c9ee0;
+  --color-sikurma-amber: #f29f3d;
+  --color-sikurma-navy: #142d45;
+  --color-sikurma-cream: #fff8e7;
+  --color-sikurma-coral: #d94d43;
 }
 
 @layer base {
@@ -14,19 +24,35 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f4f8fb;
+    background-color: #f2f7f9;
     background-image:
-      radial-gradient(circle at 12% 0%, rgba(20, 184, 166, 0.08), transparent 38%),
-      radial-gradient(circle at 88% 4%, rgba(14, 165, 233, 0.08), transparent 40%),
-      radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.05), transparent 45%);
+      radial-gradient(circle at 8% 0%, rgba(57, 181, 168, 0.11), transparent 36%),
+      radial-gradient(circle at 92% 4%, rgba(42, 116, 184, 0.10), transparent 38%),
+      radial-gradient(circle at 52% 100%, rgba(242, 159, 61, 0.06), transparent 44%);
     background-attachment: fixed;
-    color: #0f172a;
+    color: #142d45;
     overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
   }
+}
+
+.brand-ribbon {
+  background: linear-gradient(90deg, #094f58 0%, #0d737d 30%, #39b5a8 58%, #2a74b8 82%, #f29f3d 100%);
+}
+
+.brand-hero-surface {
+  background: linear-gradient(125deg, #084b54 0%, #0d737d 46%, #1f6fa6 100%);
+}
+
+.brand-btn-primary {
+  background: linear-gradient(135deg, #0d737d 0%, #1d75aa 100%);
+}
+
+.brand-btn-primary:hover {
+  background: linear-gradient(135deg, #0a5f68 0%, #175f8c 100%);
 }
 
 .tabular-nums {
@@ -53,16 +79,16 @@
 }
 
 .gradebook-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #edf3f6;
 }
 
 .gradebook-scroll::-webkit-scrollbar-thumb {
-  background: #94a3b8;
+  background: #94a9b5;
   border-radius: 4px;
 }
 
 .gradebook-scroll::-webkit-scrollbar-thumb:hover {
-  background: #0d9488;
+  background: #0d737d;
 }
 
 @media (prefers-reduced-motion: reduce) {

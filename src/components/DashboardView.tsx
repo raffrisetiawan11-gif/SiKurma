@@ -140,53 +140,57 @@ export function DashboardView({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* Vibrant Welcome Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-teal-700 via-cyan-700 to-sky-700 text-white p-5 sm:p-7 shadow-sm">
+      {/* Branded Hero Welcome Banner with SiKurma Mascot */}
+      <div className="relative overflow-hidden rounded-3xl brand-hero-surface text-white p-5 sm:p-7 shadow-[0_14px_34px_-16px_rgba(13,115,125,0.45)]">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/10 blur-2xl"
+          className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#39B5A8]/25 blur-2xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-24 -bottom-16 w-48 h-48 rounded-full bg-amber-300/15 blur-2xl"
+          className="pointer-events-none absolute right-28 -bottom-16 w-48 h-48 rounded-full bg-[#F29F3D]/20 blur-2xl"
         />
-        <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="max-w-2xl">
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="min-w-0 max-w-2xl">
+            <p className="text-xs font-semibold text-[#CBEFEC] tracking-wide mb-1">
+              SiKurma · Administrasi Digital
+            </p>
             <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
               {roleMode === 'kurikulum'
                 ? 'Pemantauan Pengumpulan Nilai Kurikulum Merdeka'
                 : 'Beranda Penilaian Guru Mata Pelajaran'}
             </h1>
-            <p className="text-xs sm:text-sm text-cyan-100 mt-1.5">
-              {db.config.namaSekolah} · Tahun Ajaran {db.config.tahunAjaran} · Semester {db.config.semester}
+            <p className="text-xs sm:text-sm text-[#DDF3F2] mt-1.5 tabular-nums">
+              {db.config.namaSekolah} · TA {db.config.tahunAjaran} · Semester {db.config.semester}
             </p>
           </div>
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 shrink-0">
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap sm:items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onNavigateTab('jurnal_guru')}
-              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
+              className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-white/14 hover:bg-white/24 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
             >
               Jurnal Mengajar
             </button>
             <button
               type="button"
-              onClick={() => onNavigateTab('modul_ajar')}
-              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
+              onClick={() => onNavigateTab('sk_dokumen')}
+              className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-white/14 hover:bg-white/24 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
             >
-              Modul Ajar
+              SK &amp; Surat
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('rekap_leger')}
-              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
+              className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-white/14 hover:bg-white/24 border border-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 text-center"
             >
               Rekap Leger
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('input_nilai')}
-              className="min-h-[44px] sm:min-h-0 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-teal-800 bg-white hover:bg-teal-50 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 text-center"
+              className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs sm:text-sm font-semibold text-[#0A4D56] bg-white hover:bg-[#FFF8E7] rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 text-center"
             >
               Input Nilai Mapel
             </button>
@@ -194,18 +198,18 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 4-column metric strip */}
+      {/* 4-column metric strip aligned to SiKurma logo palette */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
-          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-sky-500 to-cyan-400" />
+          <div aria-hidden="true" className="h-1 w-full bg-[#2A74B8]" />
           <div className="p-3.5 sm:p-5">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">Master Siswa Terdaftar</p>
-              <span className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-[#2A74B8]/10 text-[#2A74B8] flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4" />
               </span>
             </div>
-            <p className="font-mono text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-[#142D45] mt-1.5 tabular-nums">
               {stats.totalStudents}
             </p>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-1 tabular-nums">
@@ -215,15 +219,15 @@ export function DashboardView({
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
-          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-indigo-500 to-violet-400" />
+          <div aria-hidden="true" className="h-1 w-full bg-[#0D737D]" />
           <div className="p-3.5 sm:p-5">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">Mata Pelajaran Aktif</p>
-              <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-[#0D737D]/10 text-[#0D737D] flex items-center justify-center shrink-0">
                 <BookOpen className="w-4 h-4" />
               </span>
             </div>
-            <p className="font-mono text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-[#142D45] mt-1.5 tabular-nums">
               {stats.totalSubjects}
             </p>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
@@ -233,20 +237,20 @@ export function DashboardView({
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
-          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-400" />
+          <div aria-hidden="true" className="h-1 w-full bg-[#39B5A8]" />
           <div className="p-3.5 sm:p-5">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">Setoran Terkumpul</p>
-              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-[#39B5A8]/15 text-[#0D737D] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </span>
             </div>
-            <p className="font-mono text-xl sm:text-2xl font-bold text-emerald-700 mt-1.5 tabular-nums">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-[#0D737D] mt-1.5 tabular-nums">
               {stats.submittedPairs} / {stats.totalPairs}
             </p>
             <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                className="h-full rounded-full bg-gradient-to-r from-[#0D737D] to-[#39B5A8]"
                 style={{ width: `${completionPct}%` }}
               />
             </div>
@@ -259,15 +263,15 @@ export function DashboardView({
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
-          <div aria-hidden="true" className="h-1 w-full bg-gradient-to-r from-amber-500 to-orange-400" />
+          <div aria-hidden="true" className="h-1 w-full bg-[#F29F3D]" />
           <div className="p-3.5 sm:p-5">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">Rata-Rata Terinput</p>
-              <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-[#F29F3D]/15 text-[#B4690E] flex items-center justify-center shrink-0">
                 <TrendingUp className="w-4 h-4" />
               </span>
             </div>
-            <p className="font-mono text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+            <p className="font-mono text-xl sm:text-2xl font-bold text-[#142D45] mt-1.5 tabular-nums">
               {stats.overallAvg !== null ? stats.overallAvg.toFixed(1) : '—'}
             </p>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-1">

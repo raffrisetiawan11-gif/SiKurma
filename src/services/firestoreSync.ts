@@ -40,6 +40,9 @@ import type {
   RoleMode,
   SchoolConfig,
   SchoolTimetable,
+  SkAudienceType,
+  SkDocCategory,
+  SkDocument,
   Student,
   Subject,
   SupervisionReview,
@@ -896,6 +899,8 @@ export function subscribeSchoolState(params: {
   const cpAtpKktpByBucket = new Map<string, CpAtpKktpPlan[]>();
   const supervisionSubs = new Map<string, Unsubscribe>();
   const supervisionByBucket = new Map<string, SupervisionReview[]>();
+  const skDocumentSubs = new Map<string, Unsubscribe>();
+  const skDocumentsByBucket = new Map<string, SkDocument[]>();
   const dailyAttendanceByClass = new Map<string, Record<string, DailyAttendanceRecord>>();
   const rootSubs: Unsubscribe[] = [];
 
@@ -1083,6 +1088,39 @@ export function subscribeSchoolState(params: {
     };
   };
 
+  const parseSkDocumentDoc = (id: string, d: Record<string, unknown>): SkDocument => {
+    const rawCat = String(d.kategori ?? 'sk_pembagian_tugas');
+    const kategori: SkDocCategory =
+      rawCat === 'surat_tugas' || rawCat === 'lainnya' ? rawCat : 'sk_pembagian_tugas';
+    const audienceType: SkAudienceType = d.audienceType === 'selected' ? 'selected' : 'all';
+    const semester: 'Ganjil' | 'Genap' = d.semester === 'Genap' ? 'Genap' : 'Ganjil';
+    return {
+      id: String(d.id ?? id),
+      judul: String(d.judul ?? '').slice(0, 200),
+      nomorSk: String(d.nomorSk ?? '').slice(0, 120),
+      kategori,
+      tanggalSk: String(d.tanggalSk ?? '').slice(0, 20),
+      tahunAjaran: String(d.tahunAjaran ?? '').slice(0, 30),
+      semester,
+      keterangan: String(d.keterangan ?? '').slice(0, 1000),
+      fileName: String(d.fileName ?? 'dokumen.pdf').slice(0, 200),
+      mimeType: String(d.mimeType ?? 'application/pdf').slice(0, 140),
+      fileSizeBytes: Math.max(0, Number(d.fileSizeBytes ?? 0)),
+      fileDataUrl: String(d.fileDataUrl ?? ''),
+      audienceType,
+      targetEmails: Array.isArray(d.targetEmails)
+        ? d.targetEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+        : [],
+      targetTeacherNames: Array.isArray(d.targetTeacherNames)
+        ? d.targetTeacherNames.map((n) => String(n).trim()).filter(Boolean)
+        : [],
+      uploadedByUid: String(d.uploadedByUid ?? ''),
+      uploadedByNama: String(d.uploadedByNama ?? '').slice(0, 120),
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
+
   const forwardError = (err: unknown, path: string) => {
     if (disposed) return;
     try {
@@ -1213,6 +1251,18 @@ export function subscribeSchoolState(params: {
       b.updatedAt.localeCompare(a.updatedAt),
     );
 
+    const skDocMap = new Map<string, SkDocument>();
+    for (const list of skDocumentsByBucket.values()) {
+      for (const item of list) {
+        skDocMap.set(item.id, item);
+      }
+    }
+    const skDocuments = Array.from(skDocMap.values()).sort((a, b) => {
+      const dateCmp = (b.tanggalSk || '').localeCompare(a.tanggalSk || '');
+      if (dateCmp !== 0) return dateCmp;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+
     onStateChange({
       config: configData,
       classes,
@@ -1230,6 +1280,7 @@ export function subscribeSchoolState(params: {
       protaPromesPlans,
       cpAtpKktpPlans,
       supervisionReviews,
+      skDocuments,
     });
   };
 
@@ -1511,6 +1562,10 @@ export function subscribeSchoolState(params: {
             scheduledClassIds: Array.isArray(d.scheduledClassIds)
               ? (d.scheduledClassIds as string[])
               : undefined,
+            signCity:
+              typeof d.signCity === 'string' ? d.signCity.slice(0, 80) : undefined,
+            signDate:
+              typeof d.signDate === 'string' ? d.signDate.slice(0, 20) : undefined,
             breaks: Array.isArray(d.breaks) ? (d.breaks as TimetableBreakRule[]) : [],
             loads: Array.isArray(d.loads) ? (d.loads as TimetableSubjectLoad[]) : [],
             unavailable: Array.isArray(d.unavailable)
@@ -1805,11 +1860,68 @@ export function subscribeSchoolState(params: {
     }
   };
 
+  const syncSkDocumentListeners = (role: RoleMode) => {
+    const desiredKeys = new Set<string>();
+    const myEmail = (
+      auth.currentUser?.email ??
+      currentUser.email ??
+      ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (role === 'kurikulum' || role === 'kepala_sekolah') {
+      desiredKeys.add('ALL');
+    } else {
+      desiredKeys.add('PUBLIC');
+      if (myEmail) desiredKeys.add(`EMAIL:${myEmail}`);
+    }
+
+    for (const [key, unsub] of skDocumentSubs.entries()) {
+      if (!desiredKeys.has(key)) {
+        unsub();
+        skDocumentSubs.delete(key);
+        skDocumentsByBucket.delete(key);
+      }
+    }
+
+    for (const key of desiredKeys) {
+      if (skDocumentSubs.has(key)) continue;
+      const q =
+        key === 'ALL'
+          ? query(collection(db, 'skDocuments'), limit(200))
+          : key === 'PUBLIC'
+            ? query(
+                collection(db, 'skDocuments'),
+                where('audienceType', '==', 'all'),
+                limit(200),
+              )
+            : query(
+                collection(db, 'skDocuments'),
+                where('targetEmails', 'array-contains', key.slice(6)),
+                limit(200),
+              );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs.map((d) =>
+            parseSkDocumentDoc(d.id, d.data() as Record<string, unknown>),
+          );
+          skDocumentsByBucket.set(key, items);
+          emitState();
+        },
+        (err) => forwardError(err, 'skDocuments'),
+      );
+      skDocumentSubs.set(key, unsub);
+    }
+  };
+
   syncJournalListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncModuleListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncProtaPromesListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncCpAtpKktpListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncSupervisionListeners(currentUser.role, currentUser.subjectIds ?? []);
+  syncSkDocumentListeners(currentUser.role);
 
   // Real-time permission revocation/update listener for invited staff
   if (inviteId) {
@@ -1883,6 +1995,7 @@ export function subscribeSchoolState(params: {
     protaPromesSubs.forEach((u) => u());
     cpAtpKktpSubs.forEach((u) => u());
     supervisionSubs.forEach((u) => u());
+    skDocumentSubs.forEach((u) => u());
   };
 }
 
@@ -4010,6 +4123,8 @@ export async function saveTimetableDoc(
     dayStartTimes: cleanStartTimes,
     dayPeriodDurations: cleanDurations,
     scheduledClassIds: cleanScheduledClassIds,
+    signCity: String(normalized.signCity ?? '').trim().slice(0, 80),
+    signDate: String(normalized.signDate ?? '').trim().slice(0, 20),
     breaks: normalized.breaks.slice(0, 30),
     loads: normalized.loads.slice(0, 1200),
     unavailable: normalized.unavailable.slice(0, 600),
@@ -4296,6 +4411,118 @@ export async function deleteSupervisionReviewDoc(reviewId: string): Promise<void
   const path = `supervisionReviews/${cleanId}`;
   try {
     await deleteDoc(doc(db, 'supervisionReviews', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveSkDocumentDoc(
+  payload: Omit<
+    SkDocument,
+    'id' | 'uploadedByUid' | 'uploadedByNama' | 'createdAt' | 'updatedAt'
+  > & { id?: string },
+  currentUser: UserAccount,
+): Promise<string> {
+  const uid = auth.currentUser?.uid ?? currentUser.id;
+  if (!uid) {
+    throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+  }
+  if (currentUser.role !== 'kurikulum') {
+    throw new Error('Hanya Urusan Kurikulum yang dapat mengunggah atau mengubah SK/Surat Tugas.');
+  }
+  const cleanJudul = String(payload.judul ?? '').trim().slice(0, 200);
+  if (!cleanJudul) {
+    throw new Error('Judul dokumen SK/Surat Tugas wajib diisi.');
+  }
+  const cleanFileName = String(payload.fileName ?? '').trim().slice(0, 200);
+  const cleanDataUrl = String(payload.fileDataUrl ?? '');
+  const cleanSize = Math.round(Number(payload.fileSizeBytes ?? 0));
+  if (!cleanFileName || !cleanDataUrl.startsWith('data:')) {
+    throw new Error('File dokumen belum dipilih.');
+  }
+  if (cleanSize < 1 || cleanSize > 700000 || cleanDataUrl.length > 960000) {
+    throw new Error('Ukuran file terlalu besar. Maksimal 650 KB agar dapat disimpan ke cloud.');
+  }
+
+  const targetEmails =
+    payload.audienceType === 'selected'
+      ? Array.from(
+          new Set(
+            (payload.targetEmails ?? [])
+              .map((e) => String(e).trim().toLowerCase())
+              .filter(Boolean),
+          ),
+        ).slice(0, 200)
+      : [];
+  const targetTeacherNames =
+    payload.audienceType === 'selected'
+      ? Array.from(
+          new Set(
+            (payload.targetTeacherNames ?? [])
+              .map((n) => String(n).trim().slice(0, 120))
+              .filter(Boolean),
+          ),
+        ).slice(0, 200)
+      : [];
+
+  if (payload.audienceType === 'selected' && targetEmails.length === 0) {
+    throw new Error('Pilih minimal satu guru yang memiliki akun email aktif.');
+  }
+
+  const isCreate = !payload.id;
+  const docId = isCreate ? sanitizeId(`sk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, 'sk') : sanitizeId(payload.id!, 'sk');
+  const path = `skDocuments/${docId}`;
+  const ref = doc(db, 'skDocuments', docId);
+  const ts = serverTimestamp();
+
+  const commonData = {
+    judul: cleanJudul,
+    nomorSk: String(payload.nomorSk ?? '').trim().slice(0, 120),
+    kategori:
+      payload.kategori === 'surat_tugas' || payload.kategori === 'lainnya'
+        ? payload.kategori
+        : 'sk_pembagian_tugas',
+    tanggalSk: String(payload.tanggalSk ?? '').trim().slice(0, 20),
+    tahunAjaran: String(payload.tahunAjaran ?? '').trim().slice(0, 30),
+    semester: payload.semester === 'Genap' ? 'Genap' : 'Ganjil',
+    keterangan: String(payload.keterangan ?? '').trim().slice(0, 1000),
+    fileName: cleanFileName,
+    mimeType: String(payload.mimeType || 'application/pdf').trim().slice(0, 140),
+    fileSizeBytes: cleanSize,
+    fileDataUrl: cleanDataUrl,
+    audienceType: payload.audienceType === 'selected' ? 'selected' : 'all',
+    targetEmails,
+    targetTeacherNames,
+    uploadedByNama: (currentUser.nama || 'Urusan Kurikulum').trim().slice(0, 120),
+    updatedAt: ts,
+  };
+
+  if (isCreate) {
+    try {
+      await setDoc(ref, {
+        id: docId,
+        ...commonData,
+        uploadedByUid: uid,
+        createdAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, commonData);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return docId;
+}
+
+export async function deleteSkDocumentDoc(docId: string): Promise<void> {
+  const cleanId = sanitizeId(docId, 'sk');
+  const path = `skDocuments/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'skDocuments', cleanId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

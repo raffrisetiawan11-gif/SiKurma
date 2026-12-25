@@ -440,6 +440,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'days', 'dayPeriodCounts', 'startTime', 'periodDurationMinutes',
           'dayStartTimes', 'dayPeriodDurations', 'scheduledClassIds',
+          'signCity', 'signDate',
           'breaks', 'loads', 'unavailable', 'slots', 'updatedBy', 'updatedAt'
         ]) &&
         isValidStringList(data.days, 7) &&
@@ -452,6 +453,8 @@ service cloud.firestore {
         (!('dayStartTimes' in data) || (data.dayStartTimes is map && data.dayStartTimes.size() <= 7)) &&
         (!('dayPeriodDurations' in data) || (data.dayPeriodDurations is map && data.dayPeriodDurations.size() <= 7)) &&
         (!('scheduledClassIds' in data) || isValidStringList(data.scheduledClassIds, 100)) &&
+        (!('signCity' in data) || (data.signCity is string && data.signCity.size() <= 80)) &&
+        (!('signDate' in data) || (data.signDate is string && data.signDate.size() <= 20)) &&
         data.breaks is list && data.breaks.size() <= 30 &&
         (data.breaks.size() == 0 || data.breaks[0] is map) &&
         data.loads is list && data.loads.size() <= 1200 &&
@@ -461,6 +464,43 @@ service cloud.firestore {
         data.slots is list && data.slots.size() <= 3000 &&
         (data.slots.size() == 0 || data.slots[0] is map) &&
         data.updatedBy is string && data.updatedBy.size() <= 120 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSkDocument(data, docId) {
+      return data.keys().hasAll([
+          'id', 'judul', 'nomorSk', 'kategori', 'tanggalSk',
+          'tahunAjaran', 'semester', 'keterangan',
+          'fileName', 'mimeType', 'fileSizeBytes', 'fileDataUrl',
+          'audienceType', 'targetEmails', 'targetTeacherNames',
+          'uploadedByUid', 'uploadedByNama', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'judul', 'nomorSk', 'kategori', 'tanggalSk',
+          'tahunAjaran', 'semester', 'keterangan',
+          'fileName', 'mimeType', 'fileSizeBytes', 'fileDataUrl',
+          'audienceType', 'targetEmails', 'targetTeacherNames',
+          'uploadedByUid', 'uploadedByNama', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 200 &&
+        data.nomorSk is string && data.nomorSk.size() <= 120 &&
+        (data.kategori == 'sk_pembagian_tugas' || data.kategori == 'surat_tugas' || data.kategori == 'lainnya') &&
+        data.tanggalSk is string && data.tanggalSk.size() <= 20 &&
+        data.tahunAjaran is string && data.tahunAjaran.size() <= 30 &&
+        (data.semester == 'Ganjil' || data.semester == 'Genap') &&
+        data.keterangan is string && data.keterangan.size() <= 1000 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 140 &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 1 && data.fileSizeBytes <= 700000 &&
+        data.fileDataUrl is string && data.fileDataUrl.size() >= 10 && data.fileDataUrl.size() <= 960000 &&
+        (data.audienceType == 'all' || data.audienceType == 'selected') &&
+        isValidLongStringList(data.targetEmails, 200, 160) &&
+        isValidLongStringList(data.targetTeacherNames, 200, 120) &&
+        isValidId(data.uploadedByUid) &&
+        data.uploadedByNama is string && data.uploadedByNama.size() >= 1 && data.uploadedByNama.size() <= 120 &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -793,6 +833,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'days', 'dayPeriodCounts', 'startTime', 'periodDurationMinutes',
           'dayStartTimes', 'dayPeriodDurations', 'scheduledClassIds',
+          'signCity', 'signDate',
           'breaks', 'loads', 'unavailable', 'slots', 'updatedBy', 'updatedAt'
         ]);
       allow delete: if false;
@@ -1166,6 +1207,46 @@ service cloud.firestore {
           'reviewerRole', 'updatedAt'
         ]);
       allow delete: if isValidId(reviewId) && isSupervisor();
+    }
+
+    match /skDocuments/{docId} {
+      allow get: if isValidId(docId) && (
+        isSchoolReader() ||
+        (
+          isActiveStaff() &&
+          resource != null &&
+          (
+            existing().audienceType == 'all' ||
+            request.auth.token.email.lower() in existing().targetEmails
+          )
+        )
+      );
+      allow list: if isActiveStaff() && (
+        isSchoolReader() ||
+        resource.data.audienceType == 'all' ||
+        request.auth.token.email.lower() in resource.data.targetEmails
+      );
+      allow create: if isValidId(docId) &&
+        isAdmin() &&
+        isValidSkDocument(incoming(), docId) &&
+        incoming().uploadedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) &&
+        isAdmin() &&
+        isValidSkDocument(incoming(), docId) &&
+        incoming().id == existing().id &&
+        incoming().uploadedByUid == existing().uploadedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'judul', 'nomorSk', 'kategori', 'tanggalSk',
+          'tahunAjaran', 'semester', 'keterangan',
+          'fileName', 'mimeType', 'fileSizeBytes', 'fileDataUrl',
+          'audienceType', 'targetEmails', 'targetTeacherNames',
+          'uploadedByNama', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isAdmin();
     }
   }
 }

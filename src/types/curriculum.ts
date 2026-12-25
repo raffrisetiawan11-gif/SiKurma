@@ -11,6 +11,7 @@ export type RoleMode = 'kurikulum' | 'guru' | 'kepala_sekolah';
 export type ActiveTab =
   | 'dashboard'
   | 'supervisi_kepsek'
+  | 'sk_dokumen'
   | 'input_nilai'
   | 'jurnal_guru'
   | 'modul_ajar'
@@ -312,6 +313,8 @@ export interface SchoolTimetable {
   dayStartTimes?: Record<string, string>;
   dayPeriodDurations?: Record<string, number>;
   scheduledClassIds?: string[];
+  signCity?: string;
+  signDate?: string;
   breaks: TimetableBreakRule[];
   loads: TimetableSubjectLoad[];
   unavailable: TimetableTeacherUnavailable[];
@@ -382,6 +385,33 @@ export interface DatabaseState {
   protaPromesPlans?: ProtaPromesPlan[];
   cpAtpKktpPlans?: CpAtpKktpPlan[];
   supervisionReviews?: SupervisionReview[];
+  skDocuments?: SkDocument[];
+}
+
+export type SkDocCategory = 'sk_pembagian_tugas' | 'surat_tugas' | 'lainnya';
+
+export type SkAudienceType = 'all' | 'selected';
+
+export interface SkDocument {
+  id: string;
+  judul: string;
+  nomorSk: string;
+  kategori: SkDocCategory;
+  tanggalSk: string;
+  tahunAjaran: string;
+  semester: 'Ganjil' | 'Genap';
+  keterangan: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  fileDataUrl: string;
+  audienceType: SkAudienceType;
+  targetEmails: string[];
+  targetTeacherNames: string[];
+  uploadedByUid: string;
+  uploadedByNama: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type SupervisionTargetType = 'jurnal' | 'nilai';

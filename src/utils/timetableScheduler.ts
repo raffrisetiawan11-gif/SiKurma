@@ -97,6 +97,42 @@ export function getDayGroupLabel(day: WeekdayName): string {
   return 'Reguler (Senin–Kamis)';
 }
 
+const ID_MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+export function formatIndonesianDate(isoDate?: string): string {
+  const raw = String(isoDate ?? '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return raw;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  if (!year || monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) return raw;
+  return `${day} ${ID_MONTH_NAMES[monthIdx]} ${year}`;
+}
+
+export function formatTimetableTitikMangsa(
+  timetable: Pick<SchoolTimetable, 'signCity' | 'signDate'>,
+  config: Pick<DatabaseState['config'], 'kota' | 'tahunAjaran'>,
+): string {
+  const city = (timetable.signCity || config.kota || 'Kota').trim();
+  const dateStr = formatIndonesianDate(timetable.signDate);
+  if (dateStr) return `${city}, ${dateStr}`;
+  return `${city}, Tahun Ajaran ${config.tahunAjaran}`;
+}
+
 export function getDayStartTime(
   day: WeekdayName,
   timetable: Pick<SchoolTimetable, 'startTime' | 'dayStartTimes'>,
@@ -331,6 +367,8 @@ export function createInitialTimetable(db: DatabaseState): SchoolTimetable {
     dayStartTimes: { ...DEFAULT_DAY_START_TIMES },
     dayPeriodDurations: { ...DEFAULT_DAY_PERIOD_DURATIONS },
     scheduledClassIds: sortClassesNatural(db.classes).map((c) => c.id),
+    signCity: (db.config.kota || '').trim(),
+    signDate: new Date().toISOString().slice(0, 10),
     breaks: createDefaultBreaks(),
     loads: buildDefaultLoadsForDb(db),
     unavailable: [],
@@ -454,6 +492,8 @@ export function normalizeTimetableForDb(
     dayStartTimes,
     dayPeriodDurations,
     scheduledClassIds,
+    signCity: String(raw.signCity ?? db.config.kota ?? '').trim().slice(0, 80),
+    signDate: String(raw.signDate ?? '').trim().slice(0, 20),
     breaks,
     loads,
     unavailable,

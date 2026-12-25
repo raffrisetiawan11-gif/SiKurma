@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Menu,
   NotebookPen,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { auth, googleProvider } from './firebase.ts';
 import {
@@ -24,6 +25,7 @@ import {
   deleteClassDoc,
   deleteCpAtpKktpPlanDoc,
   deleteProtaPromesPlanDoc,
+  deleteSkDocumentDoc,
   deleteStaffInviteDoc,
   deleteStudentDoc,
   deleteSubjectDoc,
@@ -41,6 +43,7 @@ import {
   saveGradesBatchDoc,
   saveProtaPromesPlanDoc,
   savePtsMetaBatchDoc,
+  saveSkDocumentDoc,
   saveSupervisionReviewDoc,
   saveTeacherJournalDoc,
   saveTeachingModuleDoc,
@@ -84,8 +87,10 @@ import { ModulAjarView } from './components/ModulAjarView.tsx';
 import { PerangkatTerpaduView } from './components/PerangkatTerpaduView.tsx';
 import { RaporPtsView } from './components/RaporPtsView.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
+import { SkDokumenView } from './components/SkDokumenView.tsx';
 import { SupervisiKepsekView } from './components/SupervisiKepsekView.tsx';
 import { ToastContainer, type ToastMessage } from './components/UiPrimitives.tsx';
+import { SIKURMA_BRAND_NAME, SIKURMA_MASCOT_SRC } from './constants/branding.ts';
 import { splitUnifiedDraftToSavePayloads } from './utils/perangkatTerpaduData.ts';
 import {
   getAllowedSubjectsForUser,
@@ -102,7 +107,20 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [roleMode, setRoleMode] = useState<RoleMode>('kurikulum');
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [inputNilaiSubTab, setInputNilaiSubTab] = useState<'gradebook' | 'katrol'>('gradebook');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleNavigateTab = useCallback((tab: ActiveTab) => {
+    if (tab === 'katrol_nilai') {
+      setInputNilaiSubTab('katrol');
+      setActiveTab('input_nilai');
+      return;
+    }
+    if (tab === 'input_nilai') {
+      setInputNilaiSubTab('gradebook');
+    }
+    setActiveTab(tab);
+  }, []);
 
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
@@ -239,6 +257,7 @@ export default function App() {
             if (nextUser.role === 'kepala_sekolah') {
               const allowedKepsekTabs: ActiveTab[] = [
                 'supervisi_kepsek',
+                'sk_dokumen',
                 'dashboard',
                 'jurnal_guru',
                 'rekap_leger',
@@ -417,11 +436,21 @@ export default function App() {
 
   if (!authReady || (authenticating && !currentUser)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-          <div className="h-5 w-40 bg-slate-200 rounded animate-pulse" />
-          <div className="h-4 w-full bg-slate-100 rounded animate-pulse" />
-          <div className="h-4 w-2/3 bg-slate-100 rounded animate-pulse" />
+      <div className="min-h-screen flex items-center justify-center bg-[#EFF6F8] p-6">
+        <div className="w-full max-w-xs bg-white border border-slate-200/80 rounded-3xl p-7 text-center shadow-sm space-y-4">
+          <div className="w-24 h-24 mx-auto rounded-2xl bg-white p-1 border border-slate-100 shadow-xs">
+            <img
+              src={SIKURMA_MASCOT_SRC}
+              alt="Memuat SiKurma"
+              className="w-full h-full object-contain animate-pulse"
+            />
+          </div>
+          <div className="space-y-1">
+            <p className="font-display text-base font-bold text-[#142D45]">
+              {SIKURMA_BRAND_NAME}
+            </p>
+            <p className="text-xs text-slate-500">Menghubungkan ke data cloud sekolah...</p>
+          </div>
         </div>
       </div>
     );
@@ -442,9 +471,16 @@ export default function App() {
 
   if (!db) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-          <h2 className="font-display text-lg font-semibold text-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#EFF6F8] p-6">
+        <div className="w-full max-w-md bg-white border border-slate-200/80 rounded-3xl p-7 text-center shadow-sm space-y-4">
+          <div className="w-20 h-20 mx-auto rounded-2xl bg-white p-1 border border-slate-100 shadow-xs">
+            <img
+              src={SIKURMA_MASCOT_SRC}
+              alt="SiKurma"
+              className="w-full h-full object-contain animate-pulse"
+            />
+          </div>
+          <h2 className="font-display text-lg font-bold text-[#142D45]">
             Menyiapkan Data Cloud Sekolah...
           </h2>
           {currentUser.role === 'guru' || currentUser.role === 'kepala_sekolah' ? (
@@ -454,7 +490,7 @@ export default function App() {
           ) : (
             <div className="space-y-2">
               <div className="h-3.5 w-full bg-slate-100 rounded animate-pulse" />
-              <div className="h-3.5 w-3/4 bg-slate-100 rounded animate-pulse" />
+              <div className="h-3.5 w-3/4 mx-auto bg-slate-100 rounded animate-pulse" />
             </div>
           )}
           <button
@@ -474,8 +510,12 @@ export default function App() {
 
   const tabLabels: Record<ActiveTab, string> = {
     supervisi_kepsek: 'Supervisi & Persetujuan Kepala Sekolah',
+    sk_dokumen: 'SK Pembagian Tugas & Surat Tugas',
     dashboard: 'Beranda & Pemantauan',
-    input_nilai: 'Input Nilai Guru Mapel',
+    input_nilai:
+      effectiveRole === 'kurikulum' && inputNilaiSubTab === 'katrol'
+        ? 'Input Nilai · Katrol Nilai Siswa'
+        : 'Input Nilai Guru Mapel',
     jurnal_guru: 'Jurnal Harian Mengajar',
     modul_ajar: 'Generator Modul Ajar SMP (Fase D)',
     bank_soal: 'Pembuatan Soal, Kisi-Kisi & Rubrik (AI)',
@@ -485,7 +525,7 @@ export default function App() {
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
-    katrol_nilai: 'Katrol Nilai Siswa',
+    katrol_nilai: 'Input Nilai · Katrol Nilai Siswa',
     master_data: 'Master Data',
   };
 
@@ -493,7 +533,7 @@ export default function App() {
     <div className="min-h-screen flex text-slate-900 app-shell">
       <Sidebar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleNavigateTab}
         roleMode={effectiveRole}
         onChangeRoleMode={handleChangeRoleMode}
         config={db.config}
@@ -506,20 +546,25 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <div
           aria-hidden="true"
-          className="h-1 w-full bg-gradient-to-r from-teal-500 via-sky-500 to-amber-400 sticky top-0 z-30 no-print"
+          className="h-1 w-full brand-ribbon sticky top-0 z-30 no-print"
         />
-        <header className="h-13 sm:h-14 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-8 flex items-center justify-between gap-3 sticky top-1 z-30 no-print">
+        <header className="h-14 bg-white/92 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-8 flex items-center justify-between gap-3 sticky top-1 z-30 no-print">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-slate-600 hover:text-teal-700 rounded-lg"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-slate-600 hover:text-[#0D737D] rounded-lg"
               aria-label="Buka menu navigasi"
             >
               <Menu className="w-5 h-5" />
             </button>
+            <img
+              src={SIKURMA_MASCOT_SRC}
+              alt="Logo SiKurma"
+              className="lg:hidden w-8 h-8 rounded-lg object-contain bg-white border border-slate-200/80 shrink-0"
+            />
             <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-500 truncate">
-              <span className="font-semibold text-teal-700 whitespace-nowrap truncate max-w-[115px] sm:max-w-none">
+              <span className="font-semibold text-[#0D737D] whitespace-nowrap truncate max-w-[115px] sm:max-w-none">
                 {effectiveRole === 'kurikulum'
                   ? 'Kurikulum'
                   : effectiveRole === 'kepala_sekolah'
@@ -527,7 +572,7 @@ export default function App() {
                     : currentUser.nama}
               </span>
               <span aria-hidden="true" className="text-slate-300">/</span>
-              <span className="text-slate-900 font-semibold truncate">
+              <span className="text-[#142D45] font-semibold truncate">
                 {tabLabels[activeTab]}
               </span>
             </div>
@@ -564,12 +609,34 @@ export default function App() {
               />
             )}
 
+          {activeTab === 'sk_dokumen' && (
+            <SkDokumenView
+              db={db}
+              roleMode={effectiveRole}
+              currentUser={currentUser}
+              onSaveDocument={(payload) =>
+                runMutation(async () => {
+                  await saveSkDocumentDoc(payload, currentUser);
+                }, payload.id
+                  ? 'Perubahan dokumen SK / Surat Tugas berhasil disimpan.'
+                  : 'Dokumen SK / Surat Tugas berhasil diunggah dan dibagikan.')
+              }
+              onDeleteDocument={(docId) =>
+                runMutation(
+                  () => deleteSkDocumentDoc(docId),
+                  'Dokumen SK / Surat Tugas berhasil dihapus.',
+                )
+              }
+              onNotify={pushToast}
+            />
+          )}
+
           {activeTab === 'dashboard' && (
             <DashboardView
               db={db}
               roleMode={effectiveRole}
               currentUser={currentUser}
-              onNavigateTab={setActiveTab}
+              onNavigateTab={handleNavigateTab}
               onNavigateToGradebook={(classId, subjectId) => {
                 if (effectiveRole === 'kepala_sekolah') {
                   setActiveTab('supervisi_kepsek');
@@ -577,72 +644,141 @@ export default function App() {
                 }
                 setSelectedClassId(classId);
                 setSelectedSubjectId(subjectId);
+                setInputNilaiSubTab('gradebook');
                 setActiveTab('input_nilai');
               }}
             />
           )}
 
           {activeTab === 'input_nilai' && (
-            <GradebookView
-              db={db}
-              currentUser={currentUser}
-              selectedClassId={selectedClassId}
-              selectedSubjectId={selectedSubjectId}
-              onChangeClass={setSelectedClassId}
-              onChangeSubject={setSelectedSubjectId}
-              onSaveGrades={(classId, subjectId, records, options) =>
-                runMutation(
-                  () => saveGradesBatchDoc(classId, subjectId, records, db),
-                  options?.silent
-                    ? undefined
-                    : 'Nilai siswa berhasil disimpan ke cloud.',
-                )
-              }
-              onAddAssessment={(
-                payload: Omit<AssessmentColumn, 'id'> & {
-                  applyToAllClasses?: boolean;
-                },
-              ) =>
-                runMutation(
-                  () => addAssessmentDoc(payload, db),
-                  payload.applyToAllClasses
-                    ? 'Komponen penilaian ditambahkan ke seluruh kelas.'
-                    : 'Komponen penilaian ditambahkan.',
-                )
-              }
-              onApplyDefaultAssessments={(payload) =>
-                runMutation(
-                  () => applyAssessmentTemplateDoc(payload, db),
-                  'Komponen penilaian standar (TP 1–2, LM 1–2, SAS) berhasil dibuat.',
-                )
-              }
-              onUpdateAssessment={(id, payload) =>
-                runMutation(
-                  () => updateAssessmentDoc(id, payload, db),
-                  'Komponen penilaian diperbarui.',
-                )
-              }
-              onDeleteAssessment={(id) =>
-                runMutation(
-                  () => deleteAssessmentDoc(id, db),
-                  'Komponen penilaian dihapus.',
-                )
-              }
-              onToggleSubmit={(subjectId, classId, submitted) =>
-                runMutation(
-                  () => toggleSubmitSubjectDoc(subjectId, classId, submitted, db),
-                  submitted
-                    ? 'Nilai kelas telah disetor ke Urusan Kurikulum.'
-                    : 'Status setoran dibuka kembali ke draf.',
-                )
-              }
-              onUpdateSubjectWeights={(subjectId, weights) =>
-                runMutation(
-                  () => updateSubjectWeightsDoc(subjectId, weights, db),
-                  'KKTP & bobot penilaian mata pelajaran berhasil diperbarui.',
-                )
-              }
-            />
+            <div className="space-y-4">
+              {effectiveRole === 'kurikulum' && (
+                <div className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl shadow-2xs no-print">
+                  <button
+                    type="button"
+                    onClick={() => setInputNilaiSubTab('gradebook')}
+                    className={`min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                      inputNilaiSubTab === 'gradebook'
+                        ? 'bg-sky-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    <BookOpenCheck className="w-4 h-4" />
+                    <span>Input Nilai</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInputNilaiSubTab('katrol')}
+                    className={`min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                      inputNilaiSubTab === 'katrol'
+                        ? 'bg-violet-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                    <span>Katrol Nilai</span>
+                  </button>
+                </div>
+              )}
+
+              {effectiveRole === 'kurikulum' && inputNilaiSubTab === 'katrol' ? (
+                <KatrolView
+                  db={db}
+                  selectedClassId={selectedClassId}
+                  selectedSubjectId={selectedSubjectId}
+                  onChangeClass={setSelectedClassId}
+                  onChangeSubject={setSelectedSubjectId}
+                  onApplyKatrol={(payload: {
+                    classId: string;
+                    subjectId: string;
+                    metode: KatrolMethod;
+                    params: KatrolParams;
+                    updates: Array<{ studentId: string; katrolScore: number | null }>;
+                    avgBefore: number;
+                    avgAfter: number;
+                  }) =>
+                    runMutation(
+                      () =>
+                        applyKatrolDoc(
+                          {
+                            ...payload,
+                            appliedBy: currentUser.nama || db.config.wakaKurikulum,
+                          },
+                          db,
+                        ),
+                      'Katrol nilai berhasil diterapkan ke Leger.',
+                    )
+                  }
+                  onResetKatrol={(classId, subjectId) =>
+                    runMutation(
+                      () => resetKatrolDoc(classId, subjectId, db),
+                      'Nilai dikembalikan ke nilai murni asli.',
+                    )
+                  }
+                />
+              ) : (
+                <GradebookView
+                  db={db}
+                  currentUser={currentUser}
+                  selectedClassId={selectedClassId}
+                  selectedSubjectId={selectedSubjectId}
+                  onChangeClass={setSelectedClassId}
+                  onChangeSubject={setSelectedSubjectId}
+                  onSaveGrades={(classId, subjectId, records, options) =>
+                    runMutation(
+                      () => saveGradesBatchDoc(classId, subjectId, records, db),
+                      options?.silent
+                        ? undefined
+                        : 'Nilai siswa berhasil disimpan ke cloud.',
+                    )
+                  }
+                  onAddAssessment={(
+                    payload: Omit<AssessmentColumn, 'id'> & {
+                      applyToAllClasses?: boolean;
+                    },
+                  ) =>
+                    runMutation(
+                      () => addAssessmentDoc(payload, db),
+                      payload.applyToAllClasses
+                        ? 'Komponen penilaian ditambahkan ke seluruh kelas.'
+                        : 'Komponen penilaian ditambahkan.',
+                    )
+                  }
+                  onApplyDefaultAssessments={(payload) =>
+                    runMutation(
+                      () => applyAssessmentTemplateDoc(payload, db),
+                      'Komponen penilaian standar (TP 1–2, LM 1–2, SAS) berhasil dibuat.',
+                    )
+                  }
+                  onUpdateAssessment={(id, payload) =>
+                    runMutation(
+                      () => updateAssessmentDoc(id, payload, db),
+                      'Komponen penilaian diperbarui.',
+                    )
+                  }
+                  onDeleteAssessment={(id) =>
+                    runMutation(
+                      () => deleteAssessmentDoc(id, db),
+                      'Komponen penilaian dihapus.',
+                    )
+                  }
+                  onToggleSubmit={(subjectId, classId, submitted) =>
+                    runMutation(
+                      () => toggleSubmitSubjectDoc(subjectId, classId, submitted, db),
+                      submitted
+                        ? 'Nilai kelas telah disetor ke Urusan Kurikulum.'
+                        : 'Status setoran dibuka kembali ke draf.',
+                    )
+                  }
+                  onUpdateSubjectWeights={(subjectId, weights) =>
+                    runMutation(
+                      () => updateSubjectWeightsDoc(subjectId, weights, db),
+                      'KKTP & bobot penilaian mata pelajaran berhasil diperbarui.',
+                    )
+                  }
+                />
+              )}
+            </div>
           )}
 
           {activeTab === 'jurnal_guru' && (
@@ -827,43 +963,6 @@ export default function App() {
                 )
               }
               onOpenAbsensiWali={() => setActiveTab('absensi_wali')}
-            />
-          )}
-
-          {activeTab === 'katrol_nilai' && effectiveRole === 'kurikulum' && (
-            <KatrolView
-              db={db}
-              selectedClassId={selectedClassId}
-              selectedSubjectId={selectedSubjectId}
-              onChangeClass={setSelectedClassId}
-              onChangeSubject={setSelectedSubjectId}
-              onApplyKatrol={(payload: {
-                classId: string;
-                subjectId: string;
-                metode: KatrolMethod;
-                params: KatrolParams;
-                updates: Array<{ studentId: string; katrolScore: number | null }>;
-                avgBefore: number;
-                avgAfter: number;
-              }) =>
-                runMutation(
-                  () =>
-                    applyKatrolDoc(
-                      {
-                        ...payload,
-                        appliedBy: currentUser.nama || db.config.wakaKurikulum,
-                      },
-                      db,
-                    ),
-                  'Katrol nilai berhasil diterapkan ke Leger.',
-                )
-              }
-              onResetKatrol={(classId, subjectId) =>
-                runMutation(
-                  () => resetKatrolDoc(classId, subjectId, db),
-                  'Nilai dikembalikan ke nilai murni asli.',
-                )
-              }
             />
           )}
 
@@ -1143,6 +1242,7 @@ export default function App() {
             onClick={() => setMobileMenuOpen(true)}
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors ${
               activeTab === 'supervisi_kepsek' ||
+              activeTab === 'sk_dokumen' ||
               activeTab === 'modul_ajar' ||
               activeTab === 'bank_soal' ||
               activeTab === 'jadwal_pelajaran' ||
@@ -1150,7 +1250,6 @@ export default function App() {
               activeTab === 'cp_atp_kktp' ||
               activeTab === 'rekap_leger' ||
               activeTab === 'rapor_pts' ||
-              activeTab === 'katrol_nilai' ||
               activeTab === 'master_data'
                 ? 'text-indigo-700 font-semibold'
                 : 'text-slate-500 hover:text-slate-900'
@@ -1159,6 +1258,7 @@ export default function App() {
             <span
               className={`px-2.5 py-0.5 rounded-lg transition-colors ${
                 activeTab === 'supervisi_kepsek' ||
+                activeTab === 'sk_dokumen' ||
                 activeTab === 'modul_ajar' ||
                 activeTab === 'bank_soal' ||
                 activeTab === 'jadwal_pelajaran' ||
@@ -1166,7 +1266,6 @@ export default function App() {
                 activeTab === 'cp_atp_kktp' ||
                 activeTab === 'rekap_leger' ||
                 activeTab === 'rapor_pts' ||
-                activeTab === 'katrol_nilai' ||
                 activeTab === 'master_data'
                   ? 'bg-indigo-100 text-indigo-700'
                   : ''

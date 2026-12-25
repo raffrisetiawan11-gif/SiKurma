@@ -41,6 +41,7 @@ import {
   buildDayTimeline,
   buildPeriodTimeLookup,
   buildScheduleDaySections,
+  formatTimetableTitikMangsa,
   generateConflictFreeTimetable,
   getDayGroupLabel,
   getDayPeriodDuration,
@@ -943,9 +944,7 @@ export function JadwalPelajaranView({
             <p>NIP. {db.config.nipKepalaSekolah || '-'}</p>
           </div>
           <div className="pl-12">
-            <p>
-              {db.config.kota || 'Kota'}, Tahun Ajaran {db.config.tahunAjaran}
-            </p>
+            <p>{formatTimetableTitikMangsa(draft, db.config)}</p>
             <p>Waka Urusan Kurikulum</p>
             <div className="h-14" />
             <p className="font-bold underline">{db.config.wakaKurikulum || '-'}</p>
@@ -1206,6 +1205,56 @@ export function JadwalPelajaranView({
                   )}
                 </div>
               )}
+
+              {/* Titik Mangsa (Tempat & Tanggal) untuk Cetak & Ekspor Jadwal */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="flex flex-wrap items-end gap-3 flex-1 min-w-0">
+                  <div className="w-full sm:w-52">
+                    <label
+                      htmlFor="timetable-sign-city"
+                      className="block text-[11px] font-semibold text-slate-600 mb-1"
+                    >
+                      Titik Mangsa — Tempat / Kota
+                    </label>
+                    <input
+                      id="timetable-sign-city"
+                      type="text"
+                      maxLength={80}
+                      placeholder={db.config.kota || 'Contoh: Bandung'}
+                      value={draft.signCity ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateDraft((prev) => ({ ...prev, signCity: val }));
+                      }}
+                      className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="w-full sm:w-44">
+                    <label
+                      htmlFor="timetable-sign-date"
+                      className="block text-[11px] font-semibold text-slate-600 mb-1"
+                    >
+                      Titik Mangsa — Tanggal
+                    </label>
+                    <input
+                      id="timetable-sign-date"
+                      type="date"
+                      value={draft.signDate ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateDraft((prev) => ({ ...prev, signDate: val }));
+                      }}
+                      className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-slate-500 shrink-0">
+                  Tampil di cetak & ekspor:{' '}
+                  <span className="font-semibold text-slate-800">
+                    {formatTimetableTitikMangsa(draft, db.config)}
+                  </span>
+                </p>
+              </div>
             </div>
           )}
 

@@ -103,14 +103,14 @@ export function Modal({
       >
         <div
           aria-hidden="true"
-          className="h-1 w-full bg-gradient-to-r from-teal-500 via-sky-500 to-amber-400 shrink-0"
+          className="h-1 w-full brand-ribbon shrink-0"
         />
         <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
           <span className="w-10 h-1 rounded-full bg-slate-300" aria-hidden="true" />
         </div>
-        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50/50 shrink-0">
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-[#F4F8FA] shrink-0">
           <div className="min-w-0">
-            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+            <h3 className="text-base font-semibold text-[#142D45]">{title}</h3>
             {subtitle && (
               <p className="text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>
             )}
@@ -118,7 +118,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-1.5 -mr-2 sm:mr-0 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0"
+            className="text-slate-400 hover:text-[#142D45] min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-1.5 -mr-2 sm:mr-0 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0"
             aria-label="Tutup dialog"
           >
             <X className="w-4 h-4" />
@@ -165,8 +165,8 @@ export function ConfirmDialog({
           onClick={onConfirm}
           className={`w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm font-medium text-white rounded-lg transition-colors whitespace-nowrap shrink-0 ${
             danger
-              ? 'bg-rose-600 hover:bg-rose-700'
-              : 'bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-700 hover:to-sky-700'
+              ? 'bg-[#D94D43] hover:bg-[#B83B32]'
+              : 'brand-btn-primary'
           }`}
         >
           {confirmLabel}
