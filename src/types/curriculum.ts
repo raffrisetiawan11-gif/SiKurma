@@ -309,6 +309,9 @@ export interface SchoolTimetable {
   dayPeriodCounts: Record<string, number>;
   startTime: string;
   periodDurationMinutes: number;
+  dayStartTimes?: Record<string, string>;
+  dayPeriodDurations?: Record<string, number>;
+  scheduledClassIds?: string[];
   breaks: TimetableBreakRule[];
   loads: TimetableSubjectLoad[];
   unavailable: TimetableTeacherUnavailable[];

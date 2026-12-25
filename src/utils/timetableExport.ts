@@ -26,9 +26,9 @@ import {
   analyzeTimetable,
   buildDayTimeline,
   buildPeriodTimeLookup,
-  getBreakAfterPeriod,
-  getBreaksForDay,
-  sortClassesNatural,
+  buildScheduleDaySections,
+  getDayGroupLabel,
+  getScheduledClasses,
 } from './timetableScheduler.ts';
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -49,85 +49,6 @@ function safeSlug(raw: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-interface UnifiedPeriodRow {
-  rowType: 'period' | 'break';
-  periodNumber?: number;
-  label: string;
-  timeByDay: Map<WeekdayName, string>;
-}
-
-function buildUnifiedGridRows(timetable: SchoolTimetable): UnifiedPeriodRow[] {
-  const maxP = Math.max(
-    1,
-    ...timetable.days.map((d) => Number(timetable.dayPeriodCounts?.[d] ?? 0)),
-  );
-  const rows: UnifiedPeriodRow[] = [];
-
-  // Breaks before period 1 across any active day
-  const beforeOneLabels = new Set<string>();
-  for (const d of timetable.days) {
-    for (const br of getBreaksForDay(d, timetable.breaks)) {
-      if (!br.replacesTeachingPeriod && br.placement === 'before_period' && br.periodNumber === 1) {
-        beforeOneLabels.add(br.label);
-      }
-    }
-  }
-  for (const label of beforeOneLabels) {
-    const timeByDay = new Map<WeekdayName, string>();
-    for (const d of timetable.days) {
-      const timeline = buildDayTimeline(d, timetable);
-      const item = timeline.find((t) => t.kind === 'break' && t.breakRule?.label === label);
-      if (item) timeByDay.set(d, item.timeLabel);
-    }
-    rows.push({ rowType: 'break', label, timeByDay });
-  }
-
-  for (let p = 1; p <= maxP; p++) {
-    const timeByDay = new Map<WeekdayName, string>();
-    for (const d of timetable.days) {
-      const lookup = buildPeriodTimeLookup(d, timetable);
-      const item = lookup.get(p);
-      if (item) {
-        timeByDay.set(
-          d,
-          item.isTeachingSlot ? item.timeLabel : `${item.timeLabel} (${item.breakRule?.label ?? 'Kegiatan'})`,
-        );
-      }
-    }
-    rows.push({
-      rowType: 'period',
-      periodNumber: p,
-      label: `Jam ke-${p}`,
-      timeByDay,
-    });
-
-    // Breaks right after period p
-    const afterLabels = new Set<string>();
-    for (const d of timetable.days) {
-      for (const br of getBreakAfterPeriod(d, p, timetable.breaks)) {
-        afterLabels.add(br.label);
-      }
-    }
-    for (const label of afterLabels) {
-      const breakTimes = new Map<WeekdayName, string>();
-      for (const d of timetable.days) {
-        const timeline = buildDayTimeline(d, timetable);
-        const item = timeline.find(
-          (t) =>
-            t.kind === 'break' &&
-            t.breakRule?.label === label &&
-            t.breakRule?.placement === 'after_period' &&
-            t.breakRule?.periodNumber === p,
-        );
-        if (item) breakTimes.set(d, item.timeLabel);
-      }
-      rows.push({ rowType: 'break', label, timeByDay: breakTimes });
-    }
-  }
-
-  return rows;
-}
-
 export interface TimetableExportOptions {
   mode: 'class' | 'all_classes' | 'teacher';
   classId?: string;
@@ -141,8 +62,8 @@ export function exportTimetablePdf(
 ) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const orderedClasses = sortClassesNatural(db.classes);
-  const unifiedRows = buildUnifiedGridRows(timetable);
+  const orderedClasses = getScheduledClasses(db, timetable);
+  const scheduleSections = buildScheduleDaySections(timetable);
   const analysis = analyzeTimetable(timetable, db);
 
   const renderSignatures = (startY: number) => {
@@ -212,77 +133,103 @@ export function exportTimetablePdf(
     );
     y += 4;
 
-    const head = [['Jam', ...timetable.days]];
-    const body = unifiedRows.map((row) => {
-      if (row.rowType === 'break') {
-        const sampleTime = Array.from(row.timeByDay.values())[0] ?? '';
+    let curY = y;
+    for (const sec of scheduleSections) {
+      const pageH = doc.internal.pageSize.getHeight();
+      if (curY + 32 > pageH - 12) {
+        doc.addPage();
+        curY = 14;
+      }
+      const isJumat = sec.key === 'jumat';
+      const isSabtu = sec.key === 'sabtu';
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(isJumat ? 6 : isSabtu ? 55 : 15, isJumat ? 95 : isSabtu ? 48 : 23, isJumat ? 70 : isSabtu ? 163 : 42);
+      doc.text(`${sec.title.toUpperCase()} — ${sec.subtitle}`, 12, curY);
+      curY += 2.2;
+
+      const head = [['Jam', ...sec.days]];
+      const body = sec.rows.map((row) => {
+        if (row.rowType === 'break') {
+          return [
+            row.isSpecialActivity ? 'Kegiatan' : row.label,
+            ...sec.days.map((d) => {
+              const t = row.timeByDay.get(d);
+              return t ? `${row.label} (${t})` : '—';
+            }),
+          ];
+        }
+        const pNum = row.periodNumber!;
         return [
-          row.label,
-          ...timetable.days.map((d) => {
-            const t = row.timeByDay.get(d);
-            return t ? `${row.label}\n(${t})` : sampleTime ? '—' : '';
+          `Jam ${pNum}`,
+          ...sec.days.map((d) => {
+            const maxP = Number(timetable.dayPeriodCounts?.[d] ?? 0);
+            if (pNum > maxP) return '—';
+            const timeline = buildPeriodTimeLookup(d, timetable).get(pNum);
+            if (timeline && !timeline.isTeachingSlot) {
+              return `${timeline.breakRule?.label ?? 'Kegiatan'}\n(${timeline.timeLabel})`;
+            }
+            const slot = timetable.slots.find(
+              (s) => s.classId === cls.id && s.day === d && s.period === pNum,
+            );
+            const timeStr = timeline?.timeLabel ?? '';
+            if (!slot) return timeStr ? `Kosong (${timeStr})` : '-';
+            return `${slot.subjectNama}\n${slot.teacherName}${timeStr ? ` · ${timeStr}` : ''}`;
           }),
         ];
-      }
-      const pNum = row.periodNumber!;
-      return [
-        `Jam ${pNum}`,
-        ...timetable.days.map((d) => {
-          const maxP = Number(timetable.dayPeriodCounts?.[d] ?? 0);
-          if (pNum > maxP) return '—';
-          const timeline = buildPeriodTimeLookup(d, timetable).get(pNum);
-          if (timeline && !timeline.isTeachingSlot) {
-            return `${timeline.breakRule?.label ?? 'Kegiatan'}\n(${timeline.timeLabel})`;
-          }
-          const slot = timetable.slots.find(
-            (s) => s.classId === cls.id && s.day === d && s.period === pNum,
-          );
-          const timeStr = timeline?.timeLabel ?? '';
-          if (!slot) return timeStr ? `Kosong\n${timeStr}` : '-';
-          return `${slot.subjectNama}\n${slot.teacherName}${timeStr ? `\n(${timeStr})` : ''}`;
-        }),
-      ];
-    });
+      });
 
-    autoTable(doc, {
-      startY: y,
-      head,
-      body,
-      theme: 'grid',
-      margin: { left: 12, right: 12 },
-      styles: {
-        fontSize: 7.5,
-        cellPadding: 2,
-        valign: 'middle',
-        halign: 'center',
-        lineColor: [203, 213, 225],
-        lineWidth: 0.2,
-      },
-      headStyles: {
-        fillColor: [15, 118, 110],
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        fontSize: 8,
-      },
-      columnStyles: {
-        0: { cellWidth: 22, fontStyle: 'bold', fillColor: [248, 250, 252] },
-      },
-      didParseCell: (data) => {
-        if (data.section === 'body') {
-          const rowInfo = unifiedRows[data.row.index];
-          if (rowInfo?.rowType === 'break') {
-            data.cell.styles.fillColor = [254, 243, 199];
-            data.cell.styles.textColor = [146, 64, 14];
-            data.cell.styles.fontStyle = 'bold';
-          }
-        }
-      },
-    });
+      const headFill: [number, number, number] = isJumat
+        ? [5, 150, 105]
+        : isSabtu
+          ? [79, 70, 229]
+          : [15, 118, 110];
 
-    const finalY =
-      (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
-        ?.finalY ?? y + 90;
-    renderSignatures(finalY);
+      autoTable(doc, {
+        startY: curY,
+        head,
+        body,
+        theme: 'grid',
+        margin: { left: 12, right: 12 },
+        styles: {
+          fontSize: 6.8,
+          cellPadding: 1.4,
+          valign: 'middle',
+          halign: 'center',
+          lineColor: [203, 213, 225],
+          lineWidth: 0.2,
+        },
+        headStyles: {
+          fillColor: headFill,
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 7.5,
+        },
+        columnStyles: {
+          0: { cellWidth: 20, fontStyle: 'bold', fillColor: [248, 250, 252] },
+        },
+        didParseCell: (data) => {
+          if (data.section === 'body') {
+            const rowInfo = sec.rows[data.row.index];
+            if (rowInfo?.rowType === 'break') {
+              if (rowInfo.isSpecialActivity) {
+                data.cell.styles.fillColor = isJumat ? [209, 250, 229] : [224, 231, 255];
+                data.cell.styles.textColor = isJumat ? [6, 95, 70] : [55, 48, 163];
+              } else {
+                data.cell.styles.fillColor = [254, 243, 199];
+                data.cell.styles.textColor = [146, 64, 14];
+              }
+              data.cell.styles.fontStyle = 'bold';
+            }
+          }
+        },
+      });
+
+      curY =
+        ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
+          ?.finalY ?? curY + 45) + 4;
+    }
+    renderSignatures(curY);
   };
 
   if (options.mode === 'class') {
@@ -335,84 +282,112 @@ export function exportTimetablePdf(
   y += 4;
 
   const classMap = new Map(db.classes.map((c) => [c.id, c]));
-  const head = [['Jam', ...timetable.days]];
-  const body = unifiedRows.map((row) => {
-    if (row.rowType === 'break') {
+  let curY = y;
+  for (const sec of scheduleSections) {
+    const pageH = doc.internal.pageSize.getHeight();
+    if (curY + 32 > pageH - 12) {
+      doc.addPage();
+      curY = 14;
+    }
+    const isJumat = sec.key === 'jumat';
+    const isSabtu = sec.key === 'sabtu';
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(isJumat ? 6 : isSabtu ? 55 : 15, isJumat ? 95 : isSabtu ? 48 : 23, isJumat ? 70 : isSabtu ? 163 : 42);
+    doc.text(`${sec.title.toUpperCase()} — ${sec.subtitle}`, 12, curY);
+    curY += 2.2;
+
+    const head = [['Jam', ...sec.days]];
+    const body = sec.rows.map((row) => {
+      if (row.rowType === 'break') {
+        return [
+          row.isSpecialActivity ? 'Kegiatan' : row.label,
+          ...sec.days.map((d) => {
+            const t = row.timeByDay.get(d);
+            return t ? `${row.label} (${t})` : '—';
+          }),
+        ];
+      }
+      const pNum = row.periodNumber!;
       return [
-        row.label,
-        ...timetable.days.map((d) => {
-          const t = row.timeByDay.get(d);
-          return t ? `${row.label}\n(${t})` : '—';
+        `Jam ${pNum}`,
+        ...sec.days.map((d) => {
+          const maxP = Number(timetable.dayPeriodCounts?.[d] ?? 0);
+          if (pNum > maxP) return '—';
+          const timeline = buildPeriodTimeLookup(d, timetable).get(pNum);
+          if (timeline && !timeline.isTeachingSlot) {
+            return `${timeline.breakRule?.label ?? 'Kegiatan'}`;
+          }
+          const matched = timetable.slots.filter(
+            (s) =>
+              normalizeTeacherName(s.teacherName) === teacherInfo.teacherKey &&
+              s.day === d &&
+              s.period === pNum,
+          );
+          const timeStr = timeline?.timeLabel ?? '';
+          if (matched.length === 0) return timeStr ? `— (${timeStr})` : '—';
+          return matched
+            .map(
+              (s) =>
+                `Kelas ${classMap.get(s.classId)?.nama ?? s.classId} · ${s.subjectNama}${timeStr ? ` (${timeStr})` : ''}`,
+            )
+            .join('\n');
         }),
       ];
-    }
-    const pNum = row.periodNumber!;
-    return [
-      `Jam ${pNum}`,
-      ...timetable.days.map((d) => {
-        const maxP = Number(timetable.dayPeriodCounts?.[d] ?? 0);
-        if (pNum > maxP) return '—';
-        const timeline = buildPeriodTimeLookup(d, timetable).get(pNum);
-        if (timeline && !timeline.isTeachingSlot) {
-          return `${timeline.breakRule?.label ?? 'Kegiatan'}`;
-        }
-        const matched = timetable.slots.filter(
-          (s) =>
-            normalizeTeacherName(s.teacherName) === teacherInfo.teacherKey &&
-            s.day === d &&
-            s.period === pNum,
-        );
-        const timeStr = timeline?.timeLabel ?? '';
-        if (matched.length === 0) return timeStr ? `—\n(${timeStr})` : '—';
-        return matched
-          .map(
-            (s) =>
-              `Kelas ${classMap.get(s.classId)?.nama ?? s.classId}\n${s.subjectNama}${timeStr ? `\n(${timeStr})` : ''}`,
-          )
-          .join('\n---\n');
-      }),
-    ];
-  });
+    });
 
-  autoTable(doc, {
-    startY: y,
-    head,
-    body,
-    theme: 'grid',
-    margin: { left: 12, right: 12 },
-    styles: {
-      fontSize: 7.5,
-      cellPadding: 2,
-      valign: 'middle',
-      halign: 'center',
-      lineColor: [203, 213, 225],
-      lineWidth: 0.2,
-    },
-    headStyles: {
-      fillColor: [15, 118, 110],
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      fontSize: 8,
-    },
-    columnStyles: {
-      0: { cellWidth: 22, fontStyle: 'bold', fillColor: [248, 250, 252] },
-    },
-    didParseCell: (data) => {
-      if (data.section === 'body') {
-        const rowInfo = unifiedRows[data.row.index];
-        if (rowInfo?.rowType === 'break') {
-          data.cell.styles.fillColor = [254, 243, 199];
-          data.cell.styles.textColor = [146, 64, 14];
-          data.cell.styles.fontStyle = 'bold';
-        }
-      }
-    },
-  });
+    const headFill: [number, number, number] = isJumat
+      ? [5, 150, 105]
+      : isSabtu
+        ? [79, 70, 229]
+        : [15, 118, 110];
 
-  const finalY =
-    (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
-      ?.finalY ?? y + 90;
-  renderSignatures(finalY);
+    autoTable(doc, {
+      startY: curY,
+      head,
+      body,
+      theme: 'grid',
+      margin: { left: 12, right: 12 },
+      styles: {
+        fontSize: 6.8,
+        cellPadding: 1.4,
+        valign: 'middle',
+        halign: 'center',
+        lineColor: [203, 213, 225],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: headFill,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.5,
+      },
+      columnStyles: {
+        0: { cellWidth: 20, fontStyle: 'bold', fillColor: [248, 250, 252] },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body') {
+          const rowInfo = sec.rows[data.row.index];
+          if (rowInfo?.rowType === 'break') {
+            if (rowInfo.isSpecialActivity) {
+              data.cell.styles.fillColor = isJumat ? [209, 250, 229] : [224, 231, 255];
+              data.cell.styles.textColor = isJumat ? [6, 95, 70] : [55, 48, 163];
+            } else {
+              data.cell.styles.fillColor = [254, 243, 199];
+              data.cell.styles.textColor = [146, 64, 14];
+            }
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      },
+    });
+
+    curY =
+      ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
+        ?.finalY ?? curY + 45) + 4;
+  }
+
+  renderSignatures(curY);
   doc.save(`Jadwal_Mengajar_${safeSlug(teacherInfo.teacherName)}.pdf`);
 }
 
@@ -421,8 +396,8 @@ export async function exportTimetableDocx(
   db: DatabaseState,
   options: TimetableExportOptions,
 ) {
-  const orderedClasses = sortClassesNatural(db.classes);
-  const unifiedRows = buildUnifiedGridRows(timetable);
+  const orderedClasses = getScheduledClasses(db, timetable);
+  const scheduleSections = buildScheduleDaySections(timetable);
   const kopBlocks = await buildDocxKopSuratBlocks(db.config, {
     extraLine: `Jadwal Pelajaran · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
   });
@@ -461,75 +436,126 @@ export async function exportTimetableDocx(
     });
 
   const sections = targetClasses.map((cls) => {
-    const headerRow = new TableRow({
-      tableHeader: true,
-      children: [
-        makeCell(['Jam'], true, '0F766E'),
-        ...timetable.days.map(
-          (d) =>
-            new TableCell({
-              borders: cellBorder,
-              shading: { fill: '0F766E' },
-              children: [
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  children: [
-                    new TextRun({
-                      text: d,
-                      bold: true,
-                      size: 18,
-                      font: 'Calibri',
-                      color: 'FFFFFF',
-                    }),
-                  ],
-                }),
-              ],
-            }),
-        ),
-      ],
-    });
+    const groupChildren: Array<Paragraph | Table> = [];
+    for (const sec of scheduleSections) {
+      const isJumat = sec.key === 'jumat';
+      const isSabtu = sec.key === 'sabtu';
+      const headFill = isJumat ? '059669' : isSabtu ? '4F46E5' : '0F766E';
 
-    const dataRows = unifiedRows.map((row) => {
-      if (row.rowType === 'break') {
+      groupChildren.push(
+        new Paragraph({
+          spacing: { before: 140, after: 40 },
+          children: [
+            new TextRun({
+              text: `${sec.title} — ${sec.subtitle}`,
+              bold: true,
+              size: 18,
+              font: 'Calibri',
+              color: headFill,
+            }),
+          ],
+        }),
+      );
+
+      const headerRow = new TableRow({
+        tableHeader: true,
+        children: [
+          new TableCell({
+            borders: cellBorder,
+            shading: { fill: headFill },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new TextRun({
+                    text: 'Jam',
+                    bold: true,
+                    size: 16,
+                    font: 'Calibri',
+                    color: 'FFFFFF',
+                  }),
+                ],
+              }),
+            ],
+          }),
+          ...sec.days.map(
+            (d) =>
+              new TableCell({
+                borders: cellBorder,
+                shading: { fill: headFill },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                      new TextRun({
+                        text: d,
+                        bold: true,
+                        size: 16,
+                        font: 'Calibri',
+                        color: 'FFFFFF',
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+          ),
+        ],
+      });
+
+      const dataRows = sec.rows.map((row) => {
+        if (row.rowType === 'break') {
+          const brFill = row.isSpecialActivity
+            ? isJumat
+              ? 'D1FAE5'
+              : 'E0E7FF'
+            : 'FEF3C7';
+          return new TableRow({
+            children: [
+              makeCell([row.isSpecialActivity ? 'Kegiatan' : row.label], true, brFill),
+              ...sec.days.map((d) => {
+                const t = row.timeByDay.get(d);
+                return makeCell(t ? [row.label, `(${t})`] : ['—'], true, brFill);
+              }),
+            ],
+          });
+        }
+
+        const pNum = row.periodNumber!;
         return new TableRow({
           children: [
-            makeCell([row.label], true, 'FEF3C7'),
-            ...timetable.days.map((d) => {
-              const t = row.timeByDay.get(d);
-              return makeCell(t ? [row.label, `(${t})`] : ['—'], false, 'FEF3C7');
+            makeCell([`Jam ${pNum}`], true, 'F8FAFC'),
+            ...sec.days.map((d) => {
+              const maxP = Number(timetable.dayPeriodCounts?.[d] ?? 0);
+              if (pNum > maxP) return makeCell(['—']);
+              const timeline = buildPeriodTimeLookup(d, timetable).get(pNum);
+              if (timeline && !timeline.isTeachingSlot) {
+                return makeCell(
+                  [timeline.breakRule?.label ?? 'Kegiatan', timeline.timeLabel],
+                  true,
+                  'FEF3C7',
+                );
+              }
+              const slot = timetable.slots.find(
+                (s) => s.classId === cls.id && s.day === d && s.period === pNum,
+              );
+              if (!slot) return makeCell(['Kosong', timeline?.timeLabel ?? '']);
+              return makeCell([
+                slot.subjectNama,
+                slot.teacherName,
+                timeline?.timeLabel ?? '',
+              ]);
             }),
           ],
         });
-      }
-
-      const pNum = row.periodNumber!;
-      return new TableRow({
-        children: [
-          makeCell([`Jam ${pNum}`], true, 'F8FAFC'),
-          ...timetable.days.map((d) => {
-            const maxP = Number(timetable.dayPeriodCounts?.[d] ?? 0);
-            if (pNum > maxP) return makeCell(['—']);
-            const timeline = buildPeriodTimeLookup(d, timetable).get(pNum);
-            if (timeline && !timeline.isTeachingSlot) {
-              return makeCell(
-                [timeline.breakRule?.label ?? 'Kegiatan', timeline.timeLabel],
-                true,
-                'FEF3C7',
-              );
-            }
-            const slot = timetable.slots.find(
-              (s) => s.classId === cls.id && s.day === d && s.period === pNum,
-            );
-            if (!slot) return makeCell(['Kosong', timeline?.timeLabel ?? '']);
-            return makeCell([
-              slot.subjectNama,
-              slot.teacherName,
-              timeline?.timeLabel ?? '',
-            ]);
-          }),
-        ],
       });
-    });
+
+      groupChildren.push(
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [headerRow, ...dataRows],
+        }),
+      );
+    }
 
     return {
       properties: {
@@ -554,7 +580,7 @@ export async function exportTimetableDocx(
         }),
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { after: 140 },
+          spacing: { after: 100 },
           children: [
             new TextRun({
               text: `Wali Kelas: ${cls.waliKelas || '-'} · TA ${db.config.tahunAjaran} (${db.config.semester})`,
@@ -564,10 +590,7 @@ export async function exportTimetableDocx(
             }),
           ],
         }),
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [headerRow, ...dataRows],
-        }),
+        ...groupChildren,
       ],
     };
   });
@@ -588,24 +611,26 @@ export function exportTimetableExcel(
   db: DatabaseState,
 ) {
   const wb = XLSX.utils.book_new();
-  const orderedClasses = sortClassesNatural(db.classes);
+  const orderedClasses = getScheduledClasses(db, timetable);
   const analysis = analyzeTimetable(timetable, db);
 
-  // Sheet 1: Matrix per Hari (All classes side by side)
+  // Sheet 1: Matrix per Hari (All scheduled classes side by side)
   const matrixRows: Array<Array<string | number>> = [
     [`JADWAL PELAJARAN ${db.config.namaSekolah.toUpperCase()}`],
-    [`Tahun Ajaran ${db.config.tahunAjaran} · Semester ${db.config.semester}`],
+    [`Tahun Ajaran ${db.config.tahunAjaran} · Semester ${db.config.semester} · ${orderedClasses.length} Kelas Dijadwalkan`],
     [],
-    ['Hari', 'Jam Ke', 'Waktu', ...orderedClasses.map((c) => `Kelas ${c.nama}`)],
+    ['Hari', 'Pola Hari', 'Jam Ke', 'Waktu', ...orderedClasses.map((c) => `Kelas ${c.nama}`)],
   ];
 
   for (const day of timetable.days) {
     const timeline = buildDayTimeline(day, timetable);
+    const groupLabel = getDayGroupLabel(day);
     for (const item of timeline) {
       if (item.kind === 'break') {
         matrixRows.push([
           day,
-          item.periodNumber ? `Jam ${item.periodNumber}` : 'Jeda',
+          groupLabel,
+          item.periodNumber ? `Jam ${item.periodNumber}` : 'Jeda/Kegiatan',
           item.timeLabel,
           ...orderedClasses.map(() => item.breakRule?.label ?? 'Istirahat'),
         ]);
@@ -614,6 +639,7 @@ export function exportTimetableExcel(
       const pNum = item.periodNumber!;
       matrixRows.push([
         day,
+        groupLabel,
         `Jam ${pNum}`,
         item.timeLabel,
         ...orderedClasses.map((cls) => {

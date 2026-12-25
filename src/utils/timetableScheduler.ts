@@ -21,12 +21,22 @@ export const ALL_WEEKDAYS: WeekdayName[] = [
   'Sabtu',
 ];
 
+export const SENIN_KAMIS_DAYS: WeekdayName[] = [
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+];
+
+export const PJOK_PREFERRED_MAX_PERIOD = 4;
+
 export const DEFAULT_TIMETABLE_DAYS: WeekdayName[] = [
   'Senin',
   'Selasa',
   'Rabu',
   'Kamis',
   'Jumat',
+  'Sabtu',
 ];
 
 export const DEFAULT_DAY_PERIOD_COUNTS: Record<WeekdayName, number> = {
@@ -34,25 +44,101 @@ export const DEFAULT_DAY_PERIOD_COUNTS: Record<WeekdayName, number> = {
   Selasa: 8,
   Rabu: 8,
   Kamis: 8,
-  Jumat: 6,
-  Sabtu: 0,
+  Jumat: 5,
+  Sabtu: 5,
 };
+
+export const DEFAULT_DAY_PERIOD_DURATIONS: Record<WeekdayName, number> = {
+  Senin: 40,
+  Selasa: 40,
+  Rabu: 40,
+  Kamis: 40,
+  Jumat: 35,
+  Sabtu: 35,
+};
+
+export const DEFAULT_DAY_START_TIMES: Record<WeekdayName, string> = {
+  Senin: '07:00',
+  Selasa: '07:00',
+  Rabu: '07:00',
+  Kamis: '07:00',
+  Jumat: '07:00',
+  Sabtu: '07:00',
+};
+
+export function isPjokSubject(
+  subjectOrName: Pick<Subject, 'kode' | 'nama'> | string,
+): boolean {
+  const raw =
+    typeof subjectOrName === 'string'
+      ? subjectOrName
+      : `${subjectOrName.kode ?? ''} ${subjectOrName.nama ?? ''}`;
+  const text = raw.trim().toLowerCase();
+  if (!text) return false;
+  if (
+    text.includes('pjok') ||
+    text.includes('penjaskes') ||
+    text.includes('penjas') ||
+    text.includes('olahraga') ||
+    text.includes('jasmani')
+  ) {
+    return true;
+  }
+  const code =
+    typeof subjectOrName === 'string'
+      ? ''
+      : (subjectOrName.kode ?? '').trim().toLowerCase();
+  return code === 'pj' || code === 'pjk' || code === 'or';
+}
+
+export function getDayGroupLabel(day: WeekdayName): string {
+  if (day === 'Jumat') return 'Kokurikuler';
+  if (day === 'Sabtu') return 'Ekstrakurikuler';
+  return 'Reguler (Senin–Kamis)';
+}
+
+export function getDayStartTime(
+  day: WeekdayName,
+  timetable: Pick<SchoolTimetable, 'startTime' | 'dayStartTimes'>,
+): string {
+  const custom = String(timetable.dayStartTimes?.[day] ?? '').trim();
+  if (/^[0-2]\d:[0-5]\d$/.test(custom)) return custom;
+  const base = String(timetable.startTime ?? '').trim();
+  return /^[0-2]\d:[0-5]\d$/.test(base) ? base : '07:00';
+}
+
+export function getDayPeriodDuration(
+  day: WeekdayName,
+  timetable: Pick<SchoolTimetable, 'periodDurationMinutes' | 'dayPeriodDurations'>,
+): number {
+  const custom = Number(timetable.dayPeriodDurations?.[day]);
+  if (Number.isFinite(custom) && custom >= 15 && custom <= 120) {
+    return Math.round(custom);
+  }
+  const base = Number(timetable.periodDurationMinutes);
+  return Number.isFinite(base) && base >= 15 && base <= 120 ? Math.round(base) : 40;
+}
+
+export function getScheduledClasses(
+  db: DatabaseState,
+  timetable?: Pick<SchoolTimetable, 'scheduledClassIds'>,
+): Classroom[] {
+  const sorted = sortClassesNatural(db.classes);
+  const selectedIds = timetable?.scheduledClassIds;
+  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
+    return sorted;
+  }
+  const selectedSet = new Set(selectedIds);
+  const filtered = sorted.filter((c) => selectedSet.has(c.id));
+  return filtered.length > 0 ? filtered : sorted;
+}
 
 export function createDefaultBreaks(): TimetableBreakRule[] {
   return [
     {
-      id: 'brk-upacara',
-      label: 'Upacara Bendera / Pembiasaan',
-      days: ['Senin'],
-      placement: 'before_period',
-      periodNumber: 1,
-      durationMinutes: 40,
-      replacesTeachingPeriod: false,
-    },
-    {
       id: 'brk-istirahat-1',
       label: 'Istirahat 1',
-      days: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
+      days: ['Senin', 'Selasa', 'Rabu', 'Kamis'],
       placement: 'after_period',
       periodNumber: 4,
       durationMinutes: 20,
@@ -67,7 +153,58 @@ export function createDefaultBreaks(): TimetableBreakRule[] {
       durationMinutes: 20,
       replacesTeachingPeriod: false,
     },
+    {
+      id: 'brk-istirahat-jumat',
+      label: 'Istirahat Jumat',
+      days: ['Jumat'],
+      placement: 'after_period',
+      periodNumber: 2,
+      durationMinutes: 15,
+      replacesTeachingPeriod: false,
+    },
+    {
+      id: 'brk-kokurikuler-jumat',
+      label: 'Kegiatan Kokurikuler',
+      days: ['Jumat'],
+      placement: 'after_period',
+      periodNumber: 5,
+      durationMinutes: 70,
+      replacesTeachingPeriod: false,
+    },
+    {
+      id: 'brk-istirahat-sabtu',
+      label: 'Istirahat Sabtu',
+      days: ['Sabtu'],
+      placement: 'after_period',
+      periodNumber: 2,
+      durationMinutes: 15,
+      replacesTeachingPeriod: false,
+    },
+    {
+      id: 'brk-ekskul-sabtu',
+      label: 'Kegiatan Ekstrakurikuler',
+      days: ['Sabtu'],
+      placement: 'after_period',
+      periodNumber: 5,
+      durationMinutes: 90,
+      replacesTeachingPeriod: false,
+    },
   ];
+}
+
+export function applyStandardDayStructure(
+  timetable: SchoolTimetable,
+): SchoolTimetable {
+  return {
+    ...timetable,
+    days: [...DEFAULT_TIMETABLE_DAYS],
+    dayPeriodCounts: { ...DEFAULT_DAY_PERIOD_COUNTS },
+    startTime: '07:00',
+    periodDurationMinutes: 40,
+    dayStartTimes: { ...DEFAULT_DAY_START_TIMES },
+    dayPeriodDurations: { ...DEFAULT_DAY_PERIOD_DURATIONS },
+    breaks: createDefaultBreaks(),
+  };
 }
 
 export function suggestSubjectWeeklyJp(subject: Pick<Subject, 'kode' | 'nama'>): {
@@ -191,6 +328,9 @@ export function createInitialTimetable(db: DatabaseState): SchoolTimetable {
     dayPeriodCounts: { ...DEFAULT_DAY_PERIOD_COUNTS },
     startTime: '07:00',
     periodDurationMinutes: 40,
+    dayStartTimes: { ...DEFAULT_DAY_START_TIMES },
+    dayPeriodDurations: { ...DEFAULT_DAY_PERIOD_DURATIONS },
+    scheduledClassIds: sortClassesNatural(db.classes).map((c) => c.id),
     breaks: createDefaultBreaks(),
     loads: buildDefaultLoadsForDb(db),
     unavailable: [],
@@ -228,6 +368,29 @@ export function normalizeTimetableForDb(
     15,
     Math.min(120, Math.round(Number(raw.periodDurationMinutes) || 40)),
   );
+
+  const dayStartTimes: Record<string, string> = {};
+  for (const d of ALL_WEEKDAYS) {
+    const custom = String(raw.dayStartTimes?.[d] ?? '').trim();
+    if (/^[0-2]\d:[0-5]\d$/.test(custom)) {
+      dayStartTimes[d] = custom;
+    }
+  }
+
+  const dayPeriodDurations: Record<string, number> = {};
+  for (const d of ALL_WEEKDAYS) {
+    const custom = Number(raw.dayPeriodDurations?.[d]);
+    if (Number.isFinite(custom) && custom >= 15 && custom <= 120) {
+      dayPeriodDurations[d] = Math.round(custom);
+    }
+  }
+
+  const validClassIdSet = new Set(db.classes.map((c) => c.id));
+  const scheduledClassIds = Array.isArray(raw.scheduledClassIds)
+    ? Array.from(
+        new Set(raw.scheduledClassIds.filter((id) => validClassIdSet.has(id))),
+      )
+    : [];
 
   const breaks: TimetableBreakRule[] = (raw.breaks ?? []).slice(0, 30).map((b, idx) => ({
     id: String(b.id || `brk-${idx + 1}`),
@@ -288,6 +451,9 @@ export function normalizeTimetableForDb(
     dayPeriodCounts,
     startTime,
     periodDurationMinutes,
+    dayStartTimes,
+    dayPeriodDurations,
+    scheduledClassIds,
     breaks,
     loads,
     unavailable,
@@ -335,15 +501,20 @@ export function buildDayTimeline(
   day: WeekdayName,
   timetable: Pick<
     SchoolTimetable,
-    'dayPeriodCounts' | 'startTime' | 'periodDurationMinutes' | 'breaks'
+    | 'dayPeriodCounts'
+    | 'startTime'
+    | 'periodDurationMinutes'
+    | 'dayStartTimes'
+    | 'dayPeriodDurations'
+    | 'breaks'
   >,
 ): DayTimelineItem[] {
   const maxPeriods = Math.max(0, Math.min(14, Number(timetable.dayPeriodCounts?.[day] ?? 0)));
   if (maxPeriods === 0) return [];
 
-  const jpDuration = Math.max(15, Number(timetable.periodDurationMinutes) || 40);
+  const jpDuration = getDayPeriodDuration(day, timetable);
   const dayBreaks = getBreaksForDay(day, timetable.breaks ?? []);
-  let cursor = parseTimeToMinutes(timetable.startTime);
+  let cursor = parseTimeToMinutes(getDayStartTime(day, timetable));
   const items: DayTimelineItem[] = [];
 
   for (let p = 1; p <= maxPeriods; p++) {
@@ -431,7 +602,12 @@ export function getTeachingPeriodsForDay(
   day: WeekdayName,
   timetable: Pick<
     SchoolTimetable,
-    'dayPeriodCounts' | 'startTime' | 'periodDurationMinutes' | 'breaks'
+    | 'dayPeriodCounts'
+    | 'startTime'
+    | 'periodDurationMinutes'
+    | 'dayStartTimes'
+    | 'dayPeriodDurations'
+    | 'breaks'
   >,
 ): number[] {
   return buildDayTimeline(day, timetable)
@@ -453,7 +629,12 @@ export function buildPeriodTimeLookup(
   day: WeekdayName,
   timetable: Pick<
     SchoolTimetable,
-    'dayPeriodCounts' | 'startTime' | 'periodDurationMinutes' | 'breaks'
+    | 'dayPeriodCounts'
+    | 'startTime'
+    | 'periodDurationMinutes'
+    | 'dayStartTimes'
+    | 'dayPeriodDurations'
+    | 'breaks'
   >,
 ): Map<number, DayTimelineItem> {
   const map = new Map<number, DayTimelineItem>();
@@ -463,6 +644,166 @@ export function buildPeriodTimeLookup(
     }
   }
   return map;
+}
+
+export interface UnifiedPeriodGridRow {
+  rowType: 'period' | 'break';
+  periodNumber?: number;
+  label: string;
+  timeByDay: Map<WeekdayName, string>;
+  isSpecialActivity?: boolean;
+}
+
+export function isSpecialActivityBreakLabel(label: string): boolean {
+  const low = (label || '').toLowerCase();
+  return (
+    low.includes('kokurikuler') ||
+    low.includes('ekstrakurikuler') ||
+    low.includes('ekskul') ||
+    low.includes('pramuka') ||
+    low.includes('p5')
+  );
+}
+
+export function buildUnifiedGridRowsForDays(
+  timetable: SchoolTimetable,
+  days: WeekdayName[],
+): UnifiedPeriodGridRow[] {
+  if (days.length === 0) return [];
+  const maxP = Math.max(
+    0,
+    ...days.map((d) => Number(timetable.dayPeriodCounts?.[d] ?? 0)),
+  );
+  if (maxP === 0) return [];
+
+  const rows: UnifiedPeriodGridRow[] = [];
+
+  const beforeOneLabels = new Set<string>();
+  for (const d of days) {
+    for (const br of getBreaksForDay(d, timetable.breaks)) {
+      if (
+        !br.replacesTeachingPeriod &&
+        br.placement === 'before_period' &&
+        br.periodNumber === 1
+      ) {
+        beforeOneLabels.add(br.label);
+      }
+    }
+  }
+  for (const label of beforeOneLabels) {
+    const timeByDay = new Map<WeekdayName, string>();
+    for (const d of days) {
+      const timeline = buildDayTimeline(d, timetable);
+      const item = timeline.find(
+        (t) =>
+          t.kind === 'break' &&
+          t.breakRule?.label === label &&
+          t.breakRule?.placement === 'before_period' &&
+          t.breakRule?.periodNumber === 1,
+      );
+      if (item) timeByDay.set(d, item.timeLabel);
+    }
+    rows.push({
+      rowType: 'break',
+      label,
+      timeByDay,
+      isSpecialActivity: isSpecialActivityBreakLabel(label),
+    });
+  }
+
+  for (let p = 1; p <= maxP; p++) {
+    const timeByDay = new Map<WeekdayName, string>();
+    for (const d of days) {
+      const lookup = buildPeriodTimeLookup(d, timetable);
+      const item = lookup.get(p);
+      if (item) {
+        timeByDay.set(
+          d,
+          item.isTeachingSlot
+            ? item.timeLabel
+            : `${item.timeLabel} (${item.breakRule?.label ?? 'Kegiatan'})`,
+        );
+      }
+    }
+    rows.push({
+      rowType: 'period',
+      periodNumber: p,
+      label: `Jam ke-${p}`,
+      timeByDay,
+    });
+
+    const afterLabels = new Set<string>();
+    for (const d of days) {
+      for (const br of getBreakAfterPeriod(d, p, timetable.breaks)) {
+        afterLabels.add(br.label);
+      }
+    }
+    for (const label of afterLabels) {
+      const breakTimes = new Map<WeekdayName, string>();
+      for (const d of days) {
+        const timeline = buildDayTimeline(d, timetable);
+        const item = timeline.find(
+          (t) =>
+            t.kind === 'break' &&
+            t.breakRule?.label === label &&
+            t.breakRule?.placement === 'after_period' &&
+            t.breakRule?.periodNumber === p,
+        );
+        if (item) breakTimes.set(d, item.timeLabel);
+      }
+      rows.push({
+        rowType: 'break',
+        label,
+        timeByDay: breakTimes,
+        isSpecialActivity: isSpecialActivityBreakLabel(label),
+      });
+    }
+  }
+
+  return rows;
+}
+
+export interface DayGroupSection {
+  key: 'senin_kamis' | 'jumat' | 'sabtu';
+  title: string;
+  subtitle: string;
+  days: WeekdayName[];
+  rows: UnifiedPeriodGridRow[];
+}
+
+export function buildScheduleDaySections(
+  timetable: SchoolTimetable,
+): DayGroupSection[] {
+  const sections: DayGroupSection[] = [];
+  const skDays = timetable.days.filter((d) => SENIN_KAMIS_DAYS.includes(d));
+  if (skDays.length > 0) {
+    sections.push({
+      key: 'senin_kamis',
+      title: 'Senin – Kamis',
+      subtitle: 'Jadwal reguler seragam (struktur & jam pelajaran sama)',
+      days: skDays,
+      rows: buildUnifiedGridRowsForDays(timetable, skDays),
+    });
+  }
+  if (timetable.days.includes('Jumat')) {
+    sections.push({
+      key: 'jumat',
+      title: 'Jumat',
+      subtitle: 'Jadwal khusus hari Jumat · dilengkapi kegiatan kokurikuler',
+      days: ['Jumat'],
+      rows: buildUnifiedGridRowsForDays(timetable, ['Jumat']),
+    });
+  }
+  if (timetable.days.includes('Sabtu')) {
+    sections.push({
+      key: 'sabtu',
+      title: 'Sabtu',
+      subtitle: 'Jadwal khusus hari Sabtu · dilengkapi kegiatan ekstrakurikuler',
+      days: ['Sabtu'],
+      rows: buildUnifiedGridRowsForDays(timetable, ['Sabtu']),
+    });
+  }
+  return sections;
 }
 
 export function isTeacherUnavailableAt(
@@ -483,7 +824,12 @@ export function isTeacherUnavailableAt(
 
 export interface TimetableConflictItem {
   id: string;
-  type: 'teacher_clash' | 'class_clash' | 'invalid_period' | 'teacher_unavailable';
+  type:
+    | 'teacher_clash'
+    | 'class_clash'
+    | 'invalid_period'
+    | 'teacher_unavailable'
+    | 'pjok_priority';
   severity: 'error' | 'warning';
   day: WeekdayName;
   period: number;
@@ -522,6 +868,10 @@ export interface TimetableAnalysisResult {
   classClashesCount: number;
   unavailableViolationsCount: number;
   invalidPeriodCount: number;
+  pjokTotalCount: number;
+  pjokMorningCount: number;
+  pjokOutsideCount: number;
+  scheduledClassCount: number;
   loadFulfillments: ClassLoadFulfillment[];
   unfulfilledLoads: ClassLoadFulfillment[];
   teacherWorkloads: TeacherWorkloadSummary[];
@@ -533,8 +883,13 @@ export function analyzeTimetable(
   timetable: SchoolTimetable,
   db: DatabaseState,
 ): TimetableAnalysisResult {
+  const scheduledClasses = getScheduledClasses(db, timetable);
+  const scheduledClassSet = new Set(scheduledClasses.map((c) => c.id));
   const classMap = new Map(db.classes.map((c) => [c.id, c]));
   const subjectMap = new Map(db.subjects.map((s) => [s.id, s]));
+
+  const scopedSlots = timetable.slots.filter((s) => scheduledClassSet.has(s.classId));
+  const scopedLoads = timetable.loads.filter((l) => scheduledClassSet.has(l.classId));
 
   const teachingPeriodCache = new Map<WeekdayName, Set<number>>();
   for (const day of timetable.days) {
@@ -544,8 +899,11 @@ export function analyzeTimetable(
   const conflicts: TimetableConflictItem[] = [];
   const byTeacherSlot = new Map<string, TimetableSlotEntry[]>();
   const byClassSlot = new Map<string, TimetableSlotEntry[]>();
+  let pjokTotalCount = 0;
+  let pjokMorningCount = 0;
+  let pjokOutsideCount = 0;
 
-  for (const slot of timetable.slots) {
+  for (const slot of scopedSlots) {
     const allowedSet = teachingPeriodCache.get(slot.day);
     if (!allowedSet || !allowedSet.has(slot.period)) {
       const clsName = classMap.get(slot.classId)?.nama ?? slot.classId;
@@ -577,6 +935,27 @@ export function analyzeTimetable(
           day: slot.day,
           period: slot.period,
           message: `${slot.teacherName} dijadwalkan di kelas ${clsName} (${slot.day} Jam ke-${slot.period}) pada waktu libur/berhalangan.`,
+          slotIds: [slot.id],
+          classIds: [slot.classId],
+          teacherName: slot.teacherName,
+        });
+      }
+    }
+
+    if (isPjokSubject({ kode: slot.subjectKode, nama: slot.subjectNama })) {
+      pjokTotalCount += 1;
+      if (slot.period <= PJOK_PREFERRED_MAX_PERIOD) {
+        pjokMorningCount += 1;
+      } else {
+        pjokOutsideCount += 1;
+        const clsName = classMap.get(slot.classId)?.nama ?? slot.classId;
+        conflicts.push({
+          id: `pjok-${slot.id}`,
+          type: 'pjok_priority',
+          severity: 'warning',
+          day: slot.day,
+          period: slot.period,
+          message: `PENJASKES/PJOK kelas ${clsName} berada di ${slot.day} Jam ke-${slot.period} (di luar prioritas Jam 1–${PJOK_PREFERRED_MAX_PERIOD}).`,
           slotIds: [slot.id],
           classIds: [slot.classId],
           teacherName: slot.teacherName,
@@ -633,7 +1012,7 @@ export function analyzeTimetable(
   }
 
   const scheduledCounts = new Map<string, number>();
-  for (const s of timetable.slots) {
+  for (const s of scopedSlots) {
     const k = `${s.classId}__${s.subjectId}`;
     scheduledCounts.set(k, (scheduledCounts.get(k) ?? 0) + 1);
   }
@@ -642,7 +1021,7 @@ export function analyzeTimetable(
   let totalTargetJp = 0;
   let totalScheduledJp = 0;
 
-  for (const load of timetable.loads) {
+  for (const load of scopedLoads) {
     const cls = classMap.get(load.classId);
     const sub = subjectMap.get(load.subjectId);
     if (!cls || !sub) continue;
@@ -667,7 +1046,7 @@ export function analyzeTimetable(
 
   // Also include extra scheduled slots not in load table
   for (const [pairKey, count] of scheduledCounts.entries()) {
-    const hasLoad = timetable.loads.some((l) => `${l.classId}__${l.subjectId}` === pairKey && l.jpPerMinggu > 0);
+    const hasLoad = scopedLoads.some((l) => `${l.classId}__${l.subjectId}` === pairKey && l.jpPerMinggu > 0);
     if (!hasLoad && count > 0) {
       const [cid, sid] = pairKey.split('__');
       const cls = classMap.get(cid);
@@ -703,7 +1082,7 @@ export function analyzeTimetable(
     }
   >();
 
-  for (const load of timetable.loads) {
+  for (const load of scopedLoads) {
     if (load.jpPerMinggu <= 0) continue;
     const cls = classMap.get(load.classId);
     const sub = subjectMap.get(load.subjectId);
@@ -727,7 +1106,7 @@ export function analyzeTimetable(
     teacherMap.set(tKey, entry);
   }
 
-  for (const s of timetable.slots) {
+  for (const s of scopedSlots) {
     const tName = s.teacherName.trim() || '-';
     const tKey = normalizeTeacherName(tName) || `unnamed:${s.subjectId}`;
     const entry = teacherMap.get(tKey) ?? {
@@ -770,6 +1149,10 @@ export function analyzeTimetable(
     classClashesCount,
     unavailableViolationsCount: conflicts.filter((c) => c.type === 'teacher_unavailable').length,
     invalidPeriodCount: conflicts.filter((c) => c.type === 'invalid_period').length,
+    pjokTotalCount,
+    pjokMorningCount,
+    pjokOutsideCount,
+    scheduledClassCount: scheduledClasses.length,
     loadFulfillments,
     unfulfilledLoads: loadFulfillments.filter((l) => l.diff !== 0),
     teacherWorkloads,
@@ -806,6 +1189,7 @@ interface PendingChunk {
   teacherNip: string;
   length: number;
   difficulty: number;
+  isPjok: boolean;
 }
 
 function buildMeetingChunks(remainingJp: number, maxConsecutive: number): number[] {
@@ -853,6 +1237,9 @@ export function generateConflictFreeTimetable(
   const preserveLocked = options?.preserveLocked !== false;
   const seedBase = (options?.seedOffset ?? 0) + 1;
 
+  const scheduledClasses = getScheduledClasses(db, timetable);
+  const scheduledClassSet = new Set(scheduledClasses.map((c) => c.id));
+  const scopedLoads = timetable.loads.filter((l) => scheduledClassSet.has(l.classId));
   const classMap = new Map(db.classes.map((c) => [c.id, c]));
   const subjectMap = new Map(db.subjects.map((s) => [s.id, s]));
 
@@ -876,13 +1263,14 @@ export function generateConflictFreeTimetable(
     0,
   );
 
-  // Extract valid locked slots if preserveLocked
+  // Extract valid locked slots if preserveLocked (only for scheduled classes)
   const lockedSlots: TimetableSlotEntry[] = [];
   if (preserveLocked) {
     const seenClassSlot = new Set<string>();
     const seenTeacherSlot = new Set<string>();
     for (const slot of timetable.slots) {
       if (!slot.locked) continue;
+      if (!scheduledClassSet.has(slot.classId)) continue;
       const dayPeriods = teachingPeriodsByDay.get(slot.day);
       if (!dayPeriods || !dayPeriods.includes(slot.period)) continue;
       const csKey = `${slot.classId}__${slot.day}__${slot.period}`;
@@ -905,7 +1293,7 @@ export function generateConflictFreeTimetable(
   // Compute teacher & class total demand for constraint tightness heuristic
   const teacherTotalDemand = new Map<string, number>();
   const classTotalDemand = new Map<string, number>();
-  for (const load of timetable.loads) {
+  for (const load of scopedLoads) {
     if (load.jpPerMinggu <= 0) continue;
     const tKey = normalizeTeacherName(load.teacherName);
     if (tKey) {
@@ -916,7 +1304,7 @@ export function generateConflictFreeTimetable(
 
   // Build pending chunks
   const baseChunks: PendingChunk[] = [];
-  for (const load of timetable.loads) {
+  for (const load of scopedLoads) {
     if (load.jpPerMinggu <= 0) continue;
     const cls = classMap.get(load.classId);
     const sub = subjectMap.get(load.subjectId);
@@ -931,6 +1319,7 @@ export function generateConflictFreeTimetable(
     const chunks = buildMeetingChunks(remaining, load.maxConsecutiveJp);
     const tDemand = tKey ? teacherTotalDemand.get(tKey) ?? 0 : 0;
     const cDemand = classTotalDemand.get(cls.id) ?? 0;
+    const pjok = isPjokSubject(sub);
 
     chunks.forEach((len, idx) => {
       baseChunks.push({
@@ -943,7 +1332,9 @@ export function generateConflictFreeTimetable(
         teacherKey: tKey,
         teacherNip: normalizeNipValue(load.teacherNip || sub.nipGuru),
         length: len,
-        difficulty: len * 100 + tDemand * 4 + cDemand,
+        // Prioritize PENJASKES/PJOK chunks first while morning slots 1-4 are wide open
+        difficulty: (pjok ? 360 : 0) + len * 100 + tDemand * 4 + cDemand,
+        isPjok: pjok,
       });
     });
   }
@@ -1007,6 +1398,20 @@ export function generateConflictFreeTimetable(
       periods: number[],
     ): number => {
       let penalty = 0;
+
+      // Strong priority: place PENJASKES / PJOK in periods 1-4
+      if (chunk.isPjok) {
+        let outsideMorning = 0;
+        for (const p of periods) {
+          if (p > PJOK_PREFERRED_MAX_PERIOD) {
+            outsideMorning += 1;
+            penalty += 600 + (p - PJOK_PREFERRED_MAX_PERIOD) * 35;
+          }
+        }
+        if (outsideMorning === 0) {
+          penalty += periods[0] * 1.2;
+        }
+      }
 
       // Check break crossing inside contiguous periods
       for (let i = 0; i < periods.length - 1; i++) {
@@ -1154,7 +1559,17 @@ export function generateConflictFreeTimetable(
           ? (() => {
               placeChunk(chunk, altForChunk.day, altForChunk.periods);
               const bCand = findBestCandidate(saved.chunk);
-              if (bCand) {
+              if (
+                bCand &&
+                (!saved.chunk.isPjok ||
+                  !chunk.isPjok ||
+                  bCand.periods.every((p) => p <= PJOK_PREFERRED_MAX_PERIOD)) &&
+                !(
+                  saved.chunk.isPjok &&
+                  !chunk.isPjok &&
+                  bCand.periods.some((p) => p > PJOK_PREFERRED_MAX_PERIOD)
+                )
+              ) {
                 placeChunk(saved.chunk, bCand.day, bCand.periods);
                 totalPenalty += altForChunk.penalty + bCand.penalty;
                 return bCand;

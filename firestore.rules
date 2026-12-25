@@ -439,6 +439,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'days', 'dayPeriodCounts', 'startTime', 'periodDurationMinutes',
+          'dayStartTimes', 'dayPeriodDurations', 'scheduledClassIds',
           'breaks', 'loads', 'unavailable', 'slots', 'updatedBy', 'updatedAt'
         ]) &&
         isValidStringList(data.days, 7) &&
@@ -448,6 +449,9 @@ service cloud.firestore {
         data.periodDurationMinutes is int &&
         data.periodDurationMinutes >= 15 &&
         data.periodDurationMinutes <= 120 &&
+        (!('dayStartTimes' in data) || (data.dayStartTimes is map && data.dayStartTimes.size() <= 7)) &&
+        (!('dayPeriodDurations' in data) || (data.dayPeriodDurations is map && data.dayPeriodDurations.size() <= 7)) &&
+        (!('scheduledClassIds' in data) || isValidStringList(data.scheduledClassIds, 100)) &&
         data.breaks is list && data.breaks.size() <= 30 &&
         (data.breaks.size() == 0 || data.breaks[0] is map) &&
         data.loads is list && data.loads.size() <= 1200 &&
@@ -788,6 +792,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'days', 'dayPeriodCounts', 'startTime', 'periodDurationMinutes',
+          'dayStartTimes', 'dayPeriodDurations', 'scheduledClassIds',
           'breaks', 'loads', 'unavailable', 'slots', 'updatedBy', 'updatedAt'
         ]);
       allow delete: if false;

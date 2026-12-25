@@ -33,14 +33,22 @@ import type {
 import { buildMasterTeacherOptions, normalizeNipValue, normalizeTeacherName } from '../utils/teacherDirectory.ts';
 import {
   ALL_WEEKDAYS,
+  PJOK_PREFERRED_MAX_PERIOD,
+  SENIN_KAMIS_DAYS,
   type UnplacedBlockReport,
   analyzeTimetable,
+  applyStandardDayStructure,
   buildDayTimeline,
   buildPeriodTimeLookup,
+  buildScheduleDaySections,
   generateConflictFreeTimetable,
-  getBreakAfterPeriod,
-  getBreaksForDay,
+  getDayGroupLabel,
+  getDayPeriodDuration,
+  getDayStartTime,
+  getScheduledClasses,
   getTeachingPeriodsForDay,
+  isPjokSubject,
+  isSpecialActivityBreakLabel,
   isTeacherUnavailableAt,
   normalizeTimetableForDb,
   sortClassesNatural,
@@ -107,13 +115,20 @@ export function JadwalPelajaranView({
   const [matrixDay, setMatrixDay] = useState<WeekdayName>('Senin');
   const [previewBellDay, setPreviewBellDay] = useState<WeekdayName>('Senin');
 
+  const [showClassPicker, setShowClassPicker] = useState(false);
+
+  const scheduledClasses = useMemo(
+    () => getScheduledClasses(db, draft),
+    [db, draft],
+  );
+
   const activeClassId = useMemo(() => {
-    if (orderedClasses.some((c) => c.id === selectedClassId)) return selectedClassId;
-    if (currentUser.waliClassId && orderedClasses.some((c) => c.id === currentUser.waliClassId)) {
+    if (scheduledClasses.some((c) => c.id === selectedClassId)) return selectedClassId;
+    if (currentUser.waliClassId && scheduledClasses.some((c) => c.id === currentUser.waliClassId)) {
       return currentUser.waliClassId;
     }
-    return orderedClasses[0]?.id ?? '';
-  }, [orderedClasses, selectedClassId, currentUser.waliClassId]);
+    return scheduledClasses[0]?.id ?? orderedClasses[0]?.id ?? '';
+  }, [scheduledClasses, orderedClasses, selectedClassId, currentUser.waliClassId]);
 
   const [loadsClassId, setLoadsClassId] = useState<string>(activeClassId);
   const [selectedTeacherKey, setSelectedTeacherKey] = useState<string>(() =>
@@ -181,13 +196,34 @@ export function JadwalPelajaranView({
     return map;
   }, [db.subjects]);
 
-  const conflictSlotIds = useMemo(() => {
+  const hardConflictSlotIds = useMemo(() => {
     const set = new Set<string>();
     for (const c of analysis.conflicts) {
-      for (const id of c.slotIds) set.add(id);
+      if (c.severity === 'error') {
+        for (const id of c.slotIds) set.add(id);
+      }
     }
     return set;
   }, [analysis.conflicts]);
+
+  const warningConflictSlotIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of analysis.conflicts) {
+      if (c.severity === 'warning') {
+        for (const id of c.slotIds) set.add(id);
+      }
+    }
+    return set;
+  }, [analysis.conflicts]);
+
+  const hardConflicts = useMemo(
+    () => analysis.conflicts.filter((c) => c.severity === 'error'),
+    [analysis.conflicts],
+  );
+  const softWarnings = useMemo(
+    () => analysis.conflicts.filter((c) => c.severity === 'warning'),
+    [analysis.conflicts],
+  );
 
   const weeklyCapacity = useMemo(
     () =>
@@ -198,109 +234,11 @@ export function JadwalPelajaranView({
     [draft],
   );
 
-  // Unified grid rows for Per-Class & Per-Teacher display
-  const unifiedRows = useMemo(() => {
-    const maxP = Math.max(
-      1,
-      ...draft.days.map((d) => Number(draft.dayPeriodCounts?.[d] ?? 0)),
-    );
-    const rows: Array<{
-      key: string;
-      kind: 'period' | 'break';
-      periodNumber?: number;
-      label: string;
-      timeByDay: Map<WeekdayName, { timeLabel: string; isTeachingSlot: boolean; breakLabel?: string }>;
-    }> = [];
-
-    const beforeOneLabels = new Set<string>();
-    for (const d of draft.days) {
-      for (const br of getBreaksForDay(d, draft.breaks)) {
-        if (!br.replacesTeachingPeriod && br.placement === 'before_period' && br.periodNumber === 1) {
-          beforeOneLabels.add(br.label);
-        }
-      }
-    }
-    for (const label of beforeOneLabels) {
-      const timeByDay = new Map<
-        WeekdayName,
-        { timeLabel: string; isTeachingSlot: boolean; breakLabel?: string }
-      >();
-      for (const d of draft.days) {
-        const tl = buildDayTimeline(d, draft);
-        const item = tl.find((x) => x.kind === 'break' && x.breakRule?.label === label);
-        if (item) {
-          timeByDay.set(d, {
-            timeLabel: item.timeLabel,
-            isTeachingSlot: false,
-            breakLabel: label,
-          });
-        }
-      }
-      rows.push({ key: `brk-before-${label}`, kind: 'break', label, timeByDay });
-    }
-
-    for (let p = 1; p <= maxP; p++) {
-      const timeByDay = new Map<
-        WeekdayName,
-        { timeLabel: string; isTeachingSlot: boolean; breakLabel?: string }
-      >();
-      for (const d of draft.days) {
-        const item = buildPeriodTimeLookup(d, draft).get(p);
-        if (item) {
-          timeByDay.set(d, {
-            timeLabel: item.timeLabel,
-            isTeachingSlot: item.isTeachingSlot,
-            breakLabel: item.breakRule?.label,
-          });
-        }
-      }
-      rows.push({
-        key: `period-${p}`,
-        kind: 'period',
-        periodNumber: p,
-        label: `Jam ke-${p}`,
-        timeByDay,
-      });
-
-      const afterLabels = new Set<string>();
-      for (const d of draft.days) {
-        for (const br of getBreakAfterPeriod(d, p, draft.breaks)) {
-          afterLabels.add(br.label);
-        }
-      }
-      for (const label of afterLabels) {
-        const breakMap = new Map<
-          WeekdayName,
-          { timeLabel: string; isTeachingSlot: boolean; breakLabel?: string }
-        >();
-        for (const d of draft.days) {
-          const tl = buildDayTimeline(d, draft);
-          const item = tl.find(
-            (x) =>
-              x.kind === 'break' &&
-              x.breakRule?.label === label &&
-              x.breakRule?.placement === 'after_period' &&
-              x.breakRule?.periodNumber === p,
-          );
-          if (item) {
-            breakMap.set(d, {
-              timeLabel: item.timeLabel,
-              isTeachingSlot: false,
-              breakLabel: label,
-            });
-          }
-        }
-        rows.push({
-          key: `brk-after-${p}-${label}`,
-          kind: 'break',
-          label,
-          timeByDay: breakMap,
-        });
-      }
-    }
-
-    return rows;
-  }, [draft]);
+  // Grouped sections: Senin-Kamis (uniform), Jumat (Kokurikuler), Sabtu (Ekstrakurikuler)
+  const scheduleSections = useMemo(
+    () => buildScheduleDaySections(draft),
+    [draft],
+  );
 
   // Cell editor modal state
   const [cellModal, setCellModal] = useState<{
@@ -332,11 +270,14 @@ export function JadwalPelajaranView({
 
   const handleGenerateSchedule = (preserveLocked: boolean) => {
     if (!canEdit) return;
-    if (orderedClasses.length === 0 || db.subjects.length === 0) {
-      onNotify('error', 'Pastikan data kelas dan mata pelajaran sudah terisi di Master Data.');
+    if (scheduledClasses.length === 0 || db.subjects.length === 0) {
+      onNotify('error', 'Pastikan jumlah kelas dan mata pelajaran sudah terisi.');
       return;
     }
-    const hasLoads = draft.loads.some((l) => l.jpPerMinggu > 0);
+    const scheduledIdSet = new Set(scheduledClasses.map((c) => c.id));
+    const hasLoads = draft.loads.some(
+      (l) => scheduledIdSet.has(l.classId) && l.jpPerMinggu > 0,
+    );
     if (!hasLoads) {
       onNotify('error', 'Atur jumlah JP per minggu minimal untuk 1 mata pelajaran terlebih dahulu.');
       setInnerTab('loads_teachers');
@@ -358,21 +299,86 @@ export function JadwalPelajaranView({
       setIsDirty(true);
       setUnplacedReport(res.unplaced);
 
+      const postAnalysis = analyzeTimetable({ ...draft, slots: res.slots }, db);
+      const pjokNote =
+        postAnalysis.pjokTotalCount > 0
+          ? ` PENJASKES/PJOK di Jam 1–${PJOK_PREFERRED_MAX_PERIOD}: ${postAnalysis.pjokMorningCount}/${postAnalysis.pjokTotalCount} JP.`
+          : '';
+
       if (res.unplaced.length === 0) {
         onNotify(
           'success',
-          `Jadwal anti-bentrok selesai disusun (${res.slots.length} JP terjadwal, 0 bentrok dalam ${res.durationMs} ms). Jangan lupa klik Simpan ke Cloud.`,
+          `Jadwal ${scheduledClasses.length} kelas selesai disusun (${res.slots.length} JP, 0 bentrok, ${res.durationMs} ms).${pjokNote} Klik Simpan ke Cloud.`,
         );
       } else {
         const missingTotal = res.unplaced.reduce((s, u) => s + u.missingJp, 0);
         onNotify(
           'info',
-          `Jadwal disusun tanpa bentrok, namun ${missingTotal} JP belum mendapat slot kosong yang sesuai.`,
+          `Jadwal disusun tanpa bentrok, namun ${missingTotal} JP belum mendapat slot kosong.${pjokNote}`,
         );
       }
     } finally {
       setGenerating(false);
     }
+  };
+
+  const handleSetScheduledClassCount = (count: number) => {
+    const clamped = Math.max(1, Math.min(orderedClasses.length, Math.round(count) || 1));
+    const nextIds = orderedClasses.slice(0, clamped).map((c) => c.id);
+    updateDraft((prev) => ({
+      ...prev,
+      scheduledClassIds: nextIds,
+    }));
+  };
+
+  const handleToggleScheduledClass = (classId: string) => {
+    updateDraft((prev) => {
+      const current = getScheduledClasses(db, prev).map((c) => c.id);
+      const exists = current.includes(classId);
+      if (exists && current.length <= 1) {
+        onNotify('error', 'Minimal harus ada 1 kelas yang dijadwalkan.');
+        return prev;
+      }
+      const next = exists
+        ? current.filter((id) => id !== classId)
+        : orderedClasses
+            .filter((c) => current.includes(c.id) || c.id === classId)
+            .map((c) => c.id);
+      return { ...prev, scheduledClassIds: next };
+    });
+  };
+
+  const handleUpdateSeninKamis = (patch: {
+    periodCount?: number;
+    startTime?: string;
+    duration?: number;
+  }) => {
+    updateDraft((prev) => {
+      const nextCounts = { ...prev.dayPeriodCounts };
+      const nextStartTimes = { ...(prev.dayStartTimes ?? {}) };
+      const nextDurations = { ...(prev.dayPeriodDurations ?? {}) };
+      for (const d of SENIN_KAMIS_DAYS) {
+        if (patch.periodCount !== undefined) nextCounts[d] = patch.periodCount;
+        if (patch.startTime !== undefined) nextStartTimes[d] = patch.startTime;
+        if (patch.duration !== undefined) nextDurations[d] = patch.duration;
+      }
+      return {
+        ...prev,
+        dayPeriodCounts: nextCounts,
+        dayStartTimes: nextStartTimes,
+        dayPeriodDurations: nextDurations,
+        startTime: patch.startTime ?? prev.startTime,
+        periodDurationMinutes: patch.duration ?? prev.periodDurationMinutes,
+      };
+    });
+  };
+
+  const handleApplyStandardStructure = () => {
+    updateDraft((prev) => applyStandardDayStructure(prev));
+    onNotify(
+      'success',
+      'Pola jadwal diterapkan: Senin–Kamis seragam (8 JP), Jumat khusus Kokurikuler, Sabtu khusus Ekstrakurikuler.',
+    );
   };
 
   const handleSaveToCloud = async () => {
@@ -739,7 +745,7 @@ export function JadwalPelajaranView({
     [loadsForActiveClass],
   );
 
-  // Printable sheet renderer (shared by PrintPreviewModal and hidden print view)
+  // Printable sheet renderer (grouped: Senin-Kamis, Jumat Kokurikuler, Sabtu Ekstrakurikuler)
   const renderPrintableSchedule = (mode: 'class' | 'teacher') => {
     const classMap = new Map(db.classes.map((c) => [c.id, c]));
     return (
@@ -763,136 +769,172 @@ export function JadwalPelajaranView({
           </p>
         </div>
 
-        <table className="w-full border-collapse border border-slate-800 text-[11px]">
-          <thead>
-            <tr className="bg-slate-100">
-              <th className="border border-slate-800 px-2 py-1.5 w-20 text-center font-bold">
-                Jam
-              </th>
-              {draft.days.map((day) => (
-                <th
-                  key={day}
-                  className="border border-slate-800 px-2 py-1.5 text-center font-bold"
-                >
-                  {day}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {unifiedRows.map((row) => {
-              if (row.kind === 'break') {
-                return (
-                  <tr key={row.key} className="bg-amber-50">
-                    <td className="border border-slate-800 px-2 py-1 text-center font-semibold text-amber-900">
-                      {row.label}
-                    </td>
-                    {draft.days.map((day) => {
-                      const info = row.timeByDay.get(day);
-                      return (
-                        <td
+        <div className="space-y-3">
+          {scheduleSections.map((sec) => {
+            const isJumat = sec.key === 'jumat';
+            const isSabtu = sec.key === 'sabtu';
+            const headerBg = isJumat
+              ? 'bg-emerald-50'
+              : isSabtu
+                ? 'bg-indigo-50'
+                : 'bg-slate-100';
+            return (
+              <div key={sec.key} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-900">
+                    {sec.title}
+                  </p>
+                  <p className="text-[10px] text-slate-600">{sec.subtitle}</p>
+                </div>
+                <table className="w-full border-collapse border border-slate-800 text-[10.5px]">
+                  <thead>
+                    <tr className={headerBg}>
+                      <th className="border border-slate-800 px-2 py-1 w-20 text-center font-bold">
+                        Jam
+                      </th>
+                      {sec.days.map((day) => (
+                        <th
                           key={day}
-                          className="border border-slate-800 px-2 py-1 text-center text-amber-900 font-medium"
+                          className="border border-slate-800 px-2 py-1 text-center font-bold"
                         >
-                          {info ? `${row.label} (${info.timeLabel})` : '—'}
-                        </td>
+                          {day}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sec.rows.map((row, rowIdx) => {
+                      if (row.rowType === 'break') {
+                        const brBg = row.isSpecialActivity
+                          ? isJumat
+                            ? 'bg-emerald-50 text-emerald-900'
+                            : 'bg-indigo-50 text-indigo-900'
+                          : 'bg-amber-50 text-amber-900';
+                        return (
+                          <tr key={`${sec.key}-b-${rowIdx}`} className={brBg}>
+                            <td className="border border-slate-800 px-2 py-1 text-center font-semibold">
+                              {row.isSpecialActivity ? 'Kegiatan' : row.label}
+                            </td>
+                            {sec.days.map((day) => {
+                              const t = row.timeByDay.get(day);
+                              return (
+                                <td
+                                  key={day}
+                                  className="border border-slate-800 px-2 py-1 text-center font-semibold"
+                                >
+                                  {t ? `${row.label} (${t})` : '—'}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      }
+
+                      const pNum = row.periodNumber!;
+                      return (
+                        <tr key={`${sec.key}-p-${pNum}`}>
+                          <td className="border border-slate-800 px-2 py-1 text-center font-semibold bg-slate-50 tabular-nums">
+                            Jam {pNum}
+                          </td>
+                          {sec.days.map((day) => {
+                            const maxP = Number(draft.dayPeriodCounts?.[day] ?? 0);
+                            if (pNum > maxP) {
+                              return (
+                                <td
+                                  key={day}
+                                  className="border border-slate-800 px-2 py-1 text-center text-slate-400"
+                                >
+                                  —
+                                </td>
+                              );
+                            }
+                            const timelineItem = buildPeriodTimeLookup(day, draft).get(pNum);
+                            if (timelineItem && !timelineItem.isTeachingSlot) {
+                              const isSpecial = isSpecialActivityBreakLabel(
+                                timelineItem.breakRule?.label ?? '',
+                              );
+                              const cellBg = isSpecial
+                                ? isJumat
+                                  ? 'bg-emerald-50 text-emerald-900'
+                                  : 'bg-indigo-50 text-indigo-900'
+                                : 'bg-amber-50 text-amber-900';
+                              return (
+                                <td
+                                  key={day}
+                                  className={`border border-slate-800 px-2 py-1 text-center font-semibold ${cellBg}`}
+                                >
+                                  <div>{timelineItem.breakRule?.label || 'Kegiatan'}</div>
+                                  <div className="text-[9.5px] font-normal tabular-nums">
+                                    {timelineItem.timeLabel}
+                                  </div>
+                                </td>
+                              );
+                            }
+                            const timeLabel = row.timeByDay.get(day) ?? '';
+                            if (mode === 'teacher' && selectedTeacher) {
+                              const matched = draft.slots.filter(
+                                (s) =>
+                                  normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
+                                  s.day === day &&
+                                  s.period === pNum,
+                              );
+                              return (
+                                <td key={day} className="border border-slate-800 px-2 py-1 text-center align-middle">
+                                  {matched.length > 0 ? (
+                                    matched.map((s) => (
+                                      <div key={s.id}>
+                                        <span className="font-bold">
+                                          Kelas {classMap.get(s.classId)?.nama ?? s.classId}
+                                        </span>{' '}
+                                        <span>· {s.subjectNama}</span>
+                                        {timeLabel && (
+                                          <div className="text-[9px] text-slate-500 tabular-nums">
+                                            {timeLabel}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <span className="text-slate-400 text-[9.5px] tabular-nums">
+                                      {timeLabel || '—'}
+                                    </span>
+                                  )}
+                                </td>
+                              );
+                            }
+
+                            const slot = draft.slots.find(
+                              (s) => s.classId === activeClassId && s.day === day && s.period === pNum,
+                            );
+                            return (
+                              <td key={day} className="border border-slate-800 px-2 py-1 text-center align-middle">
+                                {slot ? (
+                                  <div>
+                                    <div className="font-bold">{slot.subjectNama}</div>
+                                    <div className="text-[9.5px] text-slate-700">
+                                      {slot.teacherName}
+                                      {timeLabel ? ` · ${timeLabel}` : ''}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400 text-[9.5px] tabular-nums">
+                                    Kosong {timeLabel ? `(${timeLabel})` : ''}
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
                       );
                     })}
-                  </tr>
-                );
-              }
-              const pNum = row.periodNumber!;
-              return (
-                <tr key={row.key}>
-                  <td className="border border-slate-800 px-2 py-1.5 text-center font-semibold bg-slate-50 tabular-nums">
-                    Jam {pNum}
-                  </td>
-                  {draft.days.map((day) => {
-                    const maxP = Number(draft.dayPeriodCounts?.[day] ?? 0);
-                    if (pNum > maxP) {
-                      return (
-                        <td
-                          key={day}
-                          className="border border-slate-800 px-2 py-1.5 text-center text-slate-400"
-                        >
-                          —
-                        </td>
-                      );
-                    }
-                    const info = row.timeByDay.get(day);
-                    if (info && !info.isTeachingSlot) {
-                      return (
-                        <td
-                          key={day}
-                          className="border border-slate-800 px-2 py-1.5 text-center bg-amber-50 font-semibold text-amber-900"
-                        >
-                          <div>{info.breakLabel || 'Kegiatan'}</div>
-                          <div className="text-[10px] font-normal tabular-nums">{info.timeLabel}</div>
-                        </td>
-                      );
-                    }
-                    if (mode === 'teacher' && selectedTeacher) {
-                      const matched = draft.slots.filter(
-                        (s) =>
-                          normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
-                          s.day === day &&
-                          s.period === pNum,
-                      );
-                      return (
-                        <td key={day} className="border border-slate-800 px-2 py-1.5 text-center align-middle">
-                          {matched.length > 0 ? (
-                            matched.map((s) => (
-                              <div key={s.id}>
-                                <div className="font-bold">
-                                  Kelas {classMap.get(s.classId)?.nama ?? s.classId}
-                                </div>
-                                <div className="text-[10px]">{s.subjectNama}</div>
-                                {info && (
-                                  <div className="text-[9px] text-slate-500 tabular-nums">
-                                    {info.timeLabel}
-                                  </div>
-                                )}
-                              </div>
-                            ))
-                          ) : (
-                            <span className="text-slate-400 text-[10px]">
-                              {info ? info.timeLabel : '—'}
-                            </span>
-                          )}
-                        </td>
-                      );
-                    }
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
+        </div>
 
-                    const slot = draft.slots.find(
-                      (s) => s.classId === activeClassId && s.day === day && s.period === pNum,
-                    );
-                    return (
-                      <td key={day} className="border border-slate-800 px-2 py-1.5 text-center align-middle">
-                        {slot ? (
-                          <div>
-                            <div className="font-bold">{slot.subjectNama}</div>
-                            <div className="text-[10px] text-slate-700">{slot.teacherName}</div>
-                            {info && (
-                              <div className="text-[9px] text-slate-500 tabular-nums">
-                                {info.timeLabel}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-[10px]">
-                            Kosong {info ? `(${info.timeLabel})` : ''}
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        <div className="grid grid-cols-2 gap-8 pt-4 text-xs">
+        <div className="grid grid-cols-2 gap-8 pt-3 text-xs">
           <div>
             <p>Mengetahui,</p>
             <p>Kepala Sekolah</p>
@@ -1026,54 +1068,144 @@ export function JadwalPelajaranView({
 
           {/* 4-column Summary Metrics Strip (Kurikulum Editor Only) */}
           {canEdit && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-                <p className="text-xs text-slate-500">Slot Terjadwal</p>
-                <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-                  {analysis.totalScheduledJp} / {analysis.totalTargetJp} JP
-                </p>
-              </div>
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                  <p className="text-xs text-slate-500">Slot Terjadwal</p>
+                  <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                    {analysis.totalScheduledJp} / {analysis.totalTargetJp} JP
+                  </p>
+                </div>
 
-              <div
-                className={`rounded-xl border px-3.5 py-3 ${
-                  analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0
-                    ? 'border-emerald-200 bg-emerald-50/60'
-                    : 'border-rose-200 bg-rose-50/70'
-                }`}
-              >
-                <p className="text-xs text-slate-600">Validasi Anti-Bentrok</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  {analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0 ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span className="text-lg font-bold text-emerald-800 tabular-nums">
-                        0 Bentrok
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                      <span className="text-lg font-bold text-rose-800 tabular-nums">
-                        {analysis.teacherClashesCount + analysis.classClashesCount} Bentrok
-                      </span>
-                    </>
+                <div
+                  className={`rounded-xl border px-3.5 py-3 ${
+                    analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0
+                      ? 'border-emerald-200 bg-emerald-50/60'
+                      : 'border-rose-200 bg-rose-50/70'
+                  }`}
+                >
+                  <p className="text-xs text-slate-600">Validasi Anti-Bentrok</p>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    {analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0 ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span className="text-lg font-bold text-emerald-800 tabular-nums">
+                          0 Bentrok
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                        <span className="text-lg font-bold text-rose-800 tabular-nums">
+                          {analysis.teacherClashesCount + analysis.classClashesCount} Bentrok
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                  <p className="text-xs text-slate-500">Kapasitas & Prioritas PJOK</p>
+                  <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                    {weeklyCapacity} JP · {draft.days.length} Hari
+                  </p>
+                  {analysis.pjokTotalCount > 0 && (
+                    <p
+                      className={`text-[11px] tabular-nums mt-0.5 ${
+                        analysis.pjokOutsideCount === 0 ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      PENJASKES Jam 1–4: {analysis.pjokMorningCount}/{analysis.pjokTotalCount} JP
+                    </p>
                   )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                  <p className="text-xs text-slate-500">Guru & Kelas Dijadwalkan</p>
+                  <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                    {analysis.teacherWorkloads.length} Guru · {scheduledClasses.length}/{orderedClasses.length} Kelas
+                  </p>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-                <p className="text-xs text-slate-500">Kapasitas Minggu</p>
-                <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-                  {weeklyCapacity} JP · {draft.days.length} Hari
-                </p>
-              </div>
+              {/* Scheduled Classes Count & Selection Control */}
+              {orderedClasses.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                      <span className="font-semibold text-slate-800">
+                        Jumlah Kelas yang Dijadwalkan:
+                      </span>
+                      <div className="inline-flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => handleSetScheduledClassCount(scheduledClasses.length - 1)}
+                          disabled={scheduledClasses.length <= 1}
+                          className="px-2.5 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 font-bold"
+                          aria-label="Kurangi jumlah kelas"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={orderedClasses.length}
+                          value={scheduledClasses.length}
+                          onChange={(e) => handleSetScheduledClassCount(Number(e.target.value))}
+                          className="w-12 py-1 text-center font-bold text-slate-900 border-x border-slate-200 tabular-nums focus:outline-none"
+                          aria-label="Jumlah kelas dijadwalkan"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSetScheduledClassCount(scheduledClasses.length + 1)}
+                          disabled={scheduledClasses.length >= orderedClasses.length}
+                          className="px-2.5 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 font-bold"
+                          aria-label="Tambah jumlah kelas"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <span className="text-slate-500">
+                        Aktif: {scheduledClasses.map((c) => c.nama).join(', ')}
+                      </span>
+                    </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-                <p className="text-xs text-slate-500">Guru & Kelas</p>
-                <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-                  {analysis.teacherWorkloads.length} Guru · {orderedClasses.length} Kelas
-                </p>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowClassPicker((v) => !v)}
+                      className="text-xs font-semibold text-teal-700 hover:text-teal-900 underline underline-offset-2"
+                    >
+                      {showClassPicker ? 'Tutup Pilih Kelas' : 'Pilih Kelas Tertentu'}
+                    </button>
+                  </div>
+
+                  {showClassPicker && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
+                      {orderedClasses.map((cls) => {
+                        const checked = scheduledClasses.some((c) => c.id === cls.id);
+                        return (
+                          <label
+                            key={cls.id}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-teal-50 border-teal-300 text-teal-900 font-semibold'
+                                : 'bg-white border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleToggleScheduledClass(cls.id)}
+                              className="w-3.5 h-3.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                            />
+                            <span>Kelas {cls.nama}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1146,16 +1278,38 @@ export function JadwalPelajaranView({
         )}
 
         {/* Conflict & Unplaced Alerts (Kurikulum Editor Only) */}
-        {canEdit && (analysis.conflicts.length > 0 || unplacedReport.length > 0) && (
-          <section className="bg-white border border-rose-200 rounded-2xl p-4 sm:p-5 space-y-3">
-            {analysis.conflicts.length > 0 && (
+        {canEdit && (hardConflicts.length > 0 || softWarnings.length > 0 || unplacedReport.length > 0) && (
+          <section
+            className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-3 ${
+              hardConflicts.length > 0 ? 'border-rose-200' : 'border-amber-200'
+            }`}
+          >
+            {hardConflicts.length > 0 && (
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm font-semibold text-rose-800">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>Terdeteksi {analysis.conflicts.length} Catatan Bentrok / Aturan Waktu</span>
+                  <span>Terdeteksi {hardConflicts.length} Bentrok / Slot Non-Aktif</span>
                 </div>
                 <ul className="space-y-1 text-xs text-rose-700 list-disc pl-5">
-                  {analysis.conflicts.slice(0, 8).map((c) => (
+                  {hardConflicts.slice(0, 8).map((c) => (
+                    <li key={c.id}>{c.message}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {softWarnings.length > 0 && (
+              <div
+                className={`space-y-1.5 ${
+                  hardConflicts.length > 0 ? 'pt-2 border-t border-rose-100' : ''
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{softWarnings.length} Catatan Prioritas / Ketersediaan Guru</span>
+                </div>
+                <ul className="space-y-1 text-xs text-amber-800 list-disc pl-5">
+                  {softWarnings.slice(0, 8).map((c) => (
                     <li key={c.id}>{c.message}</li>
                   ))}
                 </ul>
@@ -1163,7 +1317,7 @@ export function JadwalPelajaranView({
             )}
 
             {unplacedReport.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-rose-100">
+              <div className="space-y-2 pt-2 border-t border-amber-100">
                 <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span>Slot Belum Terpenuhi Setelah Penyusunan Otomatis</span>
@@ -1222,7 +1376,7 @@ export function JadwalPelajaranView({
                       onChange={(e) => onChangeClass(e.target.value)}
                       className="px-3 py-1.5 text-sm font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
                     >
-                      {orderedClasses.map((cls) => (
+                      {scheduledClasses.map((cls) => (
                         <option key={cls.id} value={cls.id}>
                           Kelas {cls.nama} ({cls.tingkat})
                         </option>
@@ -1230,7 +1384,7 @@ export function JadwalPelajaranView({
                     </select>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label htmlFor="jadwal-matrix-day" className="text-xs font-medium text-slate-600">
                       Hari:
                     </label>
@@ -1242,10 +1396,17 @@ export function JadwalPelajaranView({
                     >
                       {draft.days.map((d) => (
                         <option key={d} value={d}>
-                          {d}
+                          {d} — {getDayGroupLabel(d)}
                         </option>
                       ))}
                     </select>
+                    <span className="text-xs text-slate-500">
+                      {matrixDay === 'Jumat'
+                        ? 'Struktur berbeda: dilengkapi kegiatan kokurikuler'
+                        : matrixDay === 'Sabtu'
+                          ? 'Struktur berbeda: dilengkapi kegiatan ekstrakurikuler'
+                          : 'Struktur sama untuk Senin s.d. Kamis'}
+                    </span>
                   </div>
                 )}
               </div>
@@ -1294,193 +1455,254 @@ export function JadwalPelajaranView({
               </div>
             )}
 
-            {/* PER-CLASS VIEW */}
+            {/* PER-CLASS VIEW: GROUPED (Senin-Kamis seragam, Jumat Kokurikuler, Sabtu Ekstrakurikuler) */}
             {gridViewMode === 'per_class' && (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full min-w-[780px] border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200">
-                      <th className="px-3 py-2.5 text-left font-semibold text-slate-700 w-24 border-r border-slate-200">
-                        Jam Ke
-                      </th>
-                      {draft.days.map((day) => (
-                        <th
-                          key={day}
-                          className="px-3 py-2.5 text-center font-semibold text-slate-800 border-r last:border-r-0 border-slate-200"
+              <div className="space-y-5">
+                {scheduleSections.map((sec) => {
+                  const isJumat = sec.key === 'jumat';
+                  const isSabtu = sec.key === 'sabtu';
+                  const headerBg = isJumat
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : isSabtu
+                      ? 'bg-indigo-50/70 border-indigo-200'
+                      : 'bg-slate-50 border-slate-200';
+                  const wrapperBorder = isJumat
+                    ? 'border-emerald-200'
+                    : isSabtu
+                      ? 'border-indigo-200'
+                      : 'border-slate-200';
+                  const titleColor = isJumat
+                    ? 'text-emerald-900'
+                    : isSabtu
+                      ? 'text-indigo-900'
+                      : 'text-slate-900';
+
+                  return (
+                    <div key={sec.key} className="space-y-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <h3 className={`text-sm font-bold ${titleColor}`}>{sec.title}</h3>
+                          <span className="text-xs text-slate-500">· {sec.subtitle}</span>
+                        </div>
+                        <span className="text-[11px] text-slate-500 tabular-nums">
+                          {sec.days.length > 0
+                            ? `Mulai ${getDayStartTime(sec.days[0], draft)} · ${getDayPeriodDuration(sec.days[0], draft)} mnt/JP · ${getTeachingPeriodsForDay(sec.days[0], draft).length} JP efektif`
+                            : ''}
+                        </span>
+                      </div>
+
+                      <div className={`overflow-x-auto border ${wrapperBorder} rounded-xl`}>
+                        <table
+                          className={`w-full border-collapse text-xs ${
+                            sec.days.length >= 3 ? 'min-w-[680px]' : 'min-w-[360px]'
+                          }`}
                         >
-                          <div>{day}</div>
-                          <div className="text-[11px] font-normal text-slate-500 tabular-nums">
-                            {draft.dayPeriodCounts?.[day] ?? 0} JP
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {unifiedRows.map((row) => {
-                      if (row.kind === 'break') {
-                        return (
-                          <tr key={row.key} className="bg-amber-50/75 border-b border-amber-200/80">
-                            <td className="px-3 py-2 font-semibold text-amber-900 border-r border-amber-200/80">
-                              {row.label}
-                            </td>
-                            {draft.days.map((day) => {
-                              const info = row.timeByDay.get(day);
-                              return (
-                                <td
+                          <thead>
+                            <tr className={`border-b ${headerBg}`}>
+                              <th className="px-3 py-2.5 text-left font-semibold text-slate-700 w-24 border-r border-slate-200">
+                                Jam Ke
+                              </th>
+                              {sec.days.map((day) => (
+                                <th
                                   key={day}
-                                  className="px-2.5 py-2 text-center text-amber-900 border-r last:border-r-0 border-amber-200/80"
+                                  className="px-3 py-2.5 text-center font-semibold text-slate-800 border-r last:border-r-0 border-slate-200"
                                 >
-                                  {info ? (
-                                    <span className="font-medium tabular-nums">
-                                      {row.label} · {info.timeLabel}
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-400">—</span>
-                                  )}
-                                </td>
+                                  <div>{day}</div>
+                                  <div className="text-[11px] font-normal text-slate-500 tabular-nums">
+                                    {getTeachingPeriodsForDay(day, draft).length} JP efektif
+                                  </div>
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sec.rows.map((row, rowIdx) => {
+                              if (row.rowType === 'break') {
+                                const brStyle = row.isSpecialActivity
+                                  ? isJumat
+                                    ? 'bg-emerald-50/90 text-emerald-900 border-emerald-200/80'
+                                    : 'bg-indigo-50/90 text-indigo-900 border-indigo-200/80'
+                                  : 'bg-amber-50/75 text-amber-900 border-amber-200/80';
+                                return (
+                                  <tr key={`${sec.key}-b-${rowIdx}`} className={`border-b ${brStyle}`}>
+                                    <td className="px-3 py-2.5 font-semibold border-r border-current/15">
+                                      {row.isSpecialActivity ? 'Kegiatan' : row.label}
+                                    </td>
+                                    {sec.days.map((day) => {
+                                      const t = row.timeByDay.get(day);
+                                      return (
+                                        <td
+                                          key={day}
+                                          className="px-2.5 py-2.5 text-center border-r last:border-r-0 border-current/15"
+                                        >
+                                          {t ? (
+                                            <span className="font-semibold tabular-nums">
+                                              {row.label} · {t}
+                                            </span>
+                                          ) : (
+                                            <span className="text-slate-400">—</span>
+                                          )}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              }
+
+                              const pNum = row.periodNumber!;
+                              return (
+                                <tr
+                                  key={`${sec.key}-p-${pNum}`}
+                                  className="border-b last:border-b-0 border-slate-200 hover:bg-slate-50/40"
+                                >
+                                  <td className="px-3 py-2.5 font-semibold text-slate-700 bg-slate-50/60 border-r border-slate-200 tabular-nums align-middle">
+                                    Jam {pNum}
+                                  </td>
+                                  {sec.days.map((day) => {
+                                    const maxP = Number(draft.dayPeriodCounts?.[day] ?? 0);
+                                    if (pNum > maxP) {
+                                      return (
+                                        <td
+                                          key={day}
+                                          className="px-2 py-2 text-center bg-slate-100/60 text-slate-400 border-r last:border-r-0 border-slate-200"
+                                        >
+                                          —
+                                        </td>
+                                      );
+                                    }
+
+                                    const timelineItem = buildPeriodTimeLookup(day, draft).get(pNum);
+                                    if (timelineItem && !timelineItem.isTeachingSlot) {
+                                      const isSpecial = isSpecialActivityBreakLabel(
+                                        timelineItem.breakRule?.label ?? '',
+                                      );
+                                      const cellBg = isSpecial
+                                        ? isJumat
+                                          ? 'bg-emerald-50/90 text-emerald-900'
+                                          : 'bg-indigo-50/90 text-indigo-900'
+                                        : 'bg-amber-50/90 text-amber-900';
+                                      return (
+                                        <td
+                                          key={day}
+                                          className={`px-2 py-2.5 text-center border-r last:border-r-0 border-slate-200 ${cellBg}`}
+                                        >
+                                          <div className="font-semibold">
+                                            {timelineItem.breakRule?.label || 'Kegiatan'}
+                                          </div>
+                                          <div className="text-[10px] opacity-80 tabular-nums mt-0.5">
+                                            {timelineItem.timeLabel}
+                                          </div>
+                                        </td>
+                                      );
+                                    }
+
+                                    const timeLabel = row.timeByDay.get(day) ?? '';
+                                    const slot = draft.slots.find(
+                                      (s) =>
+                                        s.classId === activeClassId &&
+                                        s.day === day &&
+                                        s.period === pNum,
+                                    );
+                                    const hasHardConflict = slot ? hardConflictSlotIds.has(slot.id) : false;
+                                    const hasSoftWarning = slot ? warningConflictSlotIds.has(slot.id) : false;
+                                    const palette = slot
+                                      ? subjectPaletteMap.get(slot.subjectId) || SUBJECT_COLOR_PALETTES[0]
+                                      : '';
+
+                                    return (
+                                      <td
+                                        key={day}
+                                        className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
+                                      >
+                                        <div
+                                          role={canEdit ? 'button' : undefined}
+                                          tabIndex={canEdit ? 0 : undefined}
+                                          onClick={() => canEdit && openCellEditor(activeClassId, day, pNum)}
+                                          onKeyDown={(e) => {
+                                            if (canEdit && (e.key === 'Enter' || e.key === ' ')) {
+                                              e.preventDefault();
+                                              openCellEditor(activeClassId, day, pNum);
+                                            }
+                                          }}
+                                          className={`min-h-[68px] rounded-lg p-2 border transition-all flex flex-col justify-between ${
+                                            canEdit ? 'cursor-pointer hover:shadow-xs' : ''
+                                          } ${
+                                            slot
+                                              ? canEdit && hasHardConflict
+                                                ? 'bg-rose-50 border-rose-400 text-rose-900'
+                                                : canEdit && hasSoftWarning
+                                                  ? 'bg-amber-50 border-amber-400 text-amber-900'
+                                                  : palette
+                                              : `bg-white border-dashed border-slate-200 text-slate-400 ${
+                                                  canEdit ? 'hover:border-teal-300' : ''
+                                                }`
+                                          }`}
+                                        >
+                                          {slot ? (
+                                            <>
+                                              <div className="flex items-start justify-between gap-1">
+                                                <span className="font-bold leading-tight text-xs line-clamp-2">
+                                                  {slot.subjectNama}
+                                                </span>
+                                                {canEdit && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => toggleSlotLock(slot, e)}
+                                                    title={
+                                                      slot.locked
+                                                        ? 'Slot dikunci (klik untuk lepas kunci)'
+                                                        : 'Kunci slot agar tidak berubah saat susun otomatis'
+                                                    }
+                                                    className={`p-0.5 rounded shrink-0 ${
+                                                      slot.locked
+                                                        ? 'text-teal-700 bg-white/80'
+                                                        : 'text-slate-400 hover:text-slate-700'
+                                                    }`}
+                                                  >
+                                                    {slot.locked ? (
+                                                      <Lock className="w-3 h-3" />
+                                                    ) : (
+                                                      <Unlock className="w-3 h-3" />
+                                                    )}
+                                                  </button>
+                                                )}
+                                              </div>
+                                              <div className="mt-1 space-y-0.5">
+                                                <p className="text-[11px] font-medium truncate">
+                                                  {slot.teacherName}
+                                                </p>
+                                                {timeLabel && (
+                                                  <p className="text-[10px] opacity-75 tabular-nums">
+                                                    {timeLabel}
+                                                  </p>
+                                                )}
+                                              </div>
+                                            </>
+                                          ) : (
+                                            <div className="h-full flex flex-col items-center justify-center text-center py-1">
+                                              <span className="text-[11px]">
+                                                {canEdit ? '+ Pilih Mapel' : 'Kosong'}
+                                              </span>
+                                              {timeLabel && (
+                                                <span className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                                                  {timeLabel}
+                                                </span>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
                               );
                             })}
-                          </tr>
-                        );
-                      }
-
-                      const pNum = row.periodNumber!;
-                      return (
-                        <tr
-                          key={row.key}
-                          className="border-b last:border-b-0 border-slate-200 hover:bg-slate-50/40"
-                        >
-                          <td className="px-3 py-2.5 font-semibold text-slate-700 bg-slate-50/60 border-r border-slate-200 tabular-nums align-middle">
-                            Jam {pNum}
-                          </td>
-                          {draft.days.map((day) => {
-                            const maxP = Number(draft.dayPeriodCounts?.[day] ?? 0);
-                            if (pNum > maxP) {
-                              return (
-                                <td
-                                  key={day}
-                                  className="px-2 py-2 text-center bg-slate-100/60 text-slate-400 border-r last:border-r-0 border-slate-200"
-                                >
-                                  —
-                                </td>
-                              );
-                            }
-
-                            const info = row.timeByDay.get(day);
-                            if (info && !info.isTeachingSlot) {
-                              return (
-                                <td
-                                  key={day}
-                                  className="px-2 py-2 text-center bg-amber-50/90 text-amber-900 border-r last:border-r-0 border-slate-200"
-                                >
-                                  <div className="font-semibold">{info.breakLabel || 'Kegiatan'}</div>
-                                  <div className="text-[10px] text-amber-700 tabular-nums mt-0.5">
-                                    {info.timeLabel}
-                                  </div>
-                                </td>
-                              );
-                            }
-
-                            const slot = draft.slots.find(
-                              (s) =>
-                                s.classId === activeClassId &&
-                                s.day === day &&
-                                s.period === pNum,
-                            );
-                            const hasConflict = slot ? conflictSlotIds.has(slot.id) : false;
-                            const palette = slot
-                              ? subjectPaletteMap.get(slot.subjectId) || SUBJECT_COLOR_PALETTES[0]
-                              : '';
-
-                            return (
-                              <td
-                                key={day}
-                                className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
-                              >
-                                <div
-                                  role={canEdit ? 'button' : undefined}
-                                  tabIndex={canEdit ? 0 : undefined}
-                                  onClick={() => canEdit && openCellEditor(activeClassId, day, pNum)}
-                                  onKeyDown={(e) => {
-                                    if (canEdit && (e.key === 'Enter' || e.key === ' ')) {
-                                      e.preventDefault();
-                                      openCellEditor(activeClassId, day, pNum);
-                                    }
-                                  }}
-                                  className={`min-h-[68px] rounded-lg p-2 border transition-all flex flex-col justify-between ${
-                                    canEdit ? 'cursor-pointer hover:shadow-xs' : ''
-                                  } ${
-                                    slot
-                                      ? canEdit && hasConflict
-                                        ? 'bg-rose-50 border-rose-400 text-rose-900'
-                                        : palette
-                                      : `bg-white border-dashed border-slate-200 text-slate-400 ${
-                                          canEdit ? 'hover:border-teal-300' : ''
-                                        }`
-                                  }`}
-                                >
-                                  {slot ? (
-                                    <>
-                                      <div className="flex items-start justify-between gap-1">
-                                        <span className="font-bold leading-tight text-xs line-clamp-2">
-                                          {slot.subjectNama}
-                                        </span>
-                                        {canEdit && (
-                                          <button
-                                            type="button"
-                                            onClick={(e) => toggleSlotLock(slot, e)}
-                                            title={
-                                              slot.locked
-                                                ? 'Slot dikunci (klik untuk lepas kunci)'
-                                                : 'Kunci slot agar tidak berubah saat susun otomatis'
-                                            }
-                                            className={`p-0.5 rounded shrink-0 ${
-                                              slot.locked
-                                                ? 'text-teal-700 bg-white/80'
-                                                : 'text-slate-400 hover:text-slate-700'
-                                            }`}
-                                          >
-                                            {slot.locked ? (
-                                              <Lock className="w-3 h-3" />
-                                            ) : (
-                                              <Unlock className="w-3 h-3" />
-                                            )}
-                                          </button>
-                                        )}
-                                      </div>
-                                      <div className="mt-1 space-y-0.5">
-                                        <p className="text-[11px] font-medium truncate">
-                                          {slot.teacherName}
-                                        </p>
-                                        {info && (
-                                          <p className="text-[10px] opacity-75 tabular-nums">
-                                            {info.timeLabel}
-                                          </p>
-                                        )}
-                                      </div>
-                                    </>
-                                  ) : (
-                                    <div className="h-full flex flex-col items-center justify-center text-center py-1">
-                                      <span className="text-[11px]">
-                                        {canEdit ? '+ Pilih Mapel' : 'Kosong'}
-                                      </span>
-                                      {info && (
-                                        <span className="text-[10px] text-slate-400 tabular-nums mt-0.5">
-                                          {info.timeLabel}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -1489,11 +1711,19 @@ export function JadwalPelajaranView({
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
                 <table className="w-full min-w-[780px] border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200">
+                    <tr
+                      className={`border-b ${
+                        matrixDay === 'Jumat'
+                          ? 'bg-emerald-50/70 border-emerald-200'
+                          : matrixDay === 'Sabtu'
+                            ? 'bg-indigo-50/70 border-indigo-200'
+                            : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
                       <th className="px-3 py-2.5 text-left font-semibold text-slate-700 w-36 border-r border-slate-200">
                         Jam & Waktu ({matrixDay})
                       </th>
-                      {orderedClasses.map((cls) => (
+                      {scheduledClasses.map((cls) => (
                         <th
                           key={cls.id}
                           className="px-2.5 py-2.5 text-center font-semibold text-slate-800 border-r last:border-r-0 border-slate-200 min-w-[130px]"
@@ -1506,18 +1736,24 @@ export function JadwalPelajaranView({
                   <tbody>
                     {buildDayTimeline(matrixDay, draft).map((item) => {
                       if (item.kind === 'break') {
+                        const isSpecial = isSpecialActivityBreakLabel(item.breakRule?.label ?? '');
+                        const brStyle = isSpecial
+                          ? matrixDay === 'Jumat'
+                            ? 'bg-emerald-50/90 border-emerald-200/80 text-emerald-900'
+                            : 'bg-indigo-50/90 border-indigo-200/80 text-indigo-900'
+                          : 'bg-amber-50/80 border-amber-200/80 text-amber-900';
                         return (
                           <tr
                             key={item.id}
-                            className="bg-amber-50/80 border-b border-amber-200/80"
+                            className={`border-b ${brStyle}`}
                           >
-                            <td className="px-3 py-2 font-semibold text-amber-900 border-r border-amber-200/80 tabular-nums">
-                              <div>{item.periodNumber ? `Jam ${item.periodNumber}` : 'Jeda'}</div>
+                            <td className="px-3 py-2 font-semibold border-r border-current/15 tabular-nums">
+                              <div>{isSpecial ? 'Kegiatan' : item.periodNumber ? `Jam ${item.periodNumber}` : 'Jeda'}</div>
                               <div className="text-[10px] font-normal">{item.timeLabel}</div>
                             </td>
                             <td
-                              colSpan={Math.max(1, orderedClasses.length)}
-                              className="px-3 py-2 text-center font-semibold text-amber-900"
+                              colSpan={Math.max(1, scheduledClasses.length)}
+                              className="px-3 py-2 text-center font-semibold"
                             >
                               {item.breakRule?.label || 'Istirahat / Kegiatan Non-Mapel'}
                             </td>
@@ -1537,83 +1773,86 @@ export function JadwalPelajaranView({
                               {item.timeLabel}
                             </div>
                           </td>
-                          {orderedClasses.map((cls) => {
+                          {scheduledClasses.map((cls) => {
                             const slot = draft.slots.find(
                               (s) =>
                                 s.classId === cls.id &&
                                 s.day === matrixDay &&
                                 s.period === pNum,
                             );
-                            const hasConflict = slot ? conflictSlotIds.has(slot.id) : false;
+                            const hasHardConflict = slot ? hardConflictSlotIds.has(slot.id) : false;
+                            const hasSoftWarning = slot ? warningConflictSlotIds.has(slot.id) : false;
                             const palette = slot
                               ? subjectPaletteMap.get(slot.subjectId) || SUBJECT_COLOR_PALETTES[0]
                               : '';
-                              return (
-                                <td
-                                  key={cls.id}
-                                  className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
-                                >
-                                  {canEdit ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => openCellEditor(cls.id, matrixDay, pNum)}
-                                      className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border transition-colors ${
-                                        slot
-                                          ? hasConflict
-                                            ? 'bg-rose-50 border-rose-400 text-rose-900'
+                            return (
+                              <td
+                                key={cls.id}
+                                className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
+                              >
+                                {canEdit ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCellEditor(cls.id, matrixDay, pNum)}
+                                    className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border transition-colors ${
+                                      slot
+                                        ? hasHardConflict
+                                          ? 'bg-rose-50 border-rose-400 text-rose-900'
+                                          : hasSoftWarning
+                                            ? 'bg-amber-50 border-amber-400 text-amber-900'
                                             : palette
-                                          : 'bg-white border-dashed border-slate-200 text-slate-400 hover:border-teal-300'
-                                      }`}
-                                    >
-                                      {slot ? (
-                                        <>
-                                          <div className="font-bold text-[11px] truncate">
-                                            {slot.subjectKode} · {slot.subjectNama}
-                                          </div>
-                                          <div className="text-[10px] truncate mt-0.5 opacity-90">
-                                            {slot.teacherName}
-                                          </div>
-                                        </>
-                                      ) : (
-                                        <span className="text-[10px] block text-center py-2">
-                                          + Isi
-                                        </span>
-                                      )}
-                                    </button>
-                                  ) : (
-                                    <div
-                                      className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border ${
-                                        slot
-                                          ? palette
-                                          : 'bg-white border-dashed border-slate-200 text-slate-400'
-                                      }`}
-                                    >
-                                      {slot ? (
-                                        <>
-                                          <div className="font-bold text-[11px] truncate">
-                                            {slot.subjectKode} · {slot.subjectNama}
-                                          </div>
-                                          <div className="text-[10px] truncate mt-0.5 opacity-90">
-                                            {slot.teacherName}
-                                          </div>
-                                        </>
-                                      ) : (
-                                        <span className="text-[10px] block text-center py-2">
-                                          —
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                                        : 'bg-white border-dashed border-slate-200 text-slate-400 hover:border-teal-300'
+                                    }`}
+                                  >
+                                    {slot ? (
+                                      <>
+                                        <div className="font-bold text-[11px] truncate">
+                                          {slot.subjectKode} · {slot.subjectNama}
+                                        </div>
+                                        <div className="text-[10px] truncate mt-0.5 opacity-90">
+                                          {slot.teacherName}
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <span className="text-[10px] block text-center py-2">
+                                        + Isi
+                                      </span>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <div
+                                    className={`w-full min-h-[54px] text-left rounded-lg p-1.5 border ${
+                                      slot
+                                        ? palette
+                                        : 'bg-white border-dashed border-slate-200 text-slate-400'
+                                    }`}
+                                  >
+                                    {slot ? (
+                                      <>
+                                        <div className="font-bold text-[11px] truncate">
+                                          {slot.subjectKode} · {slot.subjectNama}
+                                        </div>
+                                        <div className="text-[10px] truncate mt-0.5 opacity-90">
+                                          {slot.teacherName}
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <span className="text-[10px] block text-center py-2">
+                                        —
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {/* Class load progress summary below grid (Kurikulum Editor Only) */}
             {canEdit && selectedClass && gridViewMode === 'per_class' && (
@@ -1694,136 +1933,187 @@ export function JadwalPelajaranView({
               </div>
 
               {selectedTeacher ? (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full min-w-[740px] border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200">
-                        <th className="px-3 py-2.5 text-left font-semibold text-slate-700 w-24 border-r border-slate-200">
-                          Jam Ke
-                        </th>
-                        {draft.days.map((day) => (
-                          <th
-                            key={day}
-                            className="px-3 py-2.5 text-center font-semibold text-slate-800 border-r last:border-r-0 border-slate-200"
+                <div className="space-y-5">
+                  {scheduleSections.map((sec) => {
+                    const isJumat = sec.key === 'jumat';
+                    const isSabtu = sec.key === 'sabtu';
+                    const headerBg = isJumat
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : isSabtu
+                        ? 'bg-indigo-50/70 border-indigo-200'
+                        : 'bg-slate-50 border-slate-200';
+                    const wrapperBorder = isJumat
+                      ? 'border-emerald-200'
+                      : isSabtu
+                        ? 'border-indigo-200'
+                        : 'border-slate-200';
+                    const titleColor = isJumat
+                      ? 'text-emerald-900'
+                      : isSabtu
+                        ? 'text-indigo-900'
+                        : 'text-slate-900';
+
+                    return (
+                      <div key={sec.key} className="space-y-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <h3 className={`text-sm font-bold ${titleColor}`}>{sec.title}</h3>
+                          <span className="text-xs text-slate-500">· {sec.subtitle}</span>
+                        </div>
+                        <div className={`overflow-x-auto border ${wrapperBorder} rounded-xl`}>
+                          <table
+                            className={`w-full border-collapse text-xs ${
+                              sec.days.length >= 3 ? 'min-w-[660px]' : 'min-w-[340px]'
+                            }`}
                           >
-                            {day}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {unifiedRows.map((row) => {
-                        if (row.kind === 'break') {
-                          return (
-                            <tr key={row.key} className="bg-amber-50/75 border-b border-amber-200/80">
-                              <td className="px-3 py-2 font-semibold text-amber-900 border-r border-amber-200/80">
-                                {row.label}
-                              </td>
-                              {draft.days.map((day) => {
-                                const info = row.timeByDay.get(day);
-                                return (
-                                  <td
+                            <thead>
+                              <tr className={`border-b ${headerBg}`}>
+                                <th className="px-3 py-2.5 text-left font-semibold text-slate-700 w-24 border-r border-slate-200">
+                                  Jam Ke
+                                </th>
+                                {sec.days.map((day) => (
+                                  <th
                                     key={day}
-                                    className="px-2 py-2 text-center text-amber-900 border-r last:border-r-0 border-amber-200/80 tabular-nums"
+                                    className="px-3 py-2.5 text-center font-semibold text-slate-800 border-r last:border-r-0 border-slate-200"
                                   >
-                                    {info ? `${row.label} · ${info.timeLabel}` : '—'}
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        }
-                        const pNum = row.periodNumber!;
-                        return (
-                          <tr key={row.key} className="border-b last:border-b-0 border-slate-200">
-                            <td className="px-3 py-2.5 font-semibold text-slate-700 bg-slate-50/60 border-r border-slate-200 tabular-nums">
-                              Jam {pNum}
-                            </td>
-                            {draft.days.map((day) => {
-                              const maxP = Number(draft.dayPeriodCounts?.[day] ?? 0);
-                              if (pNum > maxP) {
-                                return (
-                                  <td
-                                    key={day}
-                                    className="px-2 py-2 text-center bg-slate-100/60 text-slate-400 border-r last:border-r-0 border-slate-200"
-                                  >
-                                    —
-                                  </td>
-                                );
-                              }
-                              const info = row.timeByDay.get(day);
-                              if (info && !info.isTeachingSlot) {
-                                return (
-                                  <td
-                                    key={day}
-                                    className="px-2 py-2 text-center bg-amber-50 text-amber-900 border-r last:border-r-0 border-slate-200"
-                                  >
-                                    {info.breakLabel || 'Kegiatan'}
-                                  </td>
-                                );
-                              }
-                              const matched = draft.slots.filter(
-                                (s) =>
-                                  normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
-                                  s.day === day &&
-                                  s.period === pNum,
-                              );
-                              const unav = isTeacherUnavailableAt(
-                                draft.unavailable,
-                                selectedTeacher.teacherName,
-                                day,
-                                pNum,
-                              );
-                              return (
-                                <td
-                                  key={day}
-                                  className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
-                                >
-                                  {matched.length > 0 ? (
-                                    <div
-                                      className={`rounded-lg p-2 border ${
-                                        matched.length > 1
-                                          ? 'bg-rose-50 border-rose-400 text-rose-900'
-                                          : 'bg-teal-50 border-teal-200 text-teal-900'
-                                      }`}
-                                    >
-                                      {matched.map((s) => {
-                                        const clsName =
-                                          orderedClasses.find((c) => c.id === s.classId)?.nama ??
-                                          s.classId;
+                                    {day}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {sec.rows.map((row, rowIdx) => {
+                                if (row.rowType === 'break') {
+                                  const brStyle = row.isSpecialActivity
+                                    ? isJumat
+                                      ? 'bg-emerald-50/90 text-emerald-900 border-emerald-200/80'
+                                      : 'bg-indigo-50/90 text-indigo-900 border-indigo-200/80'
+                                    : 'bg-amber-50/75 text-amber-900 border-amber-200/80';
+                                  return (
+                                    <tr key={`${sec.key}-tb-${rowIdx}`} className={`border-b ${brStyle}`}>
+                                      <td className="px-3 py-2 font-semibold border-r border-current/15">
+                                        {row.isSpecialActivity ? 'Kegiatan' : row.label}
+                                      </td>
+                                      {sec.days.map((day) => {
+                                        const t = row.timeByDay.get(day);
                                         return (
-                                          <div key={s.id}>
-                                            <div className="font-bold">Kelas {clsName}</div>
-                                            <div className="text-[11px]">{s.subjectNama}</div>
-                                          </div>
+                                          <td
+                                            key={day}
+                                            className="px-2 py-2 text-center border-r last:border-r-0 border-current/15 font-semibold tabular-nums"
+                                          >
+                                            {t ? `${row.label} · ${t}` : '—'}
+                                          </td>
                                         );
                                       })}
-                                      {info && (
-                                        <div className="text-[10px] opacity-75 tabular-nums mt-1">
-                                          {info.timeLabel}
-                                        </div>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    <div
-                                      className={`min-h-[50px] rounded-lg p-2 flex flex-col items-center justify-center text-[10px] ${
-                                        unav
-                                          ? 'bg-slate-100 text-slate-500 border border-slate-200'
-                                          : 'text-slate-400'
-                                      }`}
-                                    >
-                                      <span>{unav ? 'Berhalangan' : 'Kosong'}</span>
-                                      {info && <span className="tabular-nums">{info.timeLabel}</span>}
-                                    </div>
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                                    </tr>
+                                  );
+                                }
+                                const pNum = row.periodNumber!;
+                                return (
+                                  <tr key={`${sec.key}-tp-${pNum}`} className="border-b last:border-b-0 border-slate-200">
+                                    <td className="px-3 py-2.5 font-semibold text-slate-700 bg-slate-50/60 border-r border-slate-200 tabular-nums">
+                                      Jam {pNum}
+                                    </td>
+                                    {sec.days.map((day) => {
+                                      const maxP = Number(draft.dayPeriodCounts?.[day] ?? 0);
+                                      if (pNum > maxP) {
+                                        return (
+                                          <td
+                                            key={day}
+                                            className="px-2 py-2 text-center bg-slate-100/60 text-slate-400 border-r last:border-r-0 border-slate-200"
+                                          >
+                                            —
+                                          </td>
+                                        );
+                                      }
+                                      const timelineItem = buildPeriodTimeLookup(day, draft).get(pNum);
+                                      if (timelineItem && !timelineItem.isTeachingSlot) {
+                                        const isSpecial = isSpecialActivityBreakLabel(
+                                          timelineItem.breakRule?.label ?? '',
+                                        );
+                                        const cellBg = isSpecial
+                                          ? isJumat
+                                            ? 'bg-emerald-50/90 text-emerald-900'
+                                            : 'bg-indigo-50/90 text-indigo-900'
+                                          : 'bg-amber-50 text-amber-900';
+                                        return (
+                                          <td
+                                            key={day}
+                                            className={`px-2 py-2 text-center font-semibold border-r last:border-r-0 border-slate-200 ${cellBg}`}
+                                          >
+                                            <div>{timelineItem.breakRule?.label || 'Kegiatan'}</div>
+                                            <div className="text-[10px] font-normal tabular-nums mt-0.5">
+                                              {timelineItem.timeLabel}
+                                            </div>
+                                          </td>
+                                        );
+                                      }
+                                      const timeLabel = row.timeByDay.get(day) ?? '';
+                                      const matched = draft.slots.filter(
+                                        (s) =>
+                                          normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
+                                          s.day === day &&
+                                          s.period === pNum,
+                                      );
+                                      const unav = isTeacherUnavailableAt(
+                                        draft.unavailable,
+                                        selectedTeacher.teacherName,
+                                        day,
+                                        pNum,
+                                      );
+                                      return (
+                                        <td
+                                          key={day}
+                                          className="p-1.5 border-r last:border-r-0 border-slate-200 align-top"
+                                        >
+                                          {matched.length > 0 ? (
+                                            <div
+                                              className={`rounded-lg p-2 border ${
+                                                matched.length > 1
+                                                  ? 'bg-rose-50 border-rose-400 text-rose-900'
+                                                  : 'bg-teal-50 border-teal-200 text-teal-900'
+                                              }`}
+                                            >
+                                              {matched.map((s) => {
+                                                const clsName =
+                                                  orderedClasses.find((c) => c.id === s.classId)?.nama ??
+                                                  s.classId;
+                                                return (
+                                                  <div key={s.id}>
+                                                    <div className="font-bold">Kelas {clsName}</div>
+                                                    <div className="text-[11px]">{s.subjectNama}</div>
+                                                  </div>
+                                                );
+                                              })}
+                                              {timeLabel && (
+                                                <div className="text-[10px] opacity-75 tabular-nums mt-1">
+                                                  {timeLabel}
+                                                </div>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <div
+                                              className={`min-h-[50px] rounded-lg p-2 flex flex-col items-center justify-center text-[10px] ${
+                                                unav
+                                                  ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                                                  : 'text-slate-400'
+                                              }`}
+                                            >
+                                              <span>{unav ? 'Berhalangan' : 'Kosong'}</span>
+                                              {timeLabel && <span className="tabular-nums">{timeLabel}</span>}
+                                            </div>
+                                          )}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-sm text-slate-500">Belum ada data beban guru yang diatur.</p>
@@ -1899,93 +2189,188 @@ export function JadwalPelajaranView({
         {innerTab === 'time_settings' && canEdit && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             <div className="xl:col-span-7 space-y-5">
-              {/* Days & Period Counts */}
+              {/* Days & Period Counts (Grouped: Senin-Kamis Sama, Jumat Kokurikuler, Sabtu Ekstrakurikuler) */}
               <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-teal-700" />
-                  <h2 className="font-display text-base font-bold text-slate-900">
-                    Hari Aktif, Durasi & Jumlah Jam per Hari
-                  </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-teal-700" />
+                    <h2 className="font-display text-base font-bold text-slate-900">
+                      Pola Hari, Jam Mulai & Durasi JP
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleApplyStandardStructure}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-xl hover:bg-teal-100"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Terapkan Pola Standar (Sen–Kam, Jumat, Sabtu)</span>
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Group 1: Senin - Kamis (Seragam) */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
                   <div>
-                    <label
-                      htmlFor="tt-start-time"
-                      className="block text-xs font-medium text-slate-700 mb-1"
-                    >
-                      Jam Mulai Pelajaran (Pagi)
-                    </label>
-                    <input
-                      id="tt-start-time"
-                      type="time"
-                      value={draft.startTime}
-                      onChange={(e) =>
-                        updateDraft((prev) => ({
-                          ...prev,
-                          startTime: e.target.value || '07:00',
-                        }))
-                      }
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 tabular-nums"
-                    />
+                    <h3 className="text-sm font-bold text-slate-900">Senin – Kamis (Jadwal Sama / Seragam)</h3>
+                    <p className="text-xs text-slate-500">
+                      Perubahan jam mulai, durasi JP, dan jumlah JP otomatis diterapkan seragam untuk keempat hari ini.
+                    </p>
                   </div>
-                  <div>
-                    <label
-                      htmlFor="tt-duration"
-                      className="block text-xs font-medium text-slate-700 mb-1"
-                    >
-                      Durasi 1 Jam Pelajaran (Menit)
-                    </label>
-                    <input
-                      id="tt-duration"
-                      type="number"
-                      min={15}
-                      max={120}
-                      value={draft.periodDurationMinutes}
-                      onChange={(e) =>
-                        updateDraft((prev) => ({
-                          ...prev,
-                          periodDurationMinutes: Math.max(
-                            15,
-                            Math.min(120, Number(e.target.value) || 40),
-                          ),
-                        }))
-                      }
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 tabular-nums"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jam Mulai
+                      </label>
+                      <input
+                        type="time"
+                        value={getDayStartTime('Senin', draft)}
+                        onChange={(e) =>
+                          handleUpdateSeninKamis({ startTime: e.target.value || '07:00' })
+                        }
+                        className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Durasi 1 JP (mnt)
+                      </label>
+                      <input
+                        type="number"
+                        min={15}
+                        max={120}
+                        value={getDayPeriodDuration('Senin', draft)}
+                        onChange={(e) =>
+                          handleUpdateSeninKamis({
+                            duration: Math.max(15, Math.min(120, Number(e.target.value) || 40)),
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jumlah JP / Hari
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={14}
+                        value={Number(draft.dayPeriodCounts?.Senin ?? 8)}
+                        onChange={(e) =>
+                          handleUpdateSeninKamis({
+                            periodCount: Math.max(1, Math.min(14, Math.round(Number(e.target.value) || 8))),
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-300 rounded-lg bg-white tabular-nums"
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <p className="text-xs font-medium text-slate-700">
-                    Pilih Hari Masuk & Jumlah JP Maksimal per Hari:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {ALL_WEEKDAYS.map((day) => {
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="text-[11px] text-slate-500">Hari aktif:</span>
+                    {SENIN_KAMIS_DAYS.map((day) => {
                       const active = draft.days.includes(day);
-                      const count = Number(draft.dayPeriodCounts?.[day] ?? 0);
-                      const teachingCount = active
-                        ? getTeachingPeriodsForDay(day, draft).length
-                        : 0;
                       return (
-                        <div
+                        <label
                           key={day}
-                          className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-3 ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border cursor-pointer ${
                             active
-                              ? 'border-teal-200 bg-teal-50/40'
-                              : 'border-slate-200 bg-slate-50/70 opacity-75'
+                              ? 'bg-white border-teal-300 text-teal-900 font-semibold'
+                              : 'bg-slate-100 border-slate-200 text-slate-500'
                           }`}
                         >
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            onChange={() => handleToggleDay(day)}
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-teal-600"
+                          />
+                          <span>{day}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Group 2: Jumat (Kokurikuler) & Group 3: Sabtu (Ekstrakurikuler) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {(['Jumat', 'Sabtu'] as WeekdayName[]).map((day) => {
+                    const isJumat = day === 'Jumat';
+                    const active = draft.days.includes(day);
+                    const count = Number(draft.dayPeriodCounts?.[day] ?? (isJumat ? 5 : 5));
+                    const teachingCount = active ? getTeachingPeriodsForDay(day, draft).length : 0;
+                    const cardCls = isJumat
+                      ? 'border-emerald-200 bg-emerald-50/40'
+                      : 'border-indigo-200 bg-indigo-50/40';
+                    const titleCls = isJumat ? 'text-emerald-900' : 'text-indigo-900';
+
+                    return (
+                      <div key={day} className={`rounded-xl border p-4 space-y-3 ${cardCls}`}>
+                        <div className="flex items-center justify-between gap-2">
                           <label className="flex items-center gap-2 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={active}
                               onChange={() => handleToggleDay(day)}
-                              className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                              className="w-4 h-4 rounded border-slate-300 text-teal-600"
                             />
-                            <span className="text-sm font-semibold text-slate-900">{day}</span>
+                            <div>
+                              <span className={`text-sm font-bold block ${titleCls}`}>
+                                {day} · {isJumat ? 'Kokurikuler' : 'Ekstrakurikuler'}
+                              </span>
+                              <span className="text-[11px] text-slate-600 tabular-nums">
+                                {active ? `${teachingCount} JP efektif` : 'Non-aktif'}
+                              </span>
+                            </div>
                           </label>
-                          <div className="flex items-center gap-2">
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                              Mulai
+                            </label>
+                            <input
+                              type="time"
+                              disabled={!active}
+                              value={getDayStartTime(day, draft)}
+                              onChange={(e) =>
+                                updateDraft((prev) => ({
+                                  ...prev,
+                                  dayStartTimes: {
+                                    ...(prev.dayStartTimes ?? {}),
+                                    [day]: e.target.value || '07:00',
+                                  },
+                                }))
+                              }
+                              className="w-full px-1.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                              Menit/JP
+                            </label>
+                            <input
+                              type="number"
+                              min={15}
+                              max={120}
+                              disabled={!active}
+                              value={getDayPeriodDuration(day, draft)}
+                              onChange={(e) =>
+                                updateDraft((prev) => ({
+                                  ...prev,
+                                  dayPeriodDurations: {
+                                    ...(prev.dayPeriodDurations ?? {}),
+                                    [day]: Math.max(15, Math.min(120, Number(e.target.value) || 35)),
+                                  },
+                                }))
+                              }
+                              className="w-full px-1.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                              Jml JP
+                            </label>
                             <input
                               type="number"
                               min={0}
@@ -1993,28 +2378,45 @@ export function JadwalPelajaranView({
                               disabled={!active}
                               value={count}
                               onChange={(e) => {
-                                const next = Math.max(
-                                  0,
-                                  Math.min(14, Math.round(Number(e.target.value) || 0)),
-                                );
+                                const next = Math.max(0, Math.min(14, Math.round(Number(e.target.value) || 0)));
                                 updateDraft((prev) => ({
                                   ...prev,
-                                  dayPeriodCounts: {
-                                    ...prev.dayPeriodCounts,
-                                    [day]: next,
-                                  },
+                                  dayPeriodCounts: { ...prev.dayPeriodCounts, [day]: next },
                                 }));
                               }}
-                              className="w-16 px-2 py-1 text-xs font-bold text-center border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 tabular-nums"
+                              className="w-full px-1.5 py-1.5 text-xs font-bold text-center border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 tabular-nums"
                             />
-                            <span className="text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
-                              JP ({teachingCount} efektif)
-                            </span>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        {active && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAddBreak({
+                                label: isJumat ? 'Kegiatan Kokurikuler' : 'Kegiatan Ekstrakurikuler',
+                                days: [day],
+                                placement: 'after_period',
+                                periodNumber: Math.max(1, count),
+                                durationMinutes: isJumat ? 70 : 90,
+                                replacesTeachingPeriod: false,
+                              })
+                            }
+                            className={`w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border bg-white ${
+                              isJumat
+                                ? 'text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                                : 'text-indigo-800 border-indigo-300 hover:bg-indigo-50'
+                            }`}
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>
+                              Tambah Blok {isJumat ? 'Kokurikuler' : 'Ekstrakurikuler'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
 
@@ -2209,7 +2611,7 @@ export function JadwalPelajaranView({
                   >
                     {draft.days.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {d} — {getDayGroupLabel(d)}
                       </option>
                     ))}
                   </select>
@@ -2225,24 +2627,35 @@ export function JadwalPelajaranView({
                       </tr>
                     </thead>
                     <tbody>
-                      {buildDayTimeline(previewBellDay, draft).map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`border-b last:border-b-0 border-slate-200 ${
-                            item.isTeachingSlot ? 'bg-white' : 'bg-amber-50/75 text-amber-900'
-                          }`}
-                        >
-                          <td className="px-3 py-2 font-semibold tabular-nums">
-                            {item.periodNumber ? `Jam ${item.periodNumber}` : 'Jeda'}
-                          </td>
-                          <td className="px-3 py-2 font-mono tabular-nums">{item.timeLabel}</td>
-                          <td className="px-3 py-2">
-                            {item.isTeachingSlot
-                              ? `Jam Pelajaran (${draft.periodDurationMinutes} mnt)`
-                              : `${item.breakRule?.label || 'Istirahat'} (${item.breakRule?.durationMinutes ?? 15} mnt)`}
-                          </td>
-                        </tr>
-                      ))}
+                      {buildDayTimeline(previewBellDay, draft).map((item) => {
+                        const isSpecial =
+                          !item.isTeachingSlot &&
+                          isSpecialActivityBreakLabel(item.breakRule?.label ?? '');
+                        return (
+                          <tr
+                            key={item.id}
+                            className={`border-b last:border-b-0 border-slate-200 ${
+                              item.isTeachingSlot
+                                ? 'bg-white'
+                                : isSpecial
+                                  ? previewBellDay === 'Jumat'
+                                    ? 'bg-emerald-50/80 text-emerald-900 font-semibold'
+                                    : 'bg-indigo-50/80 text-indigo-900 font-semibold'
+                                  : 'bg-amber-50/75 text-amber-900'
+                            }`}
+                          >
+                            <td className="px-3 py-2 font-semibold tabular-nums">
+                              {item.periodNumber ? `Jam ${item.periodNumber}` : isSpecial ? 'Kegiatan' : 'Jeda'}
+                            </td>
+                            <td className="px-3 py-2 font-mono tabular-nums">{item.timeLabel}</td>
+                            <td className="px-3 py-2">
+                              {item.isTeachingSlot
+                                ? `Jam Pelajaran (${getDayPeriodDuration(previewBellDay, draft)} mnt)`
+                                : `${item.breakRule?.label || 'Istirahat'} (${item.breakRule?.durationMinutes ?? 15} mnt)`}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -2348,6 +2761,11 @@ export function JadwalPelajaranView({
                             <span className="text-slate-400 ml-1.5 font-mono">
                               ({subject.kode})
                             </span>
+                            {isPjokSubject(subject) && (
+                              <span className="text-[11px] font-medium text-teal-700 ml-2">
+                                · Prioritas Jam 1–{PJOK_PREFERRED_MAX_PERIOD}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-2 text-center">
                             <input
@@ -2647,22 +3065,31 @@ export function JadwalPelajaranView({
                       cellModal.day,
                       cellModal.period,
                     );
-                    if (clash) {
-                      return (
-                        <p className="text-xs text-rose-700 mt-1.5 font-medium">
-                          Peringatan Bentrok: {cellTeacherName} sedang mengajar {clash.subjectKode} di Kelas{' '}
-                          {clash.className} pada {cellModal.day} Jam ke-{cellModal.period}.
-                        </p>
-                      );
-                    }
-                    if (unav) {
-                      return (
-                        <p className="text-xs text-amber-700 mt-1.5 font-medium">
-                          Catatan: {cellTeacherName} tercatat berhalangan pada waktu ini.
-                        </p>
-                      );
-                    }
-                    return null;
+                    const sub = db.subjects.find((s) => s.id === cellSubjectId);
+                    const pjokLate =
+                      sub &&
+                      isPjokSubject(sub) &&
+                      cellModal.period > PJOK_PREFERRED_MAX_PERIOD;
+                    return (
+                      <div className="space-y-1 mt-1.5">
+                        {clash && (
+                          <p className="text-xs text-rose-700 font-medium">
+                            Peringatan Bentrok: {cellTeacherName} sedang mengajar {clash.subjectKode} di Kelas{' '}
+                            {clash.className} pada {cellModal.day} Jam ke-{cellModal.period}.
+                          </p>
+                        )}
+                        {unav && (
+                          <p className="text-xs text-amber-700 font-medium">
+                            Catatan: {cellTeacherName} tercatat berhalangan pada waktu ini.
+                          </p>
+                        )}
+                        {pjokLate && (
+                          <p className="text-xs text-amber-700 font-medium">
+                            Rekomendasi: PENJASKES/PJOK diprioritaskan pada Jam ke-1 s.d. Jam ke-{PJOK_PREFERRED_MAX_PERIOD}.
+                          </p>
+                        )}
+                      </div>
+                    );
                   })()}
                 </div>
 

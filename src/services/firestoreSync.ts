@@ -1500,6 +1500,17 @@ export function subscribeSchoolState(params: {
             dayPeriodCounts: (d.dayPeriodCounts ?? {}) as Record<string, number>,
             startTime: String(d.startTime ?? '07:00').slice(0, 10),
             periodDurationMinutes: Number(d.periodDurationMinutes ?? 40),
+            dayStartTimes:
+              d.dayStartTimes && typeof d.dayStartTimes === 'object'
+                ? (d.dayStartTimes as Record<string, string>)
+                : undefined,
+            dayPeriodDurations:
+              d.dayPeriodDurations && typeof d.dayPeriodDurations === 'object'
+                ? (d.dayPeriodDurations as Record<string, number>)
+                : undefined,
+            scheduledClassIds: Array.isArray(d.scheduledClassIds)
+              ? (d.scheduledClassIds as string[])
+              : undefined,
             breaks: Array.isArray(d.breaks) ? (d.breaks as TimetableBreakRule[]) : [],
             loads: Array.isArray(d.loads) ? (d.loads as TimetableSubjectLoad[]) : [],
             unavailable: Array.isArray(d.unavailable)
@@ -3970,7 +3981,25 @@ export async function saveTimetableDoc(
     cleanCounts[d] = Math.max(0, Math.min(14, Math.round(Number(val) || 0)));
   }
 
-  const payload = {
+  const cleanStartTimes: Record<string, string> = {};
+  if (normalized.dayStartTimes) {
+    for (const [d, val] of Object.entries(normalized.dayStartTimes).slice(0, 7)) {
+      if (/^[0-2]\d:[0-5]\d$/.test(String(val ?? '').trim())) {
+        cleanStartTimes[d] = String(val).trim();
+      }
+    }
+  }
+  const cleanDurations: Record<string, number> = {};
+  if (normalized.dayPeriodDurations) {
+    for (const [d, val] of Object.entries(normalized.dayPeriodDurations).slice(0, 7)) {
+      cleanDurations[d] = Math.max(15, Math.min(120, Math.round(Number(val) || 40)));
+    }
+  }
+  const cleanScheduledClassIds = Array.isArray(normalized.scheduledClassIds)
+    ? normalized.scheduledClassIds.map((id) => String(id).trim()).filter(Boolean).slice(0, 100)
+    : [];
+
+  const payload: Record<string, unknown> = {
     days: cleanDays,
     dayPeriodCounts: cleanCounts,
     startTime: /^[0-2]\d:[0-5]\d$/.test(normalized.startTime) ? normalized.startTime : '07:00',
@@ -3978,6 +4007,9 @@ export async function saveTimetableDoc(
       15,
       Math.min(120, Math.round(normalized.periodDurationMinutes) || 40),
     ),
+    dayStartTimes: cleanStartTimes,
+    dayPeriodDurations: cleanDurations,
+    scheduledClassIds: cleanScheduledClassIds,
     breaks: normalized.breaks.slice(0, 30),
     loads: normalized.loads.slice(0, 1200),
     unavailable: normalized.unavailable.slice(0, 600),
