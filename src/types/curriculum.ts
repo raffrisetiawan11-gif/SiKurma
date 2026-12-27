@@ -21,6 +21,7 @@ export type ActiveTab =
   | 'cp_atp_kktp'
   | 'rekap_leger'
   | 'absensi_wali'
+  | 'kokurikuler_ekstra'
   | 'rapor_pts'
   | 'katrol_nilai'
   | 'master_data';
@@ -137,6 +138,8 @@ export interface UserAccount {
   /** Optional explicit per-class subject pairs formatted as `${classId}__${subjectId}` */
   teachingAssignments?: string[];
   waliClassId: string;
+  isKokurikulerCoordinator?: boolean;
+  isEkstrakurikulerCoordinator?: boolean;
   active: boolean;
   claimedUid?: string | null;
   createdAt: string;
@@ -386,6 +389,73 @@ export interface DatabaseState {
   cpAtpKktpPlans?: CpAtpKktpPlan[];
   supervisionReviews?: SupervisionReview[];
   skDocuments?: SkDocument[];
+  activityPrograms?: ActivityProgram[];
+  activityAttendances?: ActivityAttendanceRecord[];
+  activityJournals?: ActivityJournalEntry[];
+}
+
+export type ActivityType = 'kokurikuler' | 'ekstrakurikuler';
+
+export type ActivityAttendanceStatus = 'H' | 'I' | 'S' | 'A';
+
+export interface ActivityAttendanceItem {
+  status: ActivityAttendanceStatus;
+  note?: string;
+}
+
+export interface ActivityProgram {
+  id: string;
+  type: ActivityType;
+  nama: string;
+  jadwal: string;
+  deskripsi: string;
+  materiList: string[];
+  teacherNames: string[];
+  teacherEmails: string[];
+  studentIds: string[];
+  tahunAjaran: string;
+  semester: 'Ganjil' | 'Genap';
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityAttendanceRecord {
+  id: string;
+  programId: string;
+  programNama: string;
+  type: ActivityType;
+  tanggal: string;
+  records: Record<string, ActivityAttendanceItem>;
+  presentCount: number;
+  izinCount: number;
+  sakitCount: number;
+  alpaCount: number;
+  recordedByUid: string;
+  recordedByNama: string;
+  updatedAt: string;
+}
+
+export interface ActivityJournalEntry {
+  id: string;
+  programId: string;
+  programNama: string;
+  type: ActivityType;
+  tanggal: string;
+  pertemuanKe: number;
+  materi: string;
+  uraianKegiatan: string;
+  tindakLanjut: string;
+  teacherNames: string[];
+  presentCount: number;
+  izinCount: number;
+  sakitCount: number;
+  alpaCount: number;
+  fotoDataUrl?: string;
+  createdByUid: string;
+  createdByNama: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type SkDocCategory = 'sk_pembagian_tugas' | 'surat_tugas' | 'lainnya';

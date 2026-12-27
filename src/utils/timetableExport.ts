@@ -29,7 +29,6 @@ import {
   buildPeriodTimeLookup,
   buildScheduleDaySections,
   formatTimetableTitikMangsa,
-  getDayGroupLabel,
   getScheduledClasses,
 } from './timetableScheduler.ts';
 
@@ -121,7 +120,7 @@ export function exportTimetablePdf(
     doc.setFontSize(11);
     doc.setTextColor(15, 23, 42);
     doc.text(
-      `JADWAL PELAJARAN KELAS ${cls.nama.toUpperCase()}`,
+      'JADWAL PELAJARAN',
       pageWidth / 2,
       y,
       { align: 'center' },
@@ -132,7 +131,7 @@ export function exportTimetablePdf(
     doc.setFontSize(8.5);
     doc.setTextColor(71, 85, 105);
     doc.text(
-      `Wali Kelas: ${cls.waliKelas || '-'}   ·   Tahun Ajaran ${db.config.tahunAjaran} (${db.config.semester})`,
+      `Kelas ${cls.nama}   ·   Wali Kelas: ${cls.waliKelas || '-'}   ·   Tahun Ajaran ${db.config.tahunAjaran} (${db.config.semester})`,
       pageWidth / 2,
       y,
       { align: 'center' },
@@ -151,7 +150,7 @@ export function exportTimetablePdf(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(isJumat ? 6 : isSabtu ? 55 : 15, isJumat ? 95 : isSabtu ? 48 : 23, isJumat ? 70 : isSabtu ? 163 : 42);
-      doc.text(`${sec.title.toUpperCase()} — ${sec.subtitle}`, 12, curY);
+      doc.text(sec.title.toUpperCase(), 12, curY);
       curY += 2.2;
 
       const head = [['Jam', ...sec.days]];
@@ -262,14 +261,14 @@ export function exportTimetablePdf(
       marginX: 10,
       topY: 7,
       compact: true,
-      extraLine: `Jadwal Induk Semua Kelas & Semua Hari · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
+      extraLine: `Jadwal Pelajaran · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
     });
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(useA3 ? 13 : 10.5);
     doc.setTextColor(15, 23, 42);
     doc.text(
-      'JADWAL PELAJARAN LENGKAP (SEMUA KELAS & SEMUA HARI)',
+      'JADWAL PELAJARAN',
       pageWidth / 2,
       y,
       { align: 'center' },
@@ -280,7 +279,7 @@ export function exportTimetablePdf(
     doc.setFontSize(useA3 ? 9 : 7.5);
     doc.setTextColor(71, 85, 105);
     doc.text(
-      `${orderedClasses.length} Kelas (${orderedClasses.map((c) => c.nama).join(', ')})   ·   TA ${db.config.tahunAjaran} (${db.config.semester})`,
+      `Tahun Ajaran ${db.config.tahunAjaran} (${db.config.semester})`,
       pageWidth / 2,
       y,
       { align: 'center' },
@@ -295,7 +294,7 @@ export function exportTimetablePdf(
     for (const day of timetable.days) {
       const isJumat = day === 'Jumat';
       const isSabtu = day === 'Sabtu';
-      const dayLabel = `${day.toUpperCase()} — ${getDayGroupLabel(day)}`;
+      const dayLabel = day.toUpperCase();
       body.push([
         {
           content: dayLabel,
@@ -439,13 +438,13 @@ export function exportTimetablePdf(
     marginX: 12,
     topY: 8,
     compact: true,
-    extraLine: `Jadwal Mengajar Guru · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
+    extraLine: `Jadwal Pelajaran · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
   });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text('JADWAL MENGAJAR GURU', pageWidth / 2, y, { align: 'center' });
+  doc.text('JADWAL PELAJARAN', pageWidth / 2, y, { align: 'center' });
   y += 4.5;
 
   doc.setFont('helvetica', 'normal');
@@ -472,7 +471,7 @@ export function exportTimetablePdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(isJumat ? 6 : isSabtu ? 55 : 15, isJumat ? 95 : isSabtu ? 48 : 23, isJumat ? 70 : isSabtu ? 163 : 42);
-    doc.text(`${sec.title.toUpperCase()} — ${sec.subtitle}`, 12, curY);
+    doc.text(sec.title.toUpperCase(), 12, curY);
     curY += 2.2;
 
     const head = [['Jam', ...sec.days]];
@@ -679,7 +678,7 @@ export async function exportTimetableDocx(
                   spacing: { before: 30, after: 30 },
                   children: [
                     new TextRun({
-                      text: `${day.toUpperCase()} — ${getDayGroupLabel(day)}`,
+                      text: day.toUpperCase(),
                       bold: true,
                       size: 15,
                       font: 'Calibri',
@@ -769,7 +768,7 @@ export async function exportTimetableDocx(
               spacing: { after: 60 },
               children: [
                 new TextRun({
-                  text: 'JADWAL PELAJARAN LENGKAP (SEMUA KELAS & SEMUA HARI)',
+                  text: 'JADWAL PELAJARAN',
                   bold: true,
                   size: 22,
                   font: 'Calibri',
@@ -781,7 +780,7 @@ export async function exportTimetableDocx(
               spacing: { after: 100 },
               children: [
                 new TextRun({
-                  text: `${orderedClasses.length} Kelas (${orderedClasses.map((c) => c.nama).join(', ')}) · TA ${db.config.tahunAjaran} (${db.config.semester})`,
+                  text: `Tahun Ajaran ${db.config.tahunAjaran} (${db.config.semester})`,
                   size: 16,
                   font: 'Calibri',
                   color: '475569',
@@ -823,7 +822,7 @@ export async function exportTimetableDocx(
           spacing: { before: 140, after: 40 },
           children: [
             new TextRun({
-              text: `${sec.title} — ${sec.subtitle}`,
+              text: sec.title,
               bold: true,
               size: 18,
               font: 'Calibri',
@@ -947,7 +946,7 @@ export async function exportTimetableDocx(
           spacing: { after: 60 },
           children: [
             new TextRun({
-              text: `JADWAL PELAJARAN KELAS ${cls.nama.toUpperCase()}`,
+              text: 'JADWAL PELAJARAN',
               bold: true,
               size: 24,
               font: 'Calibri',
@@ -959,7 +958,7 @@ export async function exportTimetableDocx(
           spacing: { after: 100 },
           children: [
             new TextRun({
-              text: `Wali Kelas: ${cls.waliKelas || '-'} · TA ${db.config.tahunAjaran} (${db.config.semester})`,
+              text: `Kelas ${cls.nama} · Wali Kelas: ${cls.waliKelas || '-'} · TA ${db.config.tahunAjaran} (${db.config.semester})`,
               size: 18,
               font: 'Calibri',
               color: '475569',
@@ -1028,21 +1027,19 @@ export function exportTimetableExcel(
 
   // Sheet 1: Matrix per Hari (All scheduled classes side by side)
   const matrixRows: Array<Array<string | number>> = [
-    [`JADWAL PELAJARAN ${db.config.namaSekolah.toUpperCase()}`],
-    [`Tahun Ajaran ${db.config.tahunAjaran} · Semester ${db.config.semester} · ${orderedClasses.length} Kelas Dijadwalkan`],
+    ['JADWAL PELAJARAN'],
+    [`Tahun Ajaran ${db.config.tahunAjaran} · Semester ${db.config.semester}`],
     [`Titik Mangsa: ${formatTimetableTitikMangsa(timetable, db.config)} · Waka Kurikulum: ${db.config.wakaKurikulum || '-'}`],
     [],
-    ['Hari', 'Pola Hari', 'Jam Ke', 'Waktu', ...orderedClasses.map((c) => `Kelas ${c.nama}`)],
+    ['Hari', 'Jam Ke', 'Waktu', ...orderedClasses.map((c) => `Kelas ${c.nama}`)],
   ];
 
   for (const day of timetable.days) {
     const timeline = buildDayTimeline(day, timetable);
-    const groupLabel = getDayGroupLabel(day);
     for (const item of timeline) {
       if (item.kind === 'break') {
         matrixRows.push([
           day,
-          groupLabel,
           item.periodNumber ? `Jam ${item.periodNumber}` : 'Jeda/Kegiatan',
           item.timeLabel,
           ...orderedClasses.map(() => item.breakRule?.label ?? 'Istirahat'),
@@ -1052,7 +1049,6 @@ export function exportTimetableExcel(
       const pNum = item.periodNumber!;
       matrixRows.push([
         day,
-        groupLabel,
         `Jam ${pNum}`,
         item.timeLabel,
         ...orderedClasses.map((cls) => {

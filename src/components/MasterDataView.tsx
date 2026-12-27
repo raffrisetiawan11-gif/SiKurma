@@ -18,6 +18,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  ActivityType,
   Classroom,
   DatabaseState,
   RoleMode,
@@ -51,6 +52,7 @@ import {
 import { KopSuratHeader } from './KopSuratHeader.tsx';
 import { StudentImportModal } from './StudentImportModal.tsx';
 import { ConfirmDialog, Modal } from './UiPrimitives.tsx';
+import { ActivityMasterTab } from './ActivityMasterTab.tsx';
 import { UserManagementTab } from './UserManagementTab.tsx';
 
 interface MasterDataViewProps {
@@ -98,6 +100,8 @@ interface MasterDataViewProps {
     subjectIds: string[];
     teachingAssignments?: string[];
     waliClassId: string;
+    isKokurikulerCoordinator?: boolean;
+    isEkstrakurikulerCoordinator?: boolean;
     active: boolean;
     syncToCatalog?: boolean;
   }) => Promise<void>;
@@ -110,12 +114,29 @@ interface MasterDataViewProps {
       subjectIds?: string[];
       teachingAssignments?: string[];
       waliClassId?: string;
+      isKokurikulerCoordinator?: boolean;
+      isEkstrakurikulerCoordinator?: boolean;
       active?: boolean;
       syncToCatalog?: boolean;
     },
   ) => Promise<void>;
   onDeleteUser: (id: string) => Promise<void>;
   onSyncTeachers: () => Promise<void>;
+  onSaveActivityProgram: (payload: {
+    id?: string;
+    type: ActivityType;
+    nama: string;
+    jadwal: string;
+    deskripsi: string;
+    materiList: string[];
+    teacherNames: string[];
+    teacherEmails: string[];
+    studentIds: string[];
+    tahunAjaran: string;
+    semester: 'Ganjil' | 'Genap';
+    active: boolean;
+  }) => Promise<void>;
+  onDeleteActivityProgram: (programId: string) => Promise<void>;
   onNotify?: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -123,6 +144,7 @@ type MasterSubTab =
   | 'siswa'
   | 'kelas'
   | 'mapel'
+  | 'kegiatan'
   | 'users'
   | 'sekolah'
   | 'backup';
@@ -150,6 +172,8 @@ export function MasterDataView({
   onUpdateUser,
   onDeleteUser,
   onSyncTeachers,
+  onSaveActivityProgram,
+  onDeleteActivityProgram,
   onNotify,
 }: MasterDataViewProps) {
   const [subTab, setSubTab] = useState<MasterSubTab>('siswa');
@@ -692,6 +716,7 @@ export function MasterDataView({
               ['siswa', 'Siswa per Kelas'],
               ['kelas', 'Data Kelas'],
               ['mapel', 'Mata Pelajaran & Guru'],
+              ['kegiatan', 'Kokurikuler & Ekstra'],
               ['users', 'Data Guru & Akun'],
               ['sekolah', 'Profil Sekolah'],
               ['backup', 'Backup & Pulihkan'],
@@ -1925,6 +1950,15 @@ export function MasterDataView({
             </button>
           </div>
         </form>
+      )}
+
+      {subTab === 'kegiatan' && (
+        <ActivityMasterTab
+          db={db}
+          onSaveProgram={onSaveActivityProgram}
+          onDeleteProgram={onDeleteActivityProgram}
+          onNotify={onNotify}
+        />
       )}
 
       {/* TAB 4: MASTER DATA GURU & AKUN PENGGUNA */}

@@ -45,6 +45,8 @@ interface UserManagementTabProps {
     subjectIds: string[];
     teachingAssignments?: string[];
     waliClassId: string;
+    isKokurikulerCoordinator?: boolean;
+    isEkstrakurikulerCoordinator?: boolean;
     active: boolean;
     syncToCatalog?: boolean;
   }) => Promise<void>;
@@ -57,6 +59,8 @@ interface UserManagementTabProps {
       subjectIds?: string[];
       teachingAssignments?: string[];
       waliClassId?: string;
+      isKokurikulerCoordinator?: boolean;
+      isEkstrakurikulerCoordinator?: boolean;
       active?: boolean;
       syncToCatalog?: boolean;
     },
@@ -91,6 +95,8 @@ export function UserManagementTab({
   const [formRole, setFormRole] = useState<RoleMode>('guru');
   const [formSubjectClassMap, setFormSubjectClassMap] = useState<Record<string, string[]>>({});
   const [formWaliClassId, setFormWaliClassId] = useState('');
+  const [formIsKokuCoord, setFormIsKokuCoord] = useState(false);
+  const [formIsEkstraCoord, setFormIsEkstraCoord] = useState(false);
   const [formActive, setFormActive] = useState(true);
   const [formSyncToCatalog, setFormSyncToCatalog] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
@@ -204,6 +210,8 @@ export function UserManagementTab({
       defaultRole === 'guru' && preset ? buildPresetSubjectClassMap(preset.subjectIds) : {},
     );
     setFormWaliClassId(defaultRole === 'guru' ? preset?.waliClassId ?? '' : '');
+    setFormIsKokuCoord(false);
+    setFormIsEkstraCoord(false);
     setFormActive(true);
     setFormSyncToCatalog(defaultRole === 'guru');
     setFormError(null);
@@ -225,6 +233,8 @@ export function UserManagementTab({
       ),
     );
     setFormWaliClassId(user.waliClassId ?? '');
+    setFormIsKokuCoord(user.isKokurikulerCoordinator === true);
+    setFormIsEkstraCoord(user.isEkstrakurikulerCoordinator === true);
     setFormActive(user.active);
     setFormSyncToCatalog(true);
     setFormError(null);
@@ -316,6 +326,8 @@ export function UserManagementTab({
           subjectIds: formRole === 'guru' ? subjectIds : [],
           teachingAssignments: formRole === 'guru' ? teachingAssignments : [],
           waliClassId: formRole === 'guru' ? formWaliClassId : '',
+          isKokurikulerCoordinator: formRole === 'guru' ? formIsKokuCoord : false,
+          isEkstrakurikulerCoordinator: formRole === 'guru' ? formIsEkstraCoord : false,
           active: formActive,
           syncToCatalog: formSyncToCatalog,
         });
@@ -328,6 +340,8 @@ export function UserManagementTab({
           subjectIds: formRole === 'guru' ? subjectIds : [],
           teachingAssignments: formRole === 'guru' ? teachingAssignments : [],
           waliClassId: formRole === 'guru' ? formWaliClassId : '',
+          isKokurikulerCoordinator: formRole === 'guru' ? formIsKokuCoord : false,
+          isEkstrakurikulerCoordinator: formRole === 'guru' ? formIsEkstraCoord : false,
           active: formActive,
           syncToCatalog: formSyncToCatalog,
         });
@@ -794,9 +808,25 @@ export function UserManagementTab({
                             <span>Kepala Sekolah</span>
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-slate-700">
-                            Guru Mapel
-                          </span>
+                          <div className="space-y-1">
+                            <span className="text-xs font-medium text-slate-700 block">
+                              Guru Mapel
+                            </span>
+                            {(u.isKokurikulerCoordinator || u.isEkstrakurikulerCoordinator) && (
+                              <div className="flex flex-wrap gap-1">
+                                {u.isKokurikulerCoordinator && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                    Koord. Kokurikuler
+                                  </span>
+                                )}
+                                {u.isEkstrakurikulerCoordinator && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                    Koord. Ekstra
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 px-4">
@@ -1205,6 +1235,35 @@ export function UserManagementTab({
                 <p className="text-[11px] text-slate-400 mt-0.5">
                   Wali kelas dapat mengisi absensi &amp; catatan wali pada kelas perwaliannya.
                 </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <p className="text-xs font-semibold text-slate-800">
+                  Tugas Tambahan Koordinator Kegiatan (Opsional)
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Menu <strong>Kokurikuler &amp; Ekstra</strong> (absen murid &amp; jurnal kegiatan) hanya muncul pada guru yang dicentang di bawah ini.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                  <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 cursor-pointer hover:border-emerald-300">
+                    <input
+                      type="checkbox"
+                      checked={formIsKokuCoord}
+                      onChange={(e) => setFormIsKokuCoord(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                    />
+                    <span className="font-medium">Koordinator Kokurikuler</span>
+                  </label>
+                  <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 cursor-pointer hover:border-indigo-300">
+                    <input
+                      type="checkbox"
+                      checked={formIsEkstraCoord}
+                      onChange={(e) => setFormIsEkstraCoord(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+                    />
+                    <span className="font-medium">Koordinator Ekstrakurikuler</span>
+                  </label>
+                </div>
               </div>
             </>
           )}

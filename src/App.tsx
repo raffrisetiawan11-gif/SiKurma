@@ -21,6 +21,8 @@ import {
   applyKatrolDoc,
   bulkAddStudentsDoc,
   createStaffInviteDoc,
+  deleteActivityJournalDoc,
+  deleteActivityProgramDoc,
   deleteAssessmentDoc,
   deleteClassDoc,
   deleteCpAtpKktpPlanDoc,
@@ -38,6 +40,9 @@ import {
   resetClassAbsenAlphabeticalDoc,
   resetKatrolDoc,
   resolveSignedInStaff,
+  saveActivityAttendanceDoc,
+  saveActivityJournalDoc,
+  saveActivityProgramDoc,
   saveCpAtpKktpPlanDoc,
   saveDailyAttendanceDoc,
   saveGradesBatchDoc,
@@ -82,6 +87,7 @@ import { JurnalGuruView } from './components/JurnalGuruView.tsx';
 import { KatrolView } from './components/KatrolView.tsx';
 import { LegerView } from './components/LegerView.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
+import { KokurikulerEkstraView } from './components/KokurikulerEkstraView.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
 import { ModulAjarView } from './components/ModulAjarView.tsx';
 import { PerangkatTerpaduView } from './components/PerangkatTerpaduView.tsx';
@@ -260,14 +266,20 @@ export default function App() {
                 'jurnal_guru',
                 'rekap_leger',
                 'jadwal_pelajaran',
+                'kokurikuler_ekstra',
                 'rapor_pts',
               ];
               setActiveTab((prev) =>
                 allowedKepsekTabs.includes(prev) ? prev : 'supervisi_kepsek',
               );
             } else if (nextUser.role === 'guru') {
+              const isActCoord =
+                nextUser.isKokurikulerCoordinator === true ||
+                nextUser.isEkstrakurikulerCoordinator === true;
               setActiveTab((prev) =>
-                prev === 'master_data' || prev === 'supervisi_kepsek'
+                prev === 'master_data' ||
+                prev === 'supervisi_kepsek' ||
+                (prev === 'kokurikuler_ekstra' && !isActCoord)
                   ? 'input_nilai'
                   : prev,
               );
@@ -518,6 +530,7 @@ export default function App() {
     cp_atp_kktp: 'Perangkat Terpadu (CP, ATP, Prota, Promes & KKTP)',
     rekap_leger: 'Rekap & Leger Nilai',
     absensi_wali: 'Absensi & Catatan Wali Kelas',
+    kokurikuler_ekstra: 'Absensi & Jurnal Kokurikuler / Ekstrakurikuler',
     rapor_pts: 'Rapor Tengah Semester (PTS / STS)',
     katrol_nilai: 'Input Nilai · Katrol Nilai Siswa',
     master_data: 'Master Data',
@@ -937,6 +950,39 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'kokurikuler_ekstra' && (
+            <KokurikulerEkstraView
+              db={db}
+              currentUser={currentUser}
+              roleMode={effectiveRole}
+              onSaveAttendance={(payload) =>
+                runMutation(
+                  async () => {
+                    await saveActivityAttendanceDoc(payload, currentUser);
+                  },
+                  `Absensi ${payload.programNama} (${payload.tanggal}) berhasil disimpan.`,
+                )
+              }
+              onSaveJournal={(payload) =>
+                runMutation(
+                  async () => {
+                    await saveActivityJournalDoc(payload, currentUser);
+                  },
+                  payload.id
+                    ? 'Jurnal kegiatan berhasil diperbarui.'
+                    : 'Jurnal kegiatan baru berhasil disimpan.',
+                )
+              }
+              onDeleteJournal={(journalId) =>
+                runMutation(
+                  () => deleteActivityJournalDoc(journalId),
+                  'Jurnal kegiatan berhasil dihapus.',
+                )
+              }
+              onNotify={pushToast}
+            />
+          )}
+
           {activeTab === 'rapor_pts' && (
             <RaporPtsView
               db={db}
@@ -1122,6 +1168,22 @@ export default function App() {
                   throw err;
                 }
               }}
+              onSaveActivityProgram={(payload) =>
+                runMutation(
+                  async () => {
+                    await saveActivityProgramDoc(payload);
+                  },
+                  payload.id
+                    ? `Kegiatan ${payload.nama} berhasil diperbarui.`
+                    : `Kegiatan ${payload.nama} berhasil ditambahkan.`,
+                )
+              }
+              onDeleteActivityProgram={(programId) =>
+                runMutation(
+                  () => deleteActivityProgramDoc(programId),
+                  'Kegiatan berhasil dihapus dari Master Data.',
+                )
+              }
               onNotify={pushToast}
             />
           )}

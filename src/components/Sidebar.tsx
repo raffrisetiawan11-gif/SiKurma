@@ -7,6 +7,7 @@ import {
   CalendarRange,
   ClipboardCheck,
   ClipboardList,
+  Compass,
   Database,
   FileArchive,
   FileSpreadsheet,
@@ -49,6 +50,7 @@ const NAV_ITEMS: Array<{
   iconBg: string;
   iconActiveBg: string;
   kurikulumOnly?: boolean;
+  requiresActivityCoordinator?: boolean;
   allowedRoles?: RoleMode[];
 }> = [
   {
@@ -162,6 +164,17 @@ const NAV_ITEMS: Array<{
     allowedRoles: ['kurikulum', 'guru'],
   },
   {
+    id: 'kokurikuler_ekstra',
+    label: 'Kokurikuler & Ekstra',
+    icon: Compass,
+    activeBg: 'bg-emerald-50 border-emerald-200',
+    activeText: 'text-emerald-900',
+    iconBg: 'bg-emerald-50 text-emerald-600',
+    iconActiveBg: 'bg-emerald-600 text-white',
+    requiresActivityCoordinator: true,
+    allowedRoles: ['kurikulum', 'guru', 'kepala_sekolah'],
+  },
+  {
     id: 'rapor_pts',
     label: 'Rapor Tengah Sem.',
     icon: FileText,
@@ -205,6 +218,14 @@ export function Sidebar({
       return false;
     }
     if (item.kurikulumOnly && effectiveRole !== 'kurikulum') {
+      return false;
+    }
+    if (
+      item.requiresActivityCoordinator &&
+      effectiveRole === 'guru' &&
+      !currentUser?.isKokurikulerCoordinator &&
+      !currentUser?.isEkstrakurikulerCoordinator
+    ) {
       return false;
     }
     return true;

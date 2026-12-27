@@ -43,7 +43,6 @@ import {
   buildScheduleDaySections,
   formatTimetableTitikMangsa,
   generateConflictFreeTimetable,
-  getDayGroupLabel,
   getDayPeriodDuration,
   getDayStartTime,
   getScheduledClasses,
@@ -760,15 +759,15 @@ export function JadwalPelajaranView({
           <KopSuratHeader
             config={db.config}
             compact
-            extraLine={`Jadwal Induk Semua Kelas & Semua Hari · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`}
+            extraLine={`Jadwal Pelajaran · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`}
           />
 
           <div className="text-center space-y-0.5">
             <h3 className="text-sm sm:text-base font-bold uppercase tracking-tight">
-              JADWAL PELAJARAN LENGKAP (SEMUA KELAS &amp; SEMUA HARI)
+              JADWAL PELAJARAN
             </h3>
             <p className="text-[11px] text-slate-600 tabular-nums">
-              {scheduledClasses.length} Kelas ({scheduledClasses.map((c) => c.nama).join(', ')}) · Tahun Ajaran {db.config.tahunAjaran} ({db.config.semester})
+              Tahun Ajaran {db.config.tahunAjaran} ({db.config.semester})
             </p>
           </div>
 
@@ -809,7 +808,7 @@ export function JadwalPelajaranView({
                           colSpan={2 + scheduledClasses.length}
                           className="border border-slate-800 px-2 py-1 font-bold uppercase tracking-wide text-[9.5px]"
                         >
-                          {day} — {getDayGroupLabel(day)}
+                          {day}
                         </td>
                       </tr>
                       {timeline.map((item) => {
@@ -922,14 +921,12 @@ export function JadwalPelajaranView({
 
         <div className="text-center space-y-0.5">
           <h3 className="text-base font-bold uppercase tracking-tight">
-            {mode === 'teacher'
-              ? 'JADWAL MENGAJAR GURU'
-              : `JADWAL PELAJARAN KELAS ${(selectedClass?.nama || '-').toUpperCase()}`}
+            JADWAL PELAJARAN
           </h3>
           <p className="text-xs text-slate-600">
             {mode === 'teacher' && selectedTeacher
-              ? `${selectedTeacher.teacherName}${selectedTeacher.teacherNip ? ` · NIP. ${selectedTeacher.teacherNip}` : ''} · Total ${selectedTeacher.scheduledJp} JP/Minggu`
-              : `Wali Kelas: ${selectedClass?.waliKelas || '-'} · Tahun Ajaran ${db.config.tahunAjaran} (${db.config.semester})`}
+              ? `Guru: ${selectedTeacher.teacherName}${selectedTeacher.teacherNip ? ` · NIP. ${selectedTeacher.teacherNip}` : ''} · Total ${selectedTeacher.scheduledJp} JP/Minggu`
+              : `Kelas ${selectedClass?.nama || '-'} · Wali Kelas: ${selectedClass?.waliKelas || '-'} · Tahun Ajaran ${db.config.tahunAjaran} (${db.config.semester})`}
           </p>
         </div>
 
@@ -944,12 +941,9 @@ export function JadwalPelajaranView({
                 : 'bg-slate-100';
             return (
               <div key={sec.key} className="space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-900">
-                    {sec.title}
-                  </p>
-                  <p className="text-[10px] text-slate-600">{sec.subtitle}</p>
-                </div>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-900">
+                  {sec.title}
+                </p>
                 <table className="w-full border-collapse border border-slate-800 text-[10.5px]">
                   <thead>
                     <tr className={headerBg}>
@@ -1626,17 +1620,10 @@ export function JadwalPelajaranView({
                     >
                       {draft.days.map((d) => (
                         <option key={d} value={d}>
-                          {d} — {getDayGroupLabel(d)}
+                          {d}
                         </option>
                       ))}
                     </select>
-                    <span className="text-xs text-slate-500">
-                      {matrixDay === 'Jumat'
-                        ? 'Struktur berbeda: dilengkapi kegiatan kokurikuler'
-                        : matrixDay === 'Sabtu'
-                          ? 'Struktur berbeda: dilengkapi kegiatan ekstrakurikuler'
-                          : 'Struktur sama untuk Senin s.d. Kamis'}
-                    </span>
                   </div>
                 )}
               </div>
@@ -1719,10 +1706,7 @@ export function JadwalPelajaranView({
                   return (
                     <div key={sec.key} className="space-y-2">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div className="flex flex-wrap items-baseline gap-2">
-                          <h3 className={`text-sm font-bold ${titleColor}`}>{sec.title}</h3>
-                          <span className="text-xs text-slate-500">· {sec.subtitle}</span>
-                        </div>
+                        <h3 className={`text-sm font-bold ${titleColor}`}>{sec.title}</h3>
                         <span className="text-[11px] text-slate-500 tabular-nums">
                           {sec.days.length > 0
                             ? `Mulai ${getDayStartTime(sec.days[0], draft)} · ${getDayPeriodDuration(sec.days[0], draft)} mnt/JP · ${getTeachingPeriodsForDay(sec.days[0], draft).length} JP efektif`
@@ -2194,10 +2178,7 @@ export function JadwalPelajaranView({
 
                     return (
                       <div key={sec.key} className="space-y-2">
-                        <div className="flex flex-wrap items-baseline gap-2">
-                          <h3 className={`text-sm font-bold ${titleColor}`}>{sec.title}</h3>
-                          <span className="text-xs text-slate-500">· {sec.subtitle}</span>
-                        </div>
+                        <h3 className={`text-sm font-bold ${titleColor}`}>{sec.title}</h3>
                         <div className={`overflow-x-auto border ${wrapperBorder} rounded-xl`}>
                           <table
                             className={`w-full border-collapse text-xs ${
@@ -2857,7 +2838,7 @@ export function JadwalPelajaranView({
                   >
                     {draft.days.map((d) => (
                       <option key={d} value={d}>
-                        {d} — {getDayGroupLabel(d)}
+                        {d}
                       </option>
                     ))}
                   </select>

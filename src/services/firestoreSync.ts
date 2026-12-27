@@ -24,6 +24,12 @@ import {
   handleFirestoreError,
 } from '../firebase.ts';
 import type {
+  ActivityAttendanceItem,
+  ActivityAttendanceRecord,
+  ActivityAttendanceStatus,
+  ActivityJournalEntry,
+  ActivityProgram,
+  ActivityType,
   AssessmentColumn,
   Classroom,
   CpAtpKktpPlan,
@@ -282,6 +288,8 @@ interface StaffInviteDoc {
   subjectIds: string[];
   teachingAssignments?: string[];
   waliClassId: string;
+  isKokurikulerCoordinator?: boolean;
+  isEkstrakurikulerCoordinator?: boolean;
   active: boolean;
 }
 
@@ -294,6 +302,8 @@ interface StaffDirectoryEntry {
   subjectIds: string[];
   teachingAssignments?: string[];
   waliClassId: string;
+  isKokurikulerCoordinator?: boolean;
+  isEkstrakurikulerCoordinator?: boolean;
   active: boolean;
   claimedUid?: string | null;
   createdAt: string;
@@ -582,6 +592,8 @@ export async function resolveSignedInStaff(
         ? { teachingAssignments: cleanInviteAssignments }
         : {}),
       waliClassId: cleanWaliClassId,
+      isKokurikulerCoordinator: invite.isKokurikulerCoordinator === true,
+      isEkstrakurikulerCoordinator: invite.isEkstrakurikulerCoordinator === true,
       active: invite.active,
       claimedUid: uid,
       createdAt: new Date().toISOString(),
@@ -902,6 +914,12 @@ export function subscribeSchoolState(params: {
   const supervisionByBucket = new Map<string, SupervisionReview[]>();
   const skDocumentSubs = new Map<string, Unsubscribe>();
   const skDocumentsByBucket = new Map<string, SkDocument[]>();
+  const activityProgramSubs = new Map<string, Unsubscribe>();
+  const activityProgramsByBucket = new Map<string, ActivityProgram[]>();
+  const activityAttendanceSubs = new Map<string, Unsubscribe>();
+  const activityAttendancesByBucket = new Map<string, ActivityAttendanceRecord[]>();
+  const activityJournalSubs = new Map<string, Unsubscribe>();
+  const activityJournalsByBucket = new Map<string, ActivityJournalEntry[]>();
   const dailyAttendanceByClass = new Map<string, Record<string, DailyAttendanceRecord>>();
   const rootSubs: Unsubscribe[] = [];
 
@@ -1264,6 +1282,34 @@ export function subscribeSchoolState(params: {
       return b.updatedAt.localeCompare(a.updatedAt);
     });
 
+    const activityProgramMap = new Map<string, ActivityProgram>();
+    for (const list of activityProgramsByBucket.values()) {
+      for (const item of list) activityProgramMap.set(item.id, item);
+    }
+    const activityPrograms = Array.from(activityProgramMap.values()).sort((a, b) => {
+      if (a.type !== b.type) return a.type.localeCompare(b.type);
+      return a.nama.localeCompare(b.nama, 'id');
+    });
+
+    const activityAttendanceMap = new Map<string, ActivityAttendanceRecord>();
+    for (const list of activityAttendancesByBucket.values()) {
+      for (const item of list) activityAttendanceMap.set(item.id, item);
+    }
+    const activityAttendances = Array.from(activityAttendanceMap.values()).sort((a, b) => {
+      if (a.tanggal !== b.tanggal) return b.tanggal.localeCompare(a.tanggal);
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+
+    const activityJournalMap = new Map<string, ActivityJournalEntry>();
+    for (const list of activityJournalsByBucket.values()) {
+      for (const item of list) activityJournalMap.set(item.id, item);
+    }
+    const activityJournals = Array.from(activityJournalMap.values()).sort((a, b) => {
+      if (a.tanggal !== b.tanggal) return b.tanggal.localeCompare(a.tanggal);
+      if (a.pertemuanKe !== b.pertemuanKe) return b.pertemuanKe - a.pertemuanKe;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+
     onStateChange({
       config: configData,
       classes,
@@ -1282,6 +1328,9 @@ export function subscribeSchoolState(params: {
       cpAtpKktpPlans,
       supervisionReviews,
       skDocuments,
+      activityPrograms,
+      activityAttendances,
+      activityJournals,
     });
   };
 
@@ -1609,6 +1658,8 @@ export function subscribeSchoolState(params: {
                     ? { teachingAssignments: cleanAssignments }
                     : {}),
                   waliClassId: entry.waliClassId ?? '',
+                  isKokurikulerCoordinator: entry.isKokurikulerCoordinator === true,
+                  isEkstrakurikulerCoordinator: entry.isEkstrakurikulerCoordinator === true,
                   active: Boolean(entry.active),
                   claimedUid: entry.claimedUid ?? null,
                   createdAt: entry.createdAt || new Date().toISOString(),
@@ -1917,12 +1968,182 @@ export function subscribeSchoolState(params: {
     }
   };
 
+  const parseActivityProgramDoc = (
+    id: string,
+    d: Record<string, unknown>,
+  ): ActivityProgram => ({
+    id: String(d.id ?? id),
+    type: d.type === 'ekstrakurikuler' ? 'ekstrakurikuler' : 'kokurikuler',
+    nama: String(d.nama ?? '').slice(0, 120),
+    jadwal: String(d.jadwal ?? '').slice(0, 120),
+    deskripsi: String(d.deskripsi ?? '').slice(0, 600),
+    materiList: Array.isArray(d.materiList)
+      ? d.materiList.filter((m): m is string => typeof m === 'string' && m.trim().length > 0).slice(0, 80)
+      : [],
+    teacherNames: Array.isArray(d.teacherNames)
+      ? d.teacherNames.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 30)
+      : [],
+    teacherEmails: Array.isArray(d.teacherEmails)
+      ? d.teacherEmails.filter((e): e is string => typeof e === 'string' && e.trim().length > 0).slice(0, 30)
+      : [],
+    studentIds: Array.isArray(d.studentIds)
+      ? d.studentIds.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 1000)
+      : [],
+    tahunAjaran: String(d.tahunAjaran ?? '').slice(0, 30),
+    semester: d.semester === 'Genap' ? 'Genap' : 'Ganjil',
+    active: d.active !== false,
+    createdAt: toIsoString(d.createdAt),
+    updatedAt: toIsoString(d.updatedAt),
+  });
+
+  const parseActivityAttendanceDoc = (
+    id: string,
+    d: Record<string, unknown>,
+  ): ActivityAttendanceRecord => {
+    const rawRecords = (d.records && typeof d.records === 'object' ? d.records : {}) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const records: Record<string, ActivityAttendanceItem> = {};
+    for (const [sid, val] of Object.entries(rawRecords)) {
+      if (!val || typeof val !== 'object') continue;
+      const stRaw = String(val.status ?? 'H');
+      const status: ActivityAttendanceStatus =
+        stRaw === 'I' || stRaw === 'S' || stRaw === 'A' ? stRaw : 'H';
+      const note = typeof val.note === 'string' ? val.note.slice(0, 200) : '';
+      records[sid] = note ? { status, note } : { status };
+    }
+    return {
+      id: String(d.id ?? id),
+      programId: String(d.programId ?? ''),
+      programNama: String(d.programNama ?? ''),
+      type: d.type === 'ekstrakurikuler' ? 'ekstrakurikuler' : 'kokurikuler',
+      tanggal: String(d.tanggal ?? ''),
+      records,
+      presentCount: Number(d.presentCount ?? 0),
+      izinCount: Number(d.izinCount ?? 0),
+      sakitCount: Number(d.sakitCount ?? 0),
+      alpaCount: Number(d.alpaCount ?? 0),
+      recordedByUid: String(d.recordedByUid ?? ''),
+      recordedByNama: String(d.recordedByNama ?? ''),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  };
+
+  const parseActivityJournalDoc = (
+    id: string,
+    d: Record<string, unknown>,
+  ): ActivityJournalEntry => ({
+    id: String(d.id ?? id),
+    programId: String(d.programId ?? ''),
+    programNama: String(d.programNama ?? ''),
+    type: d.type === 'ekstrakurikuler' ? 'ekstrakurikuler' : 'kokurikuler',
+    tanggal: String(d.tanggal ?? ''),
+    pertemuanKe: Number(d.pertemuanKe ?? 1),
+    materi: String(d.materi ?? ''),
+    uraianKegiatan: String(d.uraianKegiatan ?? ''),
+    tindakLanjut: String(d.tindakLanjut ?? ''),
+    teacherNames: Array.isArray(d.teacherNames)
+      ? d.teacherNames.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 30)
+      : [],
+    presentCount: Number(d.presentCount ?? 0),
+    izinCount: Number(d.izinCount ?? 0),
+    sakitCount: Number(d.sakitCount ?? 0),
+    alpaCount: Number(d.alpaCount ?? 0),
+    fotoDataUrl: typeof d.fotoDataUrl === 'string' ? d.fotoDataUrl : '',
+    createdByUid: String(d.createdByUid ?? ''),
+    createdByNama: String(d.createdByNama ?? ''),
+    createdAt: toIsoString(d.createdAt),
+    updatedAt: toIsoString(d.updatedAt),
+  });
+
+  const syncActivityListeners = (
+    role: RoleMode,
+    isKoku: boolean,
+    isEkstra: boolean,
+  ) => {
+    const canAll = role === 'kurikulum' || role === 'kepala_sekolah';
+    const desiredKeys = new Set<string>();
+    if (canAll) {
+      desiredKeys.add('ALL');
+    } else {
+      if (isKoku) desiredKeys.add('TYPE:kokurikuler');
+      if (isEkstra) desiredKeys.add('TYPE:ekstrakurikuler');
+    }
+
+    const syncBucket = <T,>(
+      subs: Map<string, Unsubscribe>,
+      bucket: Map<string, T[]>,
+      colName: string,
+      parser: (id: string, d: Record<string, unknown>) => T,
+      maxLimit: number,
+    ) => {
+      for (const [k, unsub] of subs.entries()) {
+        if (!desiredKeys.has(k)) {
+          unsub();
+          subs.delete(k);
+          bucket.delete(k);
+        }
+      }
+      for (const key of desiredKeys) {
+        if (subs.has(key)) continue;
+        const q =
+          key === 'ALL'
+            ? query(collection(db, colName), limit(maxLimit))
+            : query(
+                collection(db, colName),
+                where('type', '==', key.slice(5)),
+                limit(maxLimit),
+              );
+        const unsub = onSnapshot(
+          q,
+          (snap) => {
+            bucket.set(
+              key,
+              snap.docs.map((d) => parser(d.id, d.data() as Record<string, unknown>)),
+            );
+            emitState();
+          },
+          (err) => forwardError(err, colName),
+        );
+        subs.set(key, unsub);
+      }
+    };
+
+    syncBucket(
+      activityProgramSubs,
+      activityProgramsByBucket,
+      'activityPrograms',
+      parseActivityProgramDoc,
+      100,
+    );
+    syncBucket(
+      activityAttendanceSubs,
+      activityAttendancesByBucket,
+      'activityAttendances',
+      parseActivityAttendanceDoc,
+      400,
+    );
+    syncBucket(
+      activityJournalSubs,
+      activityJournalsByBucket,
+      'activityJournals',
+      parseActivityJournalDoc,
+      400,
+    );
+  };
+
   syncJournalListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncModuleListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncProtaPromesListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncCpAtpKktpListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncSupervisionListeners(currentUser.role, currentUser.subjectIds ?? []);
   syncSkDocumentListeners(currentUser.role);
+  syncActivityListeners(
+    currentUser.role,
+    currentUser.isKokurikulerCoordinator === true,
+    currentUser.isEkstrakurikulerCoordinator === true,
+  );
 
   // Real-time permission revocation/update listener for invited staff
   if (inviteId) {
@@ -1955,11 +2176,14 @@ export function subscribeSchoolState(params: {
           if (attendanceScopeChanged && catalogLoaded) {
             syncDynamicListeners();
           }
+          const nextIsKoku = inv.isKokurikulerCoordinator === true;
+          const nextIsEkstra = inv.isEkstrakurikulerCoordinator === true;
           syncJournalListeners(nextRole, nextSubjects);
           syncModuleListeners(nextRole, nextSubjects);
           syncProtaPromesListeners(nextRole, nextSubjects);
           syncCpAtpKktpListeners(nextRole, nextSubjects);
           syncSupervisionListeners(nextRole, nextSubjects);
+          syncActivityListeners(nextRole, nextIsKoku, nextIsEkstra);
           onUserChange({
             ...currentUser,
             nama: inv.nama,
@@ -1970,6 +2194,8 @@ export function subscribeSchoolState(params: {
               ? { teachingAssignments: nextAssignments }
               : { teachingAssignments: undefined }),
             waliClassId: nextWaliClassId,
+            isKokurikulerCoordinator: nextIsKoku,
+            isEkstrakurikulerCoordinator: nextIsEkstra,
             active: inv.active,
           });
         },
@@ -1997,6 +2223,9 @@ export function subscribeSchoolState(params: {
     cpAtpKktpSubs.forEach((u) => u());
     supervisionSubs.forEach((u) => u());
     skDocumentSubs.forEach((u) => u());
+    activityProgramSubs.forEach((u) => u());
+    activityAttendanceSubs.forEach((u) => u());
+    activityJournalSubs.forEach((u) => u());
   };
 }
 
@@ -3153,6 +3382,8 @@ export async function createStaffInviteDoc(
     subjectIds: string[];
     teachingAssignments?: string[];
     waliClassId: string;
+    isKokurikulerCoordinator?: boolean;
+    isEkstrakurikulerCoordinator?: boolean;
     active: boolean;
     syncToCatalog?: boolean;
   },
@@ -3208,6 +3439,8 @@ export async function createStaffInviteDoc(
     subjectIds: cleanSubjects,
     ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
+    isKokurikulerCoordinator: cleanRole === 'guru' ? payload.isKokurikulerCoordinator === true : false,
+    isEkstrakurikulerCoordinator: cleanRole === 'guru' ? payload.isEkstrakurikulerCoordinator === true : false,
     active: payload.active !== false,
     claimedUid: null,
     createdAt: nowIso,
@@ -3225,6 +3458,8 @@ export async function createStaffInviteDoc(
     subjectIds: cleanSubjects,
     ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
+    isKokurikulerCoordinator: cleanRole === 'guru' ? payload.isKokurikulerCoordinator === true : false,
+    isEkstrakurikulerCoordinator: cleanRole === 'guru' ? payload.isEkstrakurikulerCoordinator === true : false,
     active: payload.active !== false,
     createdAt: ts,
     updatedAt: ts,
@@ -3311,6 +3546,8 @@ export async function updateStaffInviteDoc(
     subjectIds?: string[];
     teachingAssignments?: string[];
     waliClassId?: string;
+    isKokurikulerCoordinator?: boolean;
+    isEkstrakurikulerCoordinator?: boolean;
     active?: boolean;
     syncToCatalog?: boolean;
   },
@@ -3359,6 +3596,19 @@ export async function updateStaffInviteDoc(
       ? sanitizeNip(payload.nip)
       : sanitizeNip(target.nip ?? existingEntry?.nip);
 
+  const nextIsKoku =
+    cleanRole === 'guru'
+      ? (payload.isKokurikulerCoordinator !== undefined
+          ? Boolean(payload.isKokurikulerCoordinator)
+          : target.isKokurikulerCoordinator === true)
+      : false;
+  const nextIsEkstra =
+    cleanRole === 'guru'
+      ? (payload.isEkstrakurikulerCoordinator !== undefined
+          ? Boolean(payload.isEkstrakurikulerCoordinator)
+          : target.isEkstrakurikulerCoordinator === true)
+      : false;
+
   currentItems[inviteId] = {
     id: inviteId,
     email: emailLower,
@@ -3368,6 +3618,8 @@ export async function updateStaffInviteDoc(
     subjectIds: cleanSubjects,
     ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
+    isKokurikulerCoordinator: nextIsKoku,
+    isEkstrakurikulerCoordinator: nextIsEkstra,
     active: nextActive,
     claimedUid: existingEntry?.claimedUid ?? target.claimedUid ?? null,
     createdAt: existingEntry?.createdAt ?? target.createdAt,
@@ -3383,6 +3635,8 @@ export async function updateStaffInviteDoc(
     subjectIds: cleanSubjects,
     ...(cleanAssignments !== undefined ? { teachingAssignments: cleanAssignments } : {}),
     waliClassId: cleanWali,
+    isKokurikulerCoordinator: nextIsKoku,
+    isEkstrakurikulerCoordinator: nextIsEkstra,
     active: nextActive,
     updatedAt: ts,
   });
@@ -4526,6 +4780,239 @@ export async function deleteSkDocumentDoc(docId: string): Promise<void> {
   const path = `skDocuments/${cleanId}`;
   try {
     await deleteDoc(doc(db, 'skDocuments', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveActivityProgramDoc(
+  payload: {
+    id?: string;
+    type: ActivityType;
+    nama: string;
+    jadwal: string;
+    deskripsi: string;
+    materiList: string[];
+    teacherNames: string[];
+    teacherEmails: string[];
+    studentIds: string[];
+    tahunAjaran: string;
+    semester: 'Ganjil' | 'Genap';
+    active: boolean;
+  },
+): Promise<string> {
+  const isCreate = !payload.id;
+  const docId = isCreate ? makeId('act') : sanitizeId(payload.id!, 'act');
+  const path = `activityPrograms/${docId}`;
+  const ref = doc(db, 'activityPrograms', docId);
+  const cleanType: ActivityType =
+    payload.type === 'ekstrakurikuler' ? 'ekstrakurikuler' : 'kokurikuler';
+  const cleanNama = payload.nama.trim().slice(0, 120);
+  if (!cleanNama) throw new Error('Nama kegiatan wajib diisi.');
+  const ts = serverTimestamp();
+  const commonData = {
+    type: cleanType,
+    nama: cleanNama,
+    jadwal: payload.jadwal.trim().slice(0, 120),
+    deskripsi: payload.deskripsi.trim().slice(0, 600),
+    materiList: payload.materiList
+      .map((m) => m.trim().slice(0, 160))
+      .filter(Boolean)
+      .slice(0, 80),
+    teacherNames: payload.teacherNames
+      .map((t) => t.trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 30),
+    teacherEmails: payload.teacherEmails
+      .map((e) => e.trim().toLowerCase().slice(0, 160))
+      .filter(Boolean)
+      .slice(0, 30),
+    studentIds: Array.from(
+      new Set(
+        payload.studentIds
+          .map((s) => s.trim().slice(0, 128))
+          .filter((s) => /^[a-zA-Z0-9_-]+$/.test(s)),
+      ),
+    ).slice(0, 1000),
+    tahunAjaran: payload.tahunAjaran.trim().slice(0, 30),
+    semester: payload.semester === 'Genap' ? 'Genap' : 'Ganjil',
+    active: payload.active !== false,
+    updatedAt: ts,
+  };
+  if (isCreate) {
+    try {
+      await setDoc(ref, { id: docId, ...commonData, createdAt: ts });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, commonData);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return docId;
+}
+
+export async function deleteActivityProgramDoc(programId: string): Promise<void> {
+  const cleanId = sanitizeId(programId, 'act');
+  const path = `activityPrograms/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'activityPrograms', cleanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function saveActivityAttendanceDoc(
+  payload: {
+    programId: string;
+    programNama: string;
+    type: ActivityType;
+    tanggal: string;
+    records: Record<string, ActivityAttendanceItem>;
+  },
+  currentUser: UserAccount,
+): Promise<string> {
+  const cleanProgramId = sanitizeId(payload.programId, 'act');
+  const cleanDate = payload.tanggal.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('Format tanggal tidak valid.');
+  }
+  const docId = sanitizeId(`${cleanProgramId}__${cleanDate}`, 'att');
+  const path = `activityAttendances/${docId}`;
+  const ref = doc(db, 'activityAttendances', docId);
+  const uid = auth.currentUser?.uid || currentUser.id;
+
+  const cleanRecords: Record<string, ActivityAttendanceItem> = {};
+  let presentCount = 0;
+  let izinCount = 0;
+  let sakitCount = 0;
+  let alpaCount = 0;
+
+  for (const [sid, item] of Object.entries(payload.records).slice(0, 1000)) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(sid)) continue;
+    const status: ActivityAttendanceStatus =
+      item.status === 'I' || item.status === 'S' || item.status === 'A' ? item.status : 'H';
+    if (status === 'H') presentCount += 1;
+    else if (status === 'I') izinCount += 1;
+    else if (status === 'S') sakitCount += 1;
+    else alpaCount += 1;
+    const note = (item.note ?? '').trim().slice(0, 200);
+    cleanRecords[sid] = note ? { status, note } : { status };
+  }
+
+  try {
+    await setDoc(ref, {
+      id: docId,
+      programId: cleanProgramId,
+      programNama: payload.programNama.trim().slice(0, 120),
+      type: payload.type === 'ekstrakurikuler' ? 'ekstrakurikuler' : 'kokurikuler',
+      tanggal: cleanDate,
+      records: cleanRecords,
+      presentCount,
+      izinCount,
+      sakitCount,
+      alpaCount,
+      recordedByUid: uid,
+      recordedByNama: currentUser.nama.trim().slice(0, 120) || 'Koordinator',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+  return docId;
+}
+
+export async function saveActivityJournalDoc(
+  payload: {
+    id?: string;
+    programId: string;
+    programNama: string;
+    type: ActivityType;
+    tanggal: string;
+    pertemuanKe: number;
+    materi: string;
+    uraianKegiatan: string;
+    tindakLanjut: string;
+    teacherNames: string[];
+    presentCount: number;
+    izinCount: number;
+    sakitCount: number;
+    alpaCount: number;
+    fotoDataUrl?: string;
+  },
+  currentUser: UserAccount,
+): Promise<string> {
+  const isCreate = !payload.id;
+  const docId = isCreate ? makeId('ajr') : sanitizeId(payload.id!, 'ajr');
+  const path = `activityJournals/${docId}`;
+  const ref = doc(db, 'activityJournals', docId);
+  const uid = auth.currentUser?.uid || currentUser.id;
+  const cleanDate = payload.tanggal.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('Format tanggal tidak valid.');
+  }
+  const cleanMateri = payload.materi.trim().slice(0, 200);
+  if (!cleanMateri) throw new Error('Materi kegiatan wajib diisi.');
+  const fotoDataUrl = String(payload.fotoDataUrl ?? '').trim();
+  if (fotoDataUrl.length > 220000) {
+    throw new Error('Ukuran foto terlalu besar setelah dikompresi. Silakan pilih foto lain.');
+  }
+  if (fotoDataUrl && !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(fotoDataUrl)) {
+    throw new Error('Format foto kegiatan harus berupa gambar JPG, PNG, atau WebP.');
+  }
+  const ts = serverTimestamp();
+
+  const commonData = {
+    programId: sanitizeId(payload.programId, 'act'),
+    programNama: payload.programNama.trim().slice(0, 120),
+    type: payload.type === 'ekstrakurikuler' ? 'ekstrakurikuler' : 'kokurikuler',
+    tanggal: cleanDate,
+    pertemuanKe: Math.max(1, Math.min(200, Math.round(Number(payload.pertemuanKe) || 1))),
+    materi: cleanMateri,
+    uraianKegiatan: payload.uraianKegiatan.trim().slice(0, 2000),
+    tindakLanjut: payload.tindakLanjut.trim().slice(0, 1000),
+    teacherNames: payload.teacherNames
+      .map((t) => t.trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 30),
+    presentCount: Math.max(0, Math.min(1000, Math.round(Number(payload.presentCount) || 0))),
+    izinCount: Math.max(0, Math.min(1000, Math.round(Number(payload.izinCount) || 0))),
+    sakitCount: Math.max(0, Math.min(1000, Math.round(Number(payload.sakitCount) || 0))),
+    alpaCount: Math.max(0, Math.min(1000, Math.round(Number(payload.alpaCount) || 0))),
+    fotoDataUrl,
+    updatedAt: ts,
+  };
+
+  if (isCreate) {
+    try {
+      await setDoc(ref, {
+        id: docId,
+        ...commonData,
+        createdByUid: uid,
+        createdByNama: currentUser.nama.trim().slice(0, 120) || 'Koordinator',
+        createdAt: ts,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, path);
+    }
+  } else {
+    try {
+      await updateDoc(ref, commonData);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+  return docId;
+}
+
+export async function deleteActivityJournalDoc(journalId: string): Promise<void> {
+  const cleanId = sanitizeId(journalId, 'ajr');
+  const path = `activityJournals/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'activityJournals', cleanId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
