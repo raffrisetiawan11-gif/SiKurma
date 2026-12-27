@@ -141,13 +141,14 @@ async function compressActivityPhotoToDataUrl(file: File): Promise<string> {
 export function KokurikulerEkstraView({
   db,
   currentUser,
-  roleMode,
+  roleMode: _roleMode,
   onSaveAttendance,
   onSaveJournal,
   onDeleteJournal,
   onNotify,
 }: KokurikulerEkstraViewProps) {
-  const isKurikulum = roleMode === 'kurikulum' && currentUser.role === 'kurikulum';
+  void _roleMode;
+  const isKurikulum = currentUser.role === 'kurikulum';
   const isKepsek = currentUser.role === 'kepala_sekolah';
   const canEditKoku = isKurikulum || (currentUser.role === 'guru' && currentUser.isKokurikulerCoordinator === true);
   const canEditEkstra = isKurikulum || (currentUser.role === 'guru' && currentUser.isEkstrakurikulerCoordinator === true);

@@ -6,8 +6,10 @@ import {
   Pencil,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -41,6 +43,13 @@ interface ActivityMasterTabProps {
     active: boolean;
   }) => Promise<void>;
   onDeleteProgram: (programId: string) => Promise<void>;
+  onUpdateUser?: (
+    id: string,
+    payload: {
+      isKokurikulerCoordinator?: boolean;
+      isEkstrakurikulerCoordinator?: boolean;
+    },
+  ) => Promise<void>;
   onNotify?: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -48,6 +57,7 @@ export function ActivityMasterTab({
   db,
   onSaveProgram,
   onDeleteProgram,
+  onUpdateUser,
   onNotify,
 }: ActivityMasterTabProps) {
   const [filterType, setFilterType] = useState<'ALL' | ActivityType>('ALL');
@@ -72,6 +82,44 @@ export function ActivityMasterTab({
 
   const [deleteTarget, setDeleteTarget] = useState<ActivityProgram | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [coordModalOpen, setCoordModalOpen] = useState(false);
+  const [updatingCoordId, setUpdatingCoordId] = useState<string | null>(null);
+
+  const activeGuruAccounts = useMemo(
+    () =>
+      (db.users ?? [])
+        .filter((u) => u.active && u.role === 'guru')
+        .sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
+    [db.users],
+  );
+  const kokuCoordinators = useMemo(
+    () => activeGuruAccounts.filter((u) => u.isKokurikulerCoordinator === true),
+    [activeGuruAccounts],
+  );
+  const ekstraCoordinators = useMemo(
+    () => activeGuruAccounts.filter((u) => u.isEkstrakurikulerCoordinator === true),
+    [activeGuruAccounts],
+  );
+
+  const handleToggleCoordinator = async (
+    userId: string,
+    field: 'isKokurikulerCoordinator' | 'isEkstrakurikulerCoordinator',
+    nextVal: boolean,
+  ) => {
+    if (!onUpdateUser) return;
+    setUpdatingCoordId(`${userId}:${field}`);
+    try {
+      await onUpdateUser(userId, { [field]: nextVal });
+    } catch (err) {
+      onNotify?.(
+        'error',
+        err instanceof Error ? err.message : 'Gagal memperbarui tugas koordinator.',
+      );
+    } finally {
+      setUpdatingCoordId(null);
+    }
+  };
 
   const orderedClasses = useMemo(() => sortClasses(db.classes), [db.classes]);
   const classMap = useMemo(
@@ -330,10 +378,20 @@ export function ActivityMasterTab({
             Master Data Kokurikuler &amp; Ekstrakurikuler
           </h2>
           <p className="text-xs text-slate-500">
-            Atur daftar kegiatan, pilihan materi jurnal, guru pengampu/pembina, dan siswa peserta.
+            Atur daftar kegiatan, pilihan materi jurnal, guru pengampu/pembina, siswa peserta, dan akun koordinator pemegang menu.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onUpdateUser && (
+            <button
+              type="button"
+              onClick={() => setCoordModalOpen(true)}
+              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100"
+            >
+              <UserCog className="w-3.5 h-3.5" />
+              <span>Atur Koordinator Guru</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openCreateModal('kokurikuler')}
@@ -351,6 +409,43 @@ export function ActivityMasterTab({
             <span>Tambah Ekstrakurikuler</span>
           </button>
         </div>
+      </div>
+
+      {/* Ringkasan Koordinator Pemegang Menu */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4" />
+          </span>
+          <div className="min-w-0 space-y-1 text-xs">
+            <p className="font-semibold text-slate-800">
+              Akses Menu Kokurikuler &amp; Ekstra di Akun Guru
+            </p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
+              <span>
+                <strong className="text-emerald-700">Koord. Kokurikuler:</strong>{' '}
+                {kokuCoordinators.length > 0
+                  ? kokuCoordinators.map((u) => u.nama).join(', ')
+                  : 'Belum ada guru dipilih'}
+              </span>
+              <span>
+                <strong className="text-indigo-700">Koord. Ekstra:</strong>{' '}
+                {ekstraCoordinators.length > 0
+                  ? ekstraCoordinators.map((u) => u.nama).join(', ')
+                  : 'Belum ada guru dipilih'}
+              </span>
+            </div>
+          </div>
+        </div>
+        {onUpdateUser && (
+          <button
+            type="button"
+            onClick={() => setCoordModalOpen(true)}
+            className="shrink-0 self-start md:self-center px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100"
+          >
+            Kelola Akses Guru
+          </button>
+        )}
       </div>
 
       {/* Filter bar */}
@@ -810,6 +905,89 @@ export function ActivityMasterTab({
         onConfirm={handleConfirmDelete}
         danger
       />
+
+      {/* Modal Atur Koordinator Pemegang Menu */}
+      <Modal
+        open={coordModalOpen}
+        onClose={() => setCoordModalOpen(false)}
+        title="Atur Koordinator Kokurikuler & Ekstrakurikuler"
+        subtitle="Menu Kokurikuler & Ekstra hanya muncul pada akun guru yang diberi tugas koordinator di bawah ini (berlaku real-time)."
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-3">
+          {activeGuruAccounts.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">
+              Belum ada akun guru aktif di <strong>Master Data → Data Guru &amp; Akun</strong>.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden max-h-[60vh] overflow-y-auto">
+              {activeGuruAccounts.map((u) => {
+                const kokuBusy = updatingCoordId === `${u.id}:isKokurikulerCoordinator`;
+                const ekstraBusy = updatingCoordId === `${u.id}:isEkstrakurikulerCoordinator`;
+                const isKoku = u.isKokurikulerCoordinator === true;
+                const isEkstra = u.isEkstrakurikulerCoordinator === true;
+                return (
+                  <div
+                    key={u.id}
+                    className="p-3 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {u.nama}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-500 truncate">
+                        {u.email || u.username}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={Boolean(updatingCoordId)}
+                        onClick={() =>
+                          handleToggleCoordinator(u.id, 'isKokurikulerCoordinator', !isKoku)
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors disabled:opacity-60 ${
+                          isKoku
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400'
+                        }`}
+                      >
+                        {isKoku && <Check className="w-3.5 h-3.5" />}
+                        <span>{kokuBusy ? 'Menyimpan...' : 'Koord. Kokurikuler'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(updatingCoordId)}
+                        onClick={() =>
+                          handleToggleCoordinator(u.id, 'isEkstrakurikulerCoordinator', !isEkstra)
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors disabled:opacity-60 ${
+                          isEkstra
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'
+                        }`}
+                      >
+                        {isEkstra && <Check className="w-3.5 h-3.5" />}
+                        <span>{ekstraBusy ? 'Menyimpan...' : 'Koord. Ekstra'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end pt-1">
+            <button
+              type="button"
+              onClick={() => setCoordModalOpen(false)}
+              className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            >
+              Selesai
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

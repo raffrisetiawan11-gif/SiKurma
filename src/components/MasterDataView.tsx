@@ -1957,6 +1957,7 @@ export function MasterDataView({
           db={db}
           onSaveProgram={onSaveActivityProgram}
           onDeleteProgram={onDeleteActivityProgram}
+          onUpdateUser={onUpdateUser}
           onNotify={onNotify}
         />
       )}

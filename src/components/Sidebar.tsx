@@ -222,6 +222,7 @@ export function Sidebar({
     }
     if (
       item.requiresActivityCoordinator &&
+      !isKurikulumUser &&
       effectiveRole === 'guru' &&
       !currentUser?.isKokurikulerCoordinator &&
       !currentUser?.isEkstrakurikulerCoordinator
