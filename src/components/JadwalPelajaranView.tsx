@@ -55,6 +55,7 @@ import {
   sortClassesNatural,
   suggestSubjectWeeklyJp,
 } from '../utils/timetableScheduler.ts';
+import { compareClasses, compareClassNames } from '../utils/classOrder.ts';
 import {
   exportTimetableDocx,
   exportTimetableExcel,
@@ -1035,12 +1036,19 @@ export function JadwalPelajaranView({
                             }
                             const timeLabel = row.timeByDay.get(day) ?? '';
                             if (mode === 'teacher' && selectedTeacher) {
-                              const matched = draft.slots.filter(
-                                (s) =>
-                                  normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
-                                  s.day === day &&
-                                  s.period === pNum,
-                              );
+                              const matched = draft.slots
+                                .filter(
+                                  (s) =>
+                                    normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
+                                    s.day === day &&
+                                    s.period === pNum,
+                                )
+                                .sort((a, b) => {
+                                  const ca = classMap.get(a.classId);
+                                  const cb = classMap.get(b.classId);
+                                  if (ca && cb) return compareClasses(ca, cb);
+                                  return compareClassNames(ca?.nama ?? a.classId, cb?.nama ?? b.classId);
+                                });
                               return (
                                 <td key={day} className="border border-slate-800 px-2 py-1 text-center align-middle">
                                   {matched.length > 0 ? (
@@ -2279,12 +2287,19 @@ export function JadwalPelajaranView({
                                         );
                                       }
                                       const timeLabel = row.timeByDay.get(day) ?? '';
-                                      const matched = draft.slots.filter(
-                                        (s) =>
-                                          normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
-                                          s.day === day &&
-                                          s.period === pNum,
-                                      );
+                                      const matched = draft.slots
+                                        .filter(
+                                          (s) =>
+                                            normalizeTeacherName(s.teacherName) === selectedTeacher.teacherKey &&
+                                            s.day === day &&
+                                            s.period === pNum,
+                                        )
+                                        .sort((a, b) => {
+                                          const ca = orderedClasses.find((c) => c.id === a.classId);
+                                          const cb = orderedClasses.find((c) => c.id === b.classId);
+                                          if (ca && cb) return compareClasses(ca, cb);
+                                          return compareClassNames(ca?.nama ?? a.classId, cb?.nama ?? b.classId);
+                                        });
                                       const unav = isTeacherUnavailableAt(
                                         draft.unavailable,
                                         selectedTeacher.teacherName,

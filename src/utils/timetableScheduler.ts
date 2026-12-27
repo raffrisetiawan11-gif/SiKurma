@@ -9,6 +9,7 @@ import type {
   TimetableTeacherUnavailable,
   WeekdayName,
 } from '../types/curriculum.ts';
+import { compareClasses, compareClassNames, sortClasses } from './classOrder.ts';
 import { resolveTeacherForClassSubject } from './teachingAssignments.ts';
 import { normalizeNipValue, normalizeTeacherName } from './teacherDirectory.ts';
 
@@ -1015,7 +1016,13 @@ export function analyzeTimetable(
     if (list.length > 1 && distinctClasses.length > 1) {
       teacherClashesCount += 1;
       const sample = list[0];
-      const clsNames = list
+      const clsNames = [...list]
+        .sort((a, b) => {
+          const ca = classMap.get(a.classId);
+          const cb = classMap.get(b.classId);
+          if (ca && cb) return compareClasses(ca, cb);
+          return compareClassNames(ca?.nama ?? a.classId, cb?.nama ?? b.classId);
+        })
         .map((s) => `${classMap.get(s.classId)?.nama ?? s.classId} (${s.subjectKode})`)
         .join(' & ');
       conflicts.push({
@@ -1175,7 +1182,7 @@ export function analyzeTimetable(
       teacherNip: e.teacherNip,
       targetJp: e.targetJp,
       scheduledJp: e.scheduledJp,
-      classNames: Array.from(e.classSet).sort((a, b) => a.localeCompare(b, 'id')),
+      classNames: Array.from(e.classSet).sort(compareClassNames),
       subjectNames: Array.from(e.subjectSet).sort((a, b) => a.localeCompare(b, 'id')),
       activeDays: Array.from(e.daySet).sort(
         (a, b) => (dayIndex.get(a) ?? 99) - (dayIndex.get(b) ?? 99),
@@ -1740,9 +1747,17 @@ export function generateConflictFreeTimetable(
     }
   }
 
+  const classRankMap = new Map(
+    sortClasses(db.classes).map((c, idx) => [c.id, idx]),
+  );
   const dayRank = new Map(ALL_WEEKDAYS.map((d, i) => [d, i]));
   const sortedSlots = [...bestResult.slots].sort((a, b) => {
-    if (a.classId !== b.classId) return a.classId.localeCompare(b.classId);
+    if (a.classId !== b.classId) {
+      const ra = classRankMap.get(a.classId) ?? Number.MAX_SAFE_INTEGER;
+      const rb = classRankMap.get(b.classId) ?? Number.MAX_SAFE_INTEGER;
+      if (ra !== rb) return ra - rb;
+      return compareClassNames(a.classId, b.classId);
+    }
     const dr = (dayRank.get(a.day) ?? 9) - (dayRank.get(b.day) ?? 9);
     if (dr !== 0) return dr;
     return a.period - b.period;
@@ -1759,7 +1774,5 @@ export function generateConflictFreeTimetable(
 }
 
 export function sortClassesNatural(classes: Classroom[]): Classroom[] {
-  return [...classes].sort((a, b) =>
-    a.nama.localeCompare(b.nama, 'id', { numeric: true, sensitivity: 'base' }),
-  );
+  return sortClasses(classes);
 }

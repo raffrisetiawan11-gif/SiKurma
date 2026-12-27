@@ -20,6 +20,7 @@ import type {
   SchoolTimetable,
   WeekdayName,
 } from '../types/curriculum.ts';
+import { compareClasses, compareClassNames } from './classOrder.ts';
 import { buildDocxKopSuratBlocks, drawKopSuratPdf } from './kopSuratHelper.ts';
 import { normalizeTeacherName } from './teacherDirectory.ts';
 import {
@@ -495,12 +496,19 @@ export function exportTimetablePdf(
           if (timeline && !timeline.isTeachingSlot) {
             return `${timeline.breakRule?.label ?? 'Kegiatan'}`;
           }
-          const matched = timetable.slots.filter(
-            (s) =>
-              normalizeTeacherName(s.teacherName) === teacherInfo.teacherKey &&
-              s.day === d &&
-              s.period === pNum,
-          );
+          const matched = timetable.slots
+            .filter(
+              (s) =>
+                normalizeTeacherName(s.teacherName) === teacherInfo.teacherKey &&
+                s.day === d &&
+                s.period === pNum,
+            )
+            .sort((a, b) => {
+              const ca = classMap.get(a.classId);
+              const cb = classMap.get(b.classId);
+              if (ca && cb) return compareClasses(ca, cb);
+              return compareClassNames(ca?.nama ?? a.classId, cb?.nama ?? b.classId);
+            });
           const timeStr = timeline?.timeLabel ?? '';
           if (matched.length === 0) return timeStr ? `— (${timeStr})` : '—';
           return matched

@@ -1,5 +1,6 @@
 import { createInitialState } from '../data/initialSeed.ts';
 import { validateAndNormalizeDatabase } from './backupValidation.ts';
+import { sortClasses } from './classOrder.ts';
 import {
   backfillEmptySubjectsAndClasses,
   fillMissingAssessmentsForPairs,
@@ -159,6 +160,7 @@ export function loadLocalDatabase(): DatabaseState {
     ) {
       throw new Error('Invalid local state');
     }
+    parsed.classes = sortClasses(parsed.classes);
     if (backfillEmptySubjectsAndClasses(parsed, makeId) > 0) {
       saveLocalDatabase(parsed);
     }
@@ -173,7 +175,10 @@ export function loadLocalDatabase(): DatabaseState {
 }
 
 export function saveLocalDatabase(state: DatabaseState): void {
-  const cleanState: DatabaseState = { ...state };
+  const cleanState: DatabaseState = {
+    ...state,
+    classes: sortClasses(state.classes),
+  };
   delete cleanState.users;
   memoryFallbackDb = cleanState;
   try {
@@ -505,7 +510,7 @@ export async function executeLocalRequest(
       waliKelas: String(waliKelas ?? '-').trim().slice(0, 100),
       nipWaliKelas: String(nipWaliKelas ?? '').trim().slice(0, 40),
     };
-    db.classes.push(item);
+    db.classes = sortClasses([...db.classes, item]);
     fillMissingAssessmentsForPairs(db, makeId, { classId: item.id });
     saveLocalDatabase(db);
     return item;
@@ -527,8 +532,10 @@ export async function executeLocalRequest(
           ? String(nipWaliKelas).trim().slice(0, 40)
           : db.classes[idx].nipWaliKelas ?? '',
     };
+    const updatedClass = db.classes[idx];
+    db.classes = sortClasses(db.classes);
     saveLocalDatabase(db);
-    return db.classes[idx];
+    return updatedClass;
   }
 
   if (url.startsWith('/api/classes/') && method === 'DELETE') {

@@ -74,6 +74,7 @@ import {
   backfillEmptySubjectsAndClasses,
   fillMissingAssessmentsForPairs,
 } from '../utils/defaultAssessments.ts';
+import { sortClasses } from '../utils/classOrder.ts';
 import {
   normalizeNoAbsen,
   sortStudentsByAbsen,
@@ -1132,7 +1133,7 @@ export function subscribeSchoolState(params: {
 
   const emitState = () => {
     if (disposed || !configData || !catalogLoaded) return;
-    const classes = Object.values(classesMap);
+    const classes = sortClasses(Object.values(classesMap));
     const orderedIds = [
       ...subjectOrder.filter((id) => Boolean(subjectsMap[id])),
       ...Object.keys(subjectsMap).filter((id) => !subjectOrder.includes(id)),
@@ -2093,7 +2094,7 @@ export async function addClassDoc(
   const item = sanitizeClass({ ...cls, id: makeId('cls') });
   const tempState: DatabaseState = {
     ...currentDb,
-    classes: [...currentDb.classes, item],
+    classes: sortClasses([...currentDb.classes, item]),
     assessments: [...currentDb.assessments],
   };
   fillMissingAssessmentsForPairs(tempState, makeId, { classId: item.id });
@@ -2341,7 +2342,7 @@ export async function bulkAddStudentsDoc(
   if (createdClassesCount > 0) {
     const tempState: DatabaseState = {
       ...currentDb,
-      classes: workingClasses,
+      classes: sortClasses(workingClasses),
       assessments: [...currentDb.assessments],
     };
     fillMissingAssessmentsForPairs(tempState, makeId);

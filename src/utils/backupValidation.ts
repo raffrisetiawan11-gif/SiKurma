@@ -9,6 +9,7 @@ import type {
   Student,
   Subject,
 } from '../types/curriculum.ts';
+import { sortClasses } from './classOrder.ts';
 import {
   normalizeNoAbsen,
   sortStudentsByAbsen,
@@ -76,21 +77,23 @@ export function validateAndNormalizeDatabase(raw: unknown): DatabaseState {
         : '',
   };
 
-  const classes: Classroom[] = raw.classes.map((item, idx) => {
-    if (!isRecord(item) || !item.id || !item.nama) {
-      throw new Error(`Data kelas pada baris ${idx + 1} tidak valid.`);
-    }
-    return {
-      id: String(item.id),
-      nama: String(item.nama).trim().slice(0, 40),
-      tingkat: String(item.tingkat ?? 'VII').trim().slice(0, 20),
-      fase: String(item.fase ?? config.faseDefault).trim().slice(0, 30),
-      waliKelas: String(item.waliKelas ?? '-').trim().slice(0, 100),
-      nipWaliKelas: item.nipWaliKelas
-        ? String(item.nipWaliKelas).trim().slice(0, 40)
-        : '',
-    };
-  });
+  const classes: Classroom[] = sortClasses(
+    raw.classes.map((item, idx) => {
+      if (!isRecord(item) || !item.id || !item.nama) {
+        throw new Error(`Data kelas pada baris ${idx + 1} tidak valid.`);
+      }
+      return {
+        id: String(item.id),
+        nama: String(item.nama).trim().slice(0, 40),
+        tingkat: String(item.tingkat ?? 'VII').trim().slice(0, 20),
+        fase: String(item.fase ?? config.faseDefault).trim().slice(0, 30),
+        waliKelas: String(item.waliKelas ?? '-').trim().slice(0, 100),
+        nipWaliKelas: item.nipWaliKelas
+          ? String(item.nipWaliKelas).trim().slice(0, 40)
+          : '',
+      };
+    }),
+  );
 
   const rawStudents: Student[] = raw.students.map((item, idx) => {
     if (!isRecord(item) || !item.id || !item.nama || !item.classId) {

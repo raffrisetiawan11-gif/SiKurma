@@ -4,6 +4,7 @@ import type {
   Subject,
   UserAccount,
 } from '../types/curriculum.ts';
+import { sortClasses } from './classOrder.ts';
 import { inferUserNip, normalizeTeacherName } from './teacherDirectory.ts';
 
 export function makeTeachingPairId(classId: string, subjectId: string): string {
@@ -94,7 +95,7 @@ export function serializeSubjectClassMap(
   classes: Classroom[] = [],
   subjects: Subject[] = [],
 ): { teachingAssignments: string[]; subjectIds: string[] } {
-  const validClassOrder = classes.map((c) => c.id);
+  const validClassOrder = sortClasses(classes).map((c) => c.id);
   const validSubjectOrder = subjects.map((s) => s.id);
   const pairSet = new Set<string>();
   const subjectSet = new Set<string>();
@@ -174,17 +175,18 @@ export function getAllowedClassesForUserSubject(
   classes: Classroom[],
   subjectId?: string,
 ): Classroom[] {
-  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') return classes;
+  const ordered = sortClasses(classes);
+  if (!user || user.role === 'kurikulum' || user.role === 'kepala_sekolah') return ordered;
   if (subjectId) {
-    return classes.filter((c) => canUserAccessClassSubject(user, c.id, subjectId));
+    return ordered.filter((c) => canUserAccessClassSubject(user, c.id, subjectId));
   }
   if (Array.isArray(user.teachingAssignments)) {
-    return classes.filter((c) => {
+    return ordered.filter((c) => {
       const prefix = `${c.id}__`;
       return user.teachingAssignments!.some((pair) => pair.startsWith(prefix));
     });
   }
-  return (user.subjectIds ?? []).length > 0 ? classes : [];
+  return (user.subjectIds ?? []).length > 0 ? ordered : [];
 }
 
 /**
