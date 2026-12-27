@@ -261,7 +261,7 @@ export function JadwalPelajaranView({
   const [unavPeriod, setUnavPeriod] = useState<number>(0);
 
   // Print preview modal
-  const [printPreviewMode, setPrintPreviewMode] = useState<'class' | 'teacher' | null>(null);
+  const [printPreviewMode, setPrintPreviewMode] = useState<'class' | 'teacher' | 'master_matrix' | null>(null);
 
   const updateDraft = (updater: (prev: SchoolTimetable) => SchoolTimetable) => {
     if (!canEdit) return;
@@ -707,6 +707,8 @@ export function JadwalPelajaranView({
     } catch {
       if (printPreviewMode === 'teacher') {
         exportTimetablePdf(draft, db, { mode: 'teacher', teacherKey: selectedTeacherKey });
+      } else if (printPreviewMode === 'master_matrix') {
+        exportTimetablePdf(draft, db, { mode: 'master_matrix' });
       } else {
         exportTimetablePdf(draft, db, { mode: 'class', classId: activeClassId });
       }
@@ -746,9 +748,169 @@ export function JadwalPelajaranView({
     [loadsForActiveClass],
   );
 
-  // Printable sheet renderer (grouped: Senin-Kamis, Jumat Kokurikuler, Sabtu Ekstrakurikuler)
-  const renderPrintableSchedule = (mode: 'class' | 'teacher') => {
+  // Printable sheet renderer (per-class, teacher, or master matrix: all classes & all days)
+  const renderPrintableSchedule = (mode: 'class' | 'teacher' | 'master_matrix') => {
     const classMap = new Map(db.classes.map((c) => [c.id, c]));
+
+    if (mode === 'master_matrix') {
+      const showFullSubjectName = scheduledClasses.length <= 6;
+      return (
+        <div className="space-y-3 text-slate-900">
+          <KopSuratHeader
+            config={db.config}
+            compact
+            extraLine={`Jadwal Induk Semua Kelas & Semua Hari · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`}
+          />
+
+          <div className="text-center space-y-0.5">
+            <h3 className="text-sm sm:text-base font-bold uppercase tracking-tight">
+              JADWAL PELAJARAN LENGKAP (SEMUA KELAS &amp; SEMUA HARI)
+            </h3>
+            <p className="text-[11px] text-slate-600 tabular-nums">
+              {scheduledClasses.length} Kelas ({scheduledClasses.map((c) => c.nama).join(', ')}) · Tahun Ajaran {db.config.tahunAjaran} ({db.config.semester})
+            </p>
+          </div>
+
+          <div className="overflow-x-auto print-unclip">
+            <table className="w-full border-collapse border border-slate-800 text-[9.5px] leading-tight">
+              <thead>
+                <tr className="bg-[#0D737D] text-white">
+                  <th className="border border-slate-800 px-1 py-1.5 w-10 text-center font-bold">
+                    Jam
+                  </th>
+                  <th className="border border-slate-800 px-1.5 py-1.5 w-20 text-center font-bold">
+                    Waktu
+                  </th>
+                  {scheduledClasses.map((cls) => (
+                    <th
+                      key={cls.id}
+                      className="border border-slate-800 px-1 py-1.5 text-center font-bold"
+                    >
+                      Kls {cls.nama}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {draft.days.map((day) => {
+                  const isJumat = day === 'Jumat';
+                  const isSabtu = day === 'Sabtu';
+                  const dayHeaderCls = isJumat
+                    ? 'bg-emerald-100 text-emerald-950'
+                    : isSabtu
+                      ? 'bg-indigo-100 text-indigo-950'
+                      : 'bg-[#CCF0EE] text-[#094F58]';
+                  const timeline = buildDayTimeline(day, draft);
+                  return (
+                    <React.Fragment key={day}>
+                      <tr className={dayHeaderCls}>
+                        <td
+                          colSpan={2 + scheduledClasses.length}
+                          className="border border-slate-800 px-2 py-1 font-bold uppercase tracking-wide text-[9.5px]"
+                        >
+                          {day} — {getDayGroupLabel(day)}
+                        </td>
+                      </tr>
+                      {timeline.map((item) => {
+                        if (item.kind === 'break') {
+                          const isSpecial = isSpecialActivityBreakLabel(item.breakRule?.label ?? '');
+                          const brCls = isSpecial
+                            ? isJumat
+                              ? 'bg-emerald-50 text-emerald-900'
+                              : 'bg-indigo-50 text-indigo-900'
+                            : 'bg-amber-50 text-amber-900';
+                          return (
+                            <tr key={`${day}-${item.id}`} className={brCls}>
+                              <td className="border border-slate-800 px-1 py-0.5 text-center font-bold">
+                                {item.periodNumber ? `J${item.periodNumber}` : isSpecial ? 'Keg.' : 'Jeda'}
+                              </td>
+                              <td className="border border-slate-800 px-1 py-0.5 text-center tabular-nums">
+                                {item.timeLabel}
+                              </td>
+                              <td
+                                colSpan={scheduledClasses.length}
+                                className="border border-slate-800 px-2 py-0.5 text-center font-semibold"
+                              >
+                                {item.breakRule?.label ?? 'Istirahat'}
+                              </td>
+                            </tr>
+                          );
+                        }
+                        const pNum = item.periodNumber!;
+                        return (
+                          <tr key={`${day}-${item.id}`}>
+                            <td className="border border-slate-800 px-1 py-1 text-center font-bold bg-slate-50 tabular-nums">
+                              {pNum}
+                            </td>
+                            <td className="border border-slate-800 px-1 py-1 text-center bg-slate-50 tabular-nums">
+                              {item.timeLabel}
+                            </td>
+                            {scheduledClasses.map((cls) => {
+                              const slot = draft.slots.find(
+                                (s) =>
+                                  s.classId === cls.id &&
+                                  s.day === day &&
+                                  s.period === pNum,
+                              );
+                              if (!slot) {
+                                return (
+                                  <td
+                                    key={cls.id}
+                                    className="border border-slate-800 px-1 py-1 text-center text-slate-400"
+                                  >
+                                    —
+                                  </td>
+                                );
+                              }
+                              const teacherShort = (slot.teacherName || '').split(',')[0].trim();
+                              return (
+                                <td
+                                  key={cls.id}
+                                  className="border border-slate-800 px-1 py-1 text-center align-middle"
+                                >
+                                  <div className="font-bold text-slate-900">
+                                    {showFullSubjectName
+                                      ? slot.subjectNama
+                                      : slot.subjectKode || slot.subjectNama.slice(0, 10)}
+                                  </div>
+                                  {teacherShort && (
+                                    <div className="text-[8.5px] text-slate-600">
+                                      {teacherShort}
+                                    </div>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 pt-3 text-xs">
+            <div>
+              <p>Mengetahui,</p>
+              <p>Kepala Sekolah</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{db.config.kepalaSekolah || '-'}</p>
+              <p>NIP. {db.config.nipKepalaSekolah || '-'}</p>
+            </div>
+            <div className="pl-12">
+              <p>{formatTimetableTitikMangsa(draft, db.config)}</p>
+              <p>Waka Urusan Kurikulum</p>
+              <div className="h-14" />
+              <p className="font-bold underline">{db.config.wakaKurikulum || '-'}</p>
+              <p>NIP. {db.config.nipWakaKurikulum || '-'}</p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-4 text-slate-900">
         <KopSuratHeader
@@ -1019,24 +1181,35 @@ export function JadwalPelajaranView({
 
                   <button
                     type="button"
+                    onClick={() => setPrintPreviewMode('master_matrix')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-[#0A4D56] bg-[#E6F6F4] border border-[#39B5A8]/50 rounded-xl hover:bg-[#D2EFEA] whitespace-nowrap shrink-0"
+                  >
+                    <Printer className="w-4 h-4 shrink-0" />
+                    <span>Cetak Semua Kelas &amp; Hari</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() =>
                       exportTimetablePdf(
                         draft,
                         db,
                         innerTab === 'teacher_view'
                           ? { mode: 'teacher', teacherKey: selectedTeacherKey }
-                          : { mode: 'all_classes' },
+                          : { mode: 'master_matrix' },
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 whitespace-nowrap shrink-0"
                   >
                     <Download className="w-4 h-4 shrink-0" />
-                    <span>{innerTab === 'teacher_view' ? 'PDF Guru' : 'PDF Semua Kelas'}</span>
+                    <span>{innerTab === 'teacher_view' ? 'PDF Guru' : 'PDF Semua Kelas & Hari'}</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => exportTimetableDocx(draft, db, { mode: 'all_classes' })}
+                    onClick={() =>
+                      exportTimetableDocx(draft, db, { mode: 'master_matrix' })
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 whitespace-nowrap shrink-0"
                   >
                     <FileText className="w-4 h-4 shrink-0" />
@@ -1461,7 +1634,7 @@ export function JadwalPelajaranView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {gridViewMode === 'per_class' && selectedClass && (
+                {gridViewMode === 'per_class' && selectedClass ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -1471,6 +1644,15 @@ export function JadwalPelajaranView({
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>PDF Kelas {selectedClass.nama}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPrintPreviewMode('master_matrix')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0A4D56] bg-[#E6F6F4] border border-[#39B5A8]/50 rounded-xl hover:bg-[#D2EFEA] whitespace-nowrap"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Cetak Semua Kelas &amp; Hari</span>
                   </button>
                 )}
 
@@ -3020,7 +3202,9 @@ export function JadwalPelajaranView({
         title={
           printPreviewMode === 'teacher'
             ? `Pratinjau Cetak Jadwal Mengajar (${selectedTeacher?.teacherName || 'Guru'})`
-            : `Pratinjau Cetak Jadwal Kelas ${selectedClass?.nama || ''}`
+            : printPreviewMode === 'master_matrix'
+              ? 'Pratinjau Cetak Jadwal Lengkap (Semua Kelas & Semua Hari)'
+              : `Pratinjau Cetak Jadwal Kelas ${selectedClass?.nama || ''}`
         }
         subtitle={`${db.config.namaSekolah} · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`}
         paperOrientation="landscape"
@@ -3031,7 +3215,9 @@ export function JadwalPelajaranView({
             db,
             printPreviewMode === 'teacher'
               ? { mode: 'teacher', teacherKey: selectedTeacherKey }
-              : { mode: 'class', classId: activeClassId },
+              : printPreviewMode === 'master_matrix'
+                ? { mode: 'master_matrix' }
+                : { mode: 'class', classId: activeClassId },
           )
         }
       >

@@ -51,7 +51,7 @@ function safeSlug(raw: string): string {
 }
 
 export interface TimetableExportOptions {
-  mode: 'class' | 'all_classes' | 'teacher';
+  mode: 'class' | 'all_classes' | 'master_matrix' | 'teacher';
   classId?: string;
   teacherKey?: string;
 }
@@ -61,9 +61,14 @@ export function exportTimetablePdf(
   db: DatabaseState,
   options: TimetableExportOptions,
 ) {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
   const orderedClasses = getScheduledClasses(db, timetable);
+  const useA3 = options.mode === 'master_matrix' && orderedClasses.length > 9;
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: useA3 ? 'a3' : 'a4',
+  });
+  const pageWidth = doc.internal.pageSize.getWidth();
   const scheduleSections = buildScheduleDaySections(timetable);
   const analysis = analyzeTimetable(timetable, db);
 
@@ -251,6 +256,178 @@ export function exportTimetablePdf(
     return;
   }
 
+  if (options.mode === 'master_matrix') {
+    let y = drawKopSuratPdf(doc, db.config, {
+      marginX: 10,
+      topY: 7,
+      compact: true,
+      extraLine: `Jadwal Induk Semua Kelas & Semua Hari · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
+    });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(useA3 ? 13 : 10.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      'JADWAL PELAJARAN LENGKAP (SEMUA KELAS & SEMUA HARI)',
+      pageWidth / 2,
+      y,
+      { align: 'center' },
+    );
+    y += 4;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(useA3 ? 9 : 7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `${orderedClasses.length} Kelas (${orderedClasses.map((c) => c.nama).join(', ')})   ·   TA ${db.config.tahunAjaran} (${db.config.semester})`,
+      pageWidth / 2,
+      y,
+      { align: 'center' },
+    );
+    y += 3.5;
+
+    const totalCols = 2 + orderedClasses.length;
+    const head = [['Jam', 'Waktu', ...orderedClasses.map((c) => `Kls ${c.nama}`)]];
+    const body: Array<Array<string | { content: string; colSpan?: number; styles?: Record<string, unknown> }>> = [];
+    const showFullSubjectName = orderedClasses.length <= 6;
+
+    for (const day of timetable.days) {
+      const isJumat = day === 'Jumat';
+      const isSabtu = day === 'Sabtu';
+      const dayLabel = `${day.toUpperCase()} — ${getDayGroupLabel(day)}`;
+      body.push([
+        {
+          content: dayLabel,
+          colSpan: totalCols,
+          styles: {
+            halign: 'left',
+            fontStyle: 'bold',
+            fontSize: useA3 ? 8 : 6.8,
+            fillColor: isJumat ? [209, 250, 229] : isSabtu ? [224, 231, 255] : [204, 240, 238],
+            textColor: isJumat ? [6, 95, 70] : isSabtu ? [55, 48, 163] : [9, 79, 88],
+            cellPadding: 1.5,
+          },
+        },
+      ]);
+
+      const timeline = buildDayTimeline(day, timetable);
+      for (const item of timeline) {
+        if (item.kind === 'break') {
+          const isSpecial =
+            /kokurikuler|ekstrakurikuler|upacara|jumat|senam|literasi|pembiasaan/i.test(
+              item.breakRule?.label ?? '',
+            );
+          body.push([
+            {
+              content: item.periodNumber ? `J${item.periodNumber}` : isSpecial ? 'Keg.' : 'Jeda',
+              styles: {
+                fontStyle: 'bold',
+                fillColor: isSpecial
+                  ? isJumat
+                    ? [236, 253, 245]
+                    : [238, 242, 255]
+                  : [254, 243, 199],
+                textColor: isSpecial
+                  ? isJumat
+                    ? [6, 95, 70]
+                    : [55, 48, 163]
+                  : [146, 64, 14],
+              },
+            },
+            {
+              content: item.timeLabel,
+              styles: {
+                fillColor: isSpecial
+                  ? isJumat
+                    ? [236, 253, 245]
+                    : [238, 242, 255]
+                  : [254, 243, 199],
+                textColor: isSpecial
+                  ? isJumat
+                    ? [6, 95, 70]
+                    : [55, 48, 163]
+                  : [146, 64, 14],
+              },
+            },
+            {
+              content: item.breakRule?.label ?? 'Istirahat',
+              colSpan: orderedClasses.length,
+              styles: {
+                fontStyle: 'bold',
+                halign: 'center',
+                fillColor: isSpecial
+                  ? isJumat
+                    ? [236, 253, 245]
+                    : [238, 242, 255]
+                  : [254, 243, 199],
+                textColor: isSpecial
+                  ? isJumat
+                    ? [6, 95, 70]
+                    : [55, 48, 163]
+                  : [146, 64, 14],
+              },
+            },
+          ]);
+          continue;
+        }
+
+        const pNum = item.periodNumber!;
+        body.push([
+          `${pNum}`,
+          item.timeLabel,
+          ...orderedClasses.map((cls) => {
+            const slot = timetable.slots.find(
+              (s) => s.classId === cls.id && s.day === day && s.period === pNum,
+            );
+            if (!slot) return '—';
+            const label = showFullSubjectName
+              ? slot.subjectNama
+              : slot.subjectKode || slot.subjectNama.slice(0, 10);
+            const teacherShort = (slot.teacherName || '').split(',')[0].trim();
+            return teacherShort ? `${label}\n${teacherShort}` : label;
+          }),
+        ]);
+      }
+    }
+
+    const baseFont = useA3 ? 6.5 : orderedClasses.length > 7 ? 5.2 : 6.0;
+    autoTable(doc, {
+      startY: y,
+      head,
+      body,
+      theme: 'grid',
+      margin: { left: 10, right: 10 },
+      styles: {
+        fontSize: baseFont,
+        cellPadding: useA3 ? 1.2 : 0.9,
+        valign: 'middle',
+        halign: 'center',
+        lineColor: [148, 163, 184],
+        lineWidth: 0.18,
+        overflow: 'linebreak',
+      },
+      headStyles: {
+        fillColor: [13, 115, 125],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: useA3 ? 7.5 : 6.5,
+      },
+      columnStyles: {
+        0: { cellWidth: useA3 ? 11 : 8.5, fontStyle: 'bold', fillColor: [248, 250, 252] },
+        1: { cellWidth: useA3 ? 22 : 17.5, fillColor: [248, 250, 252] },
+      },
+    });
+
+    const finalY =
+      ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
+        ?.finalY ?? y + 100);
+    renderSignatures(finalY);
+    doc.save(
+      `Jadwal_Lengkap_Semua_Kelas_Hari_${safeSlug(db.config.namaSekolah)}.pdf`,
+    );
+    return;
+  }
+
   // Teacher mode
   const teacherInfo =
     analysis.teacherWorkloads.find((t) => t.teacherKey === options.teacherKey) ??
@@ -402,10 +579,42 @@ export async function exportTimetableDocx(
     extraLine: `Jadwal Pelajaran · Semester ${db.config.semester} TA ${db.config.tahunAjaran}`,
   });
 
-  const targetClasses =
-    options.mode === 'class'
-      ? orderedClasses.filter((c) => c.id === options.classId).slice(0, 1)
-      : orderedClasses;
+  const makeSignatureTable = () =>
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 55, type: WidthType.PERCENTAGE },
+              children: [
+                new Paragraph({ children: [new TextRun({ text: 'Mengetahui,', size: 18, font: 'Calibri' })] }),
+                new Paragraph({ children: [new TextRun({ text: 'Kepala Sekolah', size: 18, font: 'Calibri' })] }),
+                new Paragraph({ spacing: { before: 420 }, children: [new TextRun({ text: db.config.kepalaSekolah || '-', bold: true, underline: {}, size: 18, font: 'Calibri' })] }),
+                new Paragraph({ children: [new TextRun({ text: `NIP. ${db.config.nipKepalaSekolah || '-'}`, size: 18, font: 'Calibri' })] }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 45, type: WidthType.PERCENTAGE },
+              children: [
+                new Paragraph({ children: [new TextRun({ text: formatTimetableTitikMangsa(timetable, db.config), size: 18, font: 'Calibri' })] }),
+                new Paragraph({ children: [new TextRun({ text: 'Waka Urusan Kurikulum', size: 18, font: 'Calibri' })] }),
+                new Paragraph({ spacing: { before: 420 }, children: [new TextRun({ text: db.config.wakaKurikulum || '-', bold: true, underline: {}, size: 18, font: 'Calibri' })] }),
+                new Paragraph({ children: [new TextRun({ text: `NIP. ${db.config.nipWakaKurikulum || '-'}`, size: 18, font: 'Calibri' })] }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
 
   const cellBorder = {
     top: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
@@ -414,7 +623,7 @@ export async function exportTimetableDocx(
     right: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
   };
 
-  const makeCell = (lines: string[], bold = false, fill?: string) =>
+  const makeCell = (lines: string[], bold = false, fill?: string, color?: string, size = 16) =>
     new TableCell({
       borders: cellBorder,
       shading: fill ? { fill } : undefined,
@@ -427,13 +636,172 @@ export async function exportTimetableDocx(
               new TextRun({
                 text: line,
                 bold: bold || idx === 0,
-                size: 16,
+                size,
                 font: 'Calibri',
+                color,
               }),
             ],
           }),
       ),
     });
+
+  if (options.mode === 'master_matrix') {
+    const headerRow = new TableRow({
+      tableHeader: true,
+      children: [
+        makeCell(['Jam'], true, '0D737D', 'FFFFFF', 14),
+        makeCell(['Waktu'], true, '0D737D', 'FFFFFF', 14),
+        ...orderedClasses.map((c) => makeCell([`Kls ${c.nama}`], true, '0D737D', 'FFFFFF', 14)),
+      ],
+    });
+    const matrixRows: TableRow[] = [headerRow];
+    for (const day of timetable.days) {
+      const isJumat = day === 'Jumat';
+      const isSabtu = day === 'Sabtu';
+      const dayFill = isJumat ? 'D1FAE5' : isSabtu ? 'E0E7FF' : 'CCF0EE';
+      matrixRows.push(
+        new TableRow({
+          children: [
+            new TableCell({
+              columnSpan: 2 + orderedClasses.length,
+              borders: cellBorder,
+              shading: { fill: dayFill },
+              children: [
+                new Paragraph({
+                  spacing: { before: 30, after: 30 },
+                  children: [
+                    new TextRun({
+                      text: `${day.toUpperCase()} — ${getDayGroupLabel(day)}`,
+                      bold: true,
+                      size: 15,
+                      font: 'Calibri',
+                      color: isJumat ? '065F46' : isSabtu ? '3730A3' : '094F58',
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      );
+      const timeline = buildDayTimeline(day, timetable);
+      for (const item of timeline) {
+        if (item.kind === 'break') {
+          const isSpecial =
+            /kokurikuler|ekstrakurikuler|upacara|jumat|senam|literasi|pembiasaan/i.test(
+              item.breakRule?.label ?? '',
+            );
+          const brFill = isSpecial
+            ? isJumat
+              ? 'ECFDF5'
+              : 'EEF2FF'
+            : 'FEF3C7';
+          matrixRows.push(
+            new TableRow({
+              children: [
+                makeCell([item.periodNumber ? `J${item.periodNumber}` : 'Keg.'], true, brFill),
+                makeCell([item.timeLabel], true, brFill),
+                new TableCell({
+                  columnSpan: orderedClasses.length,
+                  borders: cellBorder,
+                  shading: { fill: brFill },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [
+                        new TextRun({
+                          text: item.breakRule?.label ?? 'Istirahat',
+                          bold: true,
+                          size: 14,
+                          font: 'Calibri',
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          );
+          continue;
+        }
+        const pNum = item.periodNumber!;
+        matrixRows.push(
+          new TableRow({
+            children: [
+              makeCell([`${pNum}`], true, 'F8FAFC'),
+              makeCell([item.timeLabel], false, 'F8FAFC'),
+              ...orderedClasses.map((cls) => {
+                const slot = timetable.slots.find(
+                  (s) => s.classId === cls.id && s.day === day && s.period === pNum,
+                );
+                if (!slot) return makeCell(['—']);
+                const code = orderedClasses.length <= 6 ? slot.subjectNama : slot.subjectKode || slot.subjectNama.slice(0, 10);
+                const tShort = (slot.teacherName || '').split(',')[0].trim();
+                return makeCell(tShort ? [code, tShort] : [code]);
+              }),
+            ],
+          }),
+        );
+      }
+    }
+
+    const doc = new Document({
+      sections: [
+        {
+          properties: {
+            page: {
+              size: { orientation: PageOrientation.LANDSCAPE },
+              margin: { top: 500, bottom: 500, left: 450, right: 450 },
+            },
+          },
+          children: [
+            ...kopBlocks,
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 60 },
+              children: [
+                new TextRun({
+                  text: 'JADWAL PELAJARAN LENGKAP (SEMUA KELAS & SEMUA HARI)',
+                  bold: true,
+                  size: 22,
+                  font: 'Calibri',
+                }),
+              ],
+            }),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 100 },
+              children: [
+                new TextRun({
+                  text: `${orderedClasses.length} Kelas (${orderedClasses.map((c) => c.nama).join(', ')}) · TA ${db.config.tahunAjaran} (${db.config.semester})`,
+                  size: 16,
+                  font: 'Calibri',
+                  color: '475569',
+                }),
+              ],
+            }),
+            new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              rows: matrixRows,
+            }),
+            new Paragraph({ spacing: { before: 180, after: 40 }, children: [] }),
+            makeSignatureTable(),
+          ],
+        },
+      ],
+    });
+    const blob = await Packer.toBlob(doc);
+    downloadBlob(
+      blob,
+      `Jadwal_Lengkap_Semua_Kelas_Hari_${safeSlug(db.config.namaSekolah)}.docx`,
+    );
+    return;
+  }
+
+  const targetClasses =
+    options.mode === 'class'
+      ? orderedClasses.filter((c) => c.id === options.classId).slice(0, 1)
+      : orderedClasses;
 
   const sections = targetClasses.map((cls) => {
     const groupChildren: Array<Paragraph | Table> = [];

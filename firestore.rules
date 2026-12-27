@@ -927,10 +927,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
-          (
-            isGuruOfClassSubject(incoming().classId, incoming().subjectId) &&
-            incoming().katrolScores.size() == 0
-          )
+          isGuruOfClassSubject(incoming().classId, incoming().subjectId)
         );
       allow update: if isValidId(pairId) &&
         isValidClassSubjectGrades(incoming(), pairId) &&
@@ -938,17 +935,12 @@ service cloud.firestore {
         incoming().subjectId == existing().subjectId &&
         incoming().updatedAt == request.time &&
         (
-          (
-            isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'records', 'katrolScores', 'updatedAt'
-            ])
-          ) ||
-          (
-            isGuruOfClassSubject(existing().classId, existing().subjectId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt'])
-          )
-        );
+          isAdmin() ||
+          isGuruOfClassSubject(existing().classId, existing().subjectId)
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'records', 'katrolScores', 'updatedAt'
+        ]);
       allow delete: if isAdmin() && isValidId(pairId);
     }
 

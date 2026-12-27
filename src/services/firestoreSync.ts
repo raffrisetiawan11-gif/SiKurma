@@ -3004,6 +3004,7 @@ export async function applyKatrolDoc(
     avgBefore: number;
     avgAfter: number;
     appliedBy: string;
+    writeAuditLog?: boolean;
   },
   currentDb: DatabaseState,
 ): Promise<void> {
@@ -3035,19 +3036,6 @@ export async function applyKatrolDoc(
     if (val !== null) affectedCount += 1;
   }
 
-  const log: KatrolLog = {
-    id: makeId('ktrl'),
-    classId: payload.classId,
-    subjectId: payload.subjectId,
-    metode: payload.metode,
-    params: payload.params,
-    affectedCount,
-    avgBefore: payload.avgBefore,
-    avgAfter: payload.avgAfter,
-    appliedAt: new Date().toISOString(),
-    appliedBy: String(payload.appliedBy || currentDb.config.wakaKurikulum).slice(0, 120),
-  };
-
   const batch = writeBatch(db);
   const ts = serverTimestamp();
 
@@ -3059,10 +3047,24 @@ export async function applyKatrolDoc(
     updatedAt: ts,
   });
 
-  batch.set(doc(db, 'school', 'katrolLogs'), {
-    items: [log, ...(currentDb.katrolLogs ?? [])].slice(0, 50),
-    updatedAt: ts,
-  });
+  if (payload.writeAuditLog !== false) {
+    const log: KatrolLog = {
+      id: makeId('ktrl'),
+      classId: payload.classId,
+      subjectId: payload.subjectId,
+      metode: payload.metode,
+      params: payload.params,
+      affectedCount,
+      avgBefore: payload.avgBefore,
+      avgAfter: payload.avgAfter,
+      appliedAt: new Date().toISOString(),
+      appliedBy: String(payload.appliedBy || currentDb.config.wakaKurikulum).slice(0, 120),
+    };
+    batch.set(doc(db, 'school', 'katrolLogs'), {
+      items: [log, ...(currentDb.katrolLogs ?? [])].slice(0, 50),
+      updatedAt: ts,
+    });
+  }
 
   try {
     await batch.commit();

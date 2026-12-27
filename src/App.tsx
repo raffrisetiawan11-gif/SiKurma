@@ -230,9 +230,7 @@ export default function App() {
           setActiveTab('supervisi_kepsek');
         } else if (resolved.user.role === 'guru') {
           setActiveTab((prev) =>
-            prev === 'master_data' ||
-            prev === 'katrol_nilai' ||
-            prev === 'supervisi_kepsek'
+            prev === 'master_data' || prev === 'supervisi_kepsek'
               ? 'input_nilai'
               : prev,
           );
@@ -269,9 +267,7 @@ export default function App() {
               );
             } else if (nextUser.role === 'guru') {
               setActiveTab((prev) =>
-                prev === 'master_data' ||
-                prev === 'katrol_nilai' ||
-                prev === 'supervisi_kepsek'
+                prev === 'master_data' || prev === 'supervisi_kepsek'
                   ? 'input_nilai'
                   : prev,
               );
@@ -426,9 +422,7 @@ export default function App() {
     setRoleMode(nextRole);
     if (
       nextRole === 'guru' &&
-      (activeTab === 'master_data' ||
-        activeTab === 'katrol_nilai' ||
-        activeTab === 'supervisi_kepsek')
+      (activeTab === 'master_data' || activeTab === 'supervisi_kepsek')
     ) {
       setActiveTab('input_nilai');
     }
@@ -513,7 +507,7 @@ export default function App() {
     sk_dokumen: 'SK Pembagian Tugas & Surat Tugas',
     dashboard: 'Beranda & Pemantauan',
     input_nilai:
-      effectiveRole === 'kurikulum' && inputNilaiSubTab === 'katrol'
+      inputNilaiSubTab === 'katrol'
         ? 'Input Nilai · Katrol Nilai Siswa'
         : 'Input Nilai Guru Mapel',
     jurnal_guru: 'Jurnal Harian Mengajar',
@@ -652,7 +646,7 @@ export default function App() {
 
           {activeTab === 'input_nilai' && (
             <div className="space-y-4">
-              {effectiveRole === 'kurikulum' && (
+              {(effectiveRole === 'kurikulum' || effectiveRole === 'guru') && (
                 <div className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl shadow-2xs no-print">
                   <button
                     type="button"
@@ -681,9 +675,11 @@ export default function App() {
                 </div>
               )}
 
-              {effectiveRole === 'kurikulum' && inputNilaiSubTab === 'katrol' ? (
+              {(effectiveRole === 'kurikulum' || effectiveRole === 'guru') &&
+              inputNilaiSubTab === 'katrol' ? (
                 <KatrolView
                   db={db}
+                  currentUser={currentUser}
                   selectedClassId={selectedClassId}
                   selectedSubjectId={selectedSubjectId}
                   onChangeClass={setSelectedClassId}
@@ -703,6 +699,7 @@ export default function App() {
                           {
                             ...payload,
                             appliedBy: currentUser.nama || db.config.wakaKurikulum,
+                            writeAuditLog: currentUser.role === 'kurikulum',
                           },
                           db,
                         ),

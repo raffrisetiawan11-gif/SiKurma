@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -9,6 +9,7 @@ import type {
   DatabaseState,
   KatrolMethod,
   KatrolParams,
+  UserAccount,
 } from '../types/curriculum.ts';
 import {
   calculateStudentSubjectSummary,
@@ -17,10 +18,15 @@ import {
   type StudentSubjectSummary,
 } from '../utils/calculations.ts';
 import { getStudentsForClass } from '../utils/studentOrder.ts';
+import {
+  canUserAccessClassSubject,
+  getAllowedSubjectsForUser,
+} from '../utils/teachingAssignments.ts';
 import { ConfirmDialog } from './UiPrimitives.tsx';
 
 interface KatrolViewProps {
   db: DatabaseState;
+  currentUser?: UserAccount | null;
   selectedClassId: string;
   selectedSubjectId: string;
   onChangeClass: (classId: string) => void;
@@ -39,6 +45,7 @@ interface KatrolViewProps {
 
 export function KatrolView({
   db,
+  currentUser,
   selectedClassId,
   selectedSubjectId,
   onChangeClass,
@@ -46,8 +53,47 @@ export function KatrolView({
   onApplyKatrol,
   onResetKatrol,
 }: KatrolViewProps) {
-  const currentClass = db.classes.find((c) => c.id === selectedClassId);
-  const currentSubject = db.subjects.find((s) => s.id === selectedSubjectId);
+  const allowedSubjects = useMemo(() => {
+    if (!currentUser || currentUser.role === 'kurikulum') return db.subjects;
+    return getAllowedSubjectsForUser(currentUser, db.subjects);
+  }, [currentUser, db.subjects]);
+
+  const effectiveSubjectId = useMemo(() => {
+    if (allowedSubjects.some((s) => s.id === selectedSubjectId)) {
+      return selectedSubjectId;
+    }
+    return allowedSubjects[0]?.id ?? '';
+  }, [allowedSubjects, selectedSubjectId]);
+
+  const allowedClasses = useMemo(() => {
+    if (!currentUser || currentUser.role === 'kurikulum') return db.classes;
+    if (!effectiveSubjectId) return [];
+    return db.classes.filter((cls) =>
+      canUserAccessClassSubject(currentUser, cls.id, effectiveSubjectId),
+    );
+  }, [currentUser, db.classes, effectiveSubjectId]);
+
+  const effectiveClassId = useMemo(() => {
+    if (allowedClasses.some((c) => c.id === selectedClassId)) {
+      return selectedClassId;
+    }
+    return allowedClasses[0]?.id ?? '';
+  }, [allowedClasses, selectedClassId]);
+
+  useEffect(() => {
+    if (effectiveSubjectId && effectiveSubjectId !== selectedSubjectId) {
+      onChangeSubject(effectiveSubjectId);
+    }
+  }, [effectiveSubjectId, selectedSubjectId, onChangeSubject]);
+
+  useEffect(() => {
+    if (effectiveClassId && effectiveClassId !== selectedClassId) {
+      onChangeClass(effectiveClassId);
+    }
+  }, [effectiveClassId, selectedClassId, onChangeClass]);
+
+  const currentClass = allowedClasses.find((c) => c.id === effectiveClassId);
+  const currentSubject = allowedSubjects.find((s) => s.id === effectiveSubjectId);
 
   const [metode, setMetode] = useState<KatrolMethod>('linear');
   const [minTarget, setMinTarget] = useState<number>(
@@ -180,8 +226,8 @@ export function KatrolView({
     setApplying(true);
     try {
       await onApplyKatrol({
-        classId: selectedClassId,
-        subjectId: selectedSubjectId,
+        classId: effectiveClassId,
+        subjectId: effectiveSubjectId,
         metode,
         params,
         updates: previewRows.map((r) => ({
@@ -312,11 +358,11 @@ export function KatrolView({
               </label>
               <select
                 id="katrol-class"
-                value={selectedClassId}
+                value={effectiveClassId}
                 onChange={(e) => onChangeClass(e.target.value)}
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
-                {db.classes.map((cls) => (
+                {allowedClasses.map((cls) => (
                   <option key={cls.id} value={cls.id}>
                     Kelas {cls.nama}
                   </option>
@@ -333,16 +379,16 @@ export function KatrolView({
               </label>
               <select
                 id="katrol-subject"
-                value={selectedSubjectId}
+                value={effectiveSubjectId}
                 onChange={(e) => {
                   const nextId = e.target.value;
                   onChangeSubject(nextId);
-                  const nextSub = db.subjects.find((s) => s.id === nextId);
+                  const nextSub = allowedSubjects.find((s) => s.id === nextId);
                   if (nextSub) setMinTarget(nextSub.kktp);
                 }}
                 className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
               >
-                {db.subjects.map((sub) => (
+                {allowedSubjects.map((sub) => (
                   <option key={sub.id} value={sub.id}>
                     {sub.nama} (KKTP {sub.kktp})
                   </option>
@@ -777,7 +823,7 @@ export function KatrolView({
         danger
         onCancel={() => setConfirmResetOpen(false)}
         onConfirm={async () => {
-          await onResetKatrol(selectedClassId, selectedSubjectId);
+          await onResetKatrol(effectiveClassId, effectiveSubjectId);
           setConfirmResetOpen(false);
         }}
       />
