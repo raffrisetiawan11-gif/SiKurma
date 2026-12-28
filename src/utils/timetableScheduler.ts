@@ -30,6 +30,7 @@ export const SENIN_KAMIS_DAYS: WeekdayName[] = [
 ];
 
 export const PJOK_PREFERRED_MAX_PERIOD = 4;
+export const MAX_TEACHER_CONSECUTIVE_IN_CLASS = 3;
 
 export const DEFAULT_TIMETABLE_DAYS: WeekdayName[] = [
   'Senin',
@@ -336,7 +337,10 @@ export function buildDefaultLoadsForDb(
           jpPerMinggu: Math.max(0, Math.min(16, Math.round(Number(existing.jpPerMinggu) || 0))),
           maxConsecutiveJp: Math.max(
             1,
-            Math.min(4, Math.round(Number(existing.maxConsecutiveJp) || 2)),
+            Math.min(
+              MAX_TEACHER_CONSECUTIVE_IN_CLASS,
+              Math.round(Number(existing.maxConsecutiveJp) || 2),
+            ),
           ),
           teacherName: existing.teacherName.trim() || resolveTeacherForClassSubject(db, sub, cls.id).nama,
           teacherNip: normalizeNipValue(existing.teacherNip),
@@ -868,6 +872,7 @@ export interface TimetableConflictItem {
   type:
     | 'teacher_clash'
     | 'class_clash'
+    | 'teacher_consecutive_class'
     | 'invalid_period'
     | 'teacher_unavailable'
     | 'pjok_priority';
@@ -907,6 +912,7 @@ export interface TimetableAnalysisResult {
   conflicts: TimetableConflictItem[];
   teacherClashesCount: number;
   classClashesCount: number;
+  teacherConsecutiveViolationsCount: number;
   unavailableViolationsCount: number;
   invalidPeriodCount: number;
   pjokTotalCount: number;
@@ -1058,6 +1064,61 @@ export function analyzeTimetable(
     }
   }
 
+  // Detect same teacher teaching >= 4 consecutive periods in the same class on the same day (even across different subjects)
+  let teacherConsecutiveViolationsCount = 0;
+  const byTeacherClassDay = new Map<string, TimetableSlotEntry[]>();
+  for (const slot of scopedSlots) {
+    const tKey = normalizeTeacherName(slot.teacherName);
+    if (!tKey) continue;
+    const key = `${slot.classId}__${tKey}__${slot.day}`;
+    const list = byTeacherClassDay.get(key) ?? [];
+    list.push(slot);
+    byTeacherClassDay.set(key, list);
+  }
+  for (const [groupKey, list] of byTeacherClassDay.entries()) {
+    const sortedByPeriod = [...list].sort((a, b) => a.period - b.period);
+    // Deduplicate same period number in case of a class clash
+    const uniqueByPeriod: TimetableSlotEntry[] = [];
+    for (const s of sortedByPeriod) {
+      if (
+        uniqueByPeriod.length === 0 ||
+        uniqueByPeriod[uniqueByPeriod.length - 1].period !== s.period
+      ) {
+        uniqueByPeriod.push(s);
+      }
+    }
+    let runStart = 0;
+    while (runStart < uniqueByPeriod.length) {
+      let runEnd = runStart;
+      while (
+        runEnd + 1 < uniqueByPeriod.length &&
+        uniqueByPeriod[runEnd + 1].period === uniqueByPeriod[runEnd].period + 1
+      ) {
+        runEnd += 1;
+      }
+      const run = uniqueByPeriod.slice(runStart, runEnd + 1);
+      if (run.length > MAX_TEACHER_CONSECUTIVE_IN_CLASS) {
+        teacherConsecutiveViolationsCount += 1;
+        const first = run[0];
+        const last = run[run.length - 1];
+        const clsName = classMap.get(first.classId)?.nama ?? first.classId;
+        const uniqueSubjectCodes = Array.from(new Set(run.map((s) => s.subjectKode)));
+        conflicts.push({
+          id: `tconsec-${groupKey}-${first.period}-${last.period}`,
+          type: 'teacher_consecutive_class',
+          severity: 'error',
+          day: first.day,
+          period: first.period,
+          message: `Guru ${first.teacherName} mengajar ${run.length} JP berurutan di kelas ${clsName} pada ${first.day} Jam ke-${first.period}–${last.period} (${uniqueSubjectCodes.join(' + ')}). Maksimal ${MAX_TEACHER_CONSECUTIVE_IN_CLASS} JP berurutan dalam satu kelas.`,
+          slotIds: run.map((s) => s.id),
+          classIds: [first.classId],
+          teacherName: first.teacherName,
+        });
+      }
+      runStart = runEnd + 1;
+    }
+  }
+
   const scheduledCounts = new Map<string, number>();
   for (const s of scopedSlots) {
     const k = `${s.classId}__${s.subjectId}`;
@@ -1194,6 +1255,7 @@ export function analyzeTimetable(
     conflicts,
     teacherClashesCount,
     classClashesCount,
+    teacherConsecutiveViolationsCount,
     unavailableViolationsCount: conflicts.filter((c) => c.type === 'teacher_unavailable').length,
     invalidPeriodCount: conflicts.filter((c) => c.type === 'invalid_period').length,
     pjokTotalCount,
@@ -1241,7 +1303,7 @@ interface PendingChunk {
 
 function buildMeetingChunks(remainingJp: number, maxConsecutive: number): number[] {
   if (remainingJp <= 0) return [];
-  const cap = Math.max(1, Math.min(4, maxConsecutive || 2));
+  const cap = Math.max(1, Math.min(MAX_TEACHER_CONSECUTIVE_IN_CLASS, maxConsecutive || 2));
   const chunks: number[] = [];
   let left = remainingJp;
 
@@ -1406,6 +1468,7 @@ export function generateConflictFreeTimetable(
     const rng = createRng((attemptIdx + 1) * 7919 + seedBase * 104729);
     const classOcc = new Set<string>();
     const teacherOcc = new Set<string>();
+    const teacherClassDayOcc = new Map<string, Set<number>>();
     const slots: TimetableSlotEntry[] = [...lockedSlots];
     const placedRecords: Array<{
       chunk: PendingChunk;
@@ -1413,10 +1476,67 @@ export function generateConflictFreeTimetable(
       periods: number[];
     }> = [];
 
+    const addTeacherClassDayOcc = (
+      classId: string,
+      teacherKey: string,
+      day: WeekdayName,
+      period: number,
+    ) => {
+      if (!teacherKey) return;
+      const key = `${classId}__${teacherKey}__${day}`;
+      let set = teacherClassDayOcc.get(key);
+      if (!set) {
+        set = new Set<number>();
+        teacherClassDayOcc.set(key, set);
+      }
+      set.add(period);
+    };
+
+    const removeTeacherClassDayOcc = (
+      classId: string,
+      teacherKey: string,
+      day: WeekdayName,
+      period: number,
+    ) => {
+      if (!teacherKey) return;
+      const key = `${classId}__${teacherKey}__${day}`;
+      const set = teacherClassDayOcc.get(key);
+      if (!set) return;
+      set.delete(period);
+      if (set.size === 0) teacherClassDayOcc.delete(key);
+    };
+
+    const getMaxConsecutiveRunForPlacement = (
+      classId: string,
+      teacherKey: string,
+      day: WeekdayName,
+      periods: number[],
+    ): number => {
+      if (!teacherKey || periods.length === 0) return 0;
+      const existing = teacherClassDayOcc.get(`${classId}__${teacherKey}__${day}`);
+      const combined = new Set<number>(existing);
+      for (const p of periods) combined.add(p);
+      const sorted = Array.from(combined).sort((a, b) => a - b);
+      let maxRun = 1;
+      let curRun = 1;
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i] === sorted[i - 1] + 1) {
+          curRun += 1;
+          if (curRun > maxRun) maxRun = curRun;
+        } else {
+          curRun = 1;
+        }
+      }
+      return maxRun;
+    };
+
     for (const s of lockedSlots) {
       classOcc.add(`${s.classId}__${s.day}__${s.period}`);
       const tk = normalizeTeacherName(s.teacherName);
-      if (tk) teacherOcc.add(`${tk}__${s.day}__${s.period}`);
+      if (tk) {
+        teacherOcc.add(`${tk}__${s.day}__${s.period}`);
+        addTeacherClassDayOcc(s.classId, tk, s.day, s.period);
+      }
     }
 
     const canPlacePeriods = (
@@ -1435,6 +1555,14 @@ export function generateConflictFreeTimetable(
         ) {
           return false;
         }
+      }
+      // Hard rule: same teacher may not teach 4+ consecutive periods in the same class on the same day (even across different subjects)
+      if (
+        teacherKey &&
+        getMaxConsecutiveRunForPlacement(classId, teacherKey, day, periods) >
+          MAX_TEACHER_CONSECUTIVE_IN_CLASS
+      ) {
+        return false;
       }
       return true;
     };
@@ -1481,13 +1609,23 @@ export function generateConflictFreeTimetable(
       ).length;
       penalty += classDayCount * 3;
 
-      // Balance teacher daily load
+      // Balance teacher daily load and prefer spacing out 3-JP consecutive runs in the same class
       if (chunk.teacherKey) {
         const teacherDayCount = slots.filter(
           (s) =>
             normalizeTeacherName(s.teacherName) === chunk.teacherKey && s.day === day,
         ).length;
         penalty += teacherDayCount * 2;
+
+        const maxRun = getMaxConsecutiveRunForPlacement(
+          chunk.classId,
+          chunk.teacherKey,
+          day,
+          periods,
+        );
+        if (maxRun === MAX_TEACHER_CONSECUTIVE_IN_CLASS) {
+          penalty += 25;
+        }
       }
 
       // Slight preference to avoid empty gaps in the middle of the day for a class
@@ -1507,6 +1645,7 @@ export function generateConflictFreeTimetable(
         classOcc.add(`${chunk.classId}__${day}__${p}`);
         if (chunk.teacherKey) {
           teacherOcc.add(`${chunk.teacherKey}__${day}__${p}`);
+          addTeacherClassDayOcc(chunk.classId, chunk.teacherKey, day, p);
         }
         slots.push({
           id: `${chunk.classId}__${day}__${p}`,
@@ -1530,6 +1669,7 @@ export function generateConflictFreeTimetable(
         classOcc.delete(`${rec.chunk.classId}__${rec.day}__${p}`);
         if (rec.chunk.teacherKey) {
           teacherOcc.delete(`${rec.chunk.teacherKey}__${rec.day}__${p}`);
+          removeTeacherClassDayOcc(rec.chunk.classId, rec.chunk.teacherKey, rec.day, p);
         }
         const slotIdx = slots.findIndex(
           (s) =>
@@ -1724,7 +1864,7 @@ export function generateConflictFreeTimetable(
     const classDemand = classTotalDemand.get(uc.classId) ?? 0;
     const teacherDemand = uc.teacherKey ? teacherTotalDemand.get(uc.teacherKey) ?? 0 : 0;
 
-    let reason = 'Slot guru & kelas pada jam aktif tidak memiliki irisan kosong yang cocok.';
+    let reason = `Slot guru & kelas pada jam aktif tidak memiliki irisan kosong yang cocok (maks. ${MAX_TEACHER_CONSECUTIVE_IN_CLASS} JP berurutan per guru dalam satu kelas).`;
     if (classDemand > totalWeeklySlotsPerClass) {
       reason = `Total beban kelas ${clsName} (${classDemand} JP) melebihi kapasitas minggu aktif (${totalWeeklySlotsPerClass} JP).`;
     } else if (teacherDemand > totalWeeklySlotsPerClass) {

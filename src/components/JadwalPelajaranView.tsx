@@ -1253,14 +1253,18 @@ export function JadwalPelajaranView({
 
                 <div
                   className={`rounded-xl border px-3.5 py-3 ${
-                    analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0
+                    analysis.teacherClashesCount === 0 &&
+                    analysis.classClashesCount === 0 &&
+                    analysis.teacherConsecutiveViolationsCount === 0
                       ? 'border-emerald-200 bg-emerald-50/60'
                       : 'border-rose-200 bg-rose-50/70'
                   }`}
                 >
                   <p className="text-xs text-slate-600">Validasi Anti-Bentrok</p>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    {analysis.teacherClashesCount === 0 && analysis.classClashesCount === 0 ? (
+                    {analysis.teacherClashesCount === 0 &&
+                    analysis.classClashesCount === 0 &&
+                    analysis.teacherConsecutiveViolationsCount === 0 ? (
                       <>
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span className="text-lg font-bold text-emerald-800 tabular-nums">
@@ -1271,7 +1275,10 @@ export function JadwalPelajaranView({
                       <>
                         <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                         <span className="text-lg font-bold text-rose-800 tabular-nums">
-                          {analysis.teacherClashesCount + analysis.classClashesCount} Bentrok
+                          {analysis.teacherClashesCount +
+                            analysis.classClashesCount +
+                            analysis.teacherConsecutiveViolationsCount}{' '}
+                          Bentrok
                         </span>
                       </>
                     )}
@@ -3013,10 +3020,10 @@ export function JadwalPelajaranView({
                           </td>
                           <td className="px-3 py-2 text-center">
                             <select
-                              value={load.maxConsecutiveJp}
+                              value={Math.min(3, load.maxConsecutiveJp)}
                               onChange={(e) =>
                                 handleUpdateLoad(loadsClassId, subject.id, {
-                                  maxConsecutiveJp: Number(e.target.value) || 2,
+                                  maxConsecutiveJp: Math.min(3, Number(e.target.value) || 2),
                                 })
                               }
                               className="px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
@@ -3024,7 +3031,6 @@ export function JadwalPelajaranView({
                               <option value={1}>1 JP per pertemuan</option>
                               <option value={2}>Maks 2 JP berurutan</option>
                               <option value={3}>Maks 3 JP berurutan</option>
-                              <option value={4}>Maks 4 JP berurutan</option>
                             </select>
                           </td>
                           <td className="px-3 py-2">
